@@ -115,8 +115,11 @@ app.whenReady().then(async () => {
   })
 })
 
+// Nebula has one window and nothing to do without it (no tray, no background playback), so
+// closing the window quits the app on every platform — including macOS, where apps usually stay
+// in the Dock. Otherwise the app and its local API server keep running after the red button.
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  app.quit()
 })
 
 app.on('will-quit', () => {
