@@ -2042,6 +2042,80 @@
   body.mode-liquid .lyric-roma { font-size: clamp(11px, 0.95vw, 14px); margin-top: 4px; }
   body.mode-liquid .lyric-interlude { justify-content: center; padding-left: 0; padding-right: 0; }
   @media (max-width: 760px) { body.mode-liquid #right-panel { left: 16px; right: 16px; } }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     DOCK v3 — the transport sits on the scene like the lyrics and the
+     library do: no box, no border. A soft scrim rising from the bottom
+     edge keeps the controls readable over any visual. One centre line:
+     the right-hand tools line up with the play button, the progress row
+     sits a clear step below it, and the secondary tools recede until
+     they are wanted.
+     ═══════════════════════════════════════════════════════════════════ */
+  #bottom-bar {
+    background: none; border: 0; box-shadow: none; border-radius: 0;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    overflow: visible;
+    align-items: center;
+  }
+  #bottom-bar::before {
+    content: ''; position: absolute; z-index: -1; pointer-events: none;
+    left: -16px; right: -16px; bottom: -16px; top: -64px;
+    background: linear-gradient(to top, rgba(7,5,15,0.82) 0%, rgba(7,5,15,0.58) 42%, rgba(7,5,15,0.22) 72%, rgba(7,5,15,0) 100%);
+  }
+
+  /* left: cover and titles */
+  #bar-art-wrap { box-shadow: 0 6px 18px rgba(0,0,0,0.45) !important; }
+  #bar-title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+  #bar-artist { font-size: 12px; margin-top: 3px; }
+
+  /* centre: transport above, progress below */
+  .bar-center { gap: 6px; }
+  .controls { gap: 18px; }
+  #btn-shuffle, #btn-repeat { color: var(--ink-3); }
+  #btn-shuffle:hover, #btn-repeat:hover { color: var(--ink-1); }
+  #btn-shuffle { margin-right: 6px; }
+  #btn-repeat { margin-left: 6px; }
+  #btn-prev, #btn-next { border-radius: 50%; }
+  #btn-prev svg, #btn-next svg { width: 17px; height: 17px; }
+  #btn-play-pause {
+    width: 40px; height: 40px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.32);
+  }
+  #btn-play-pause:hover { box-shadow: 0 6px 18px rgba(0,0,0,0.38); transform: scale(1.05); }
+  #btn-play-pause svg { width: 15px; height: 15px; }
+
+  .progress-area { width: 100%; gap: 12px; font-size: 11px; color: var(--ink-3); }
+  #time-current { min-width: 34px; text-align: right; }
+  .time-end { min-width: 34px; }
+  .progress-track { height: 3px; border-radius: 2px; background: rgba(255,255,255,0.14); }
+  #progress-bar-wrap:hover .progress-track { height: 5px; }
+  #quality-badge { border: 0; padding: 0; margin-left: 8px; font-size: 11px; font-weight: 500; letter-spacing: 0.02em; color: var(--ink-3); background: none; }
+
+  /* right: tools on the play button's line, quiet until hovered */
+  .bar-right {
+    align-self: start;
+    /* bar 76: centre column is 40 transport + 6 gap + 22 progress = 68, so the
+       transport's centre is 4 + 20 = 24 from the top; a 32px button needs 8 */
+    margin-top: 8px;
+    gap: 4px;
+  }
+  #btn-tuner::before, .volume-wrap::before { display: none; }
+  #btn-tuner { margin-left: 12px; }
+  .volume-wrap { margin-left: 12px; gap: 8px; padding-left: 0; }
+  .bar-right .ctrl-btn { color: var(--ink-3); }
+  .bar-right .ctrl-btn:hover { color: var(--ink-1); background: rgba(255,255,255,0.07); }
+  .bar-right .ctrl-btn.active { color: var(--accent2, #b070ff); }
+  .bar-right .ctrl-btn svg { width: 15px; height: 15px; }
+  #btn-speed { font-size: 11px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .vol-icon { color: var(--ink-3); }
+  #volume-slider { width: 76px; height: 3px; background: rgba(255,255,255,0.14); }
+  #volume-slider::-webkit-slider-thumb { width: 11px; height: 11px; }
+  #btn-like { margin-left: 8px; }
+  #btn-like.liked { color: #ff5d7a; }
+
+  @media (max-width: 760px) {
+    .bar-right { align-self: center; margin-top: 0; }
+  }
 </style>
 </head>
 <body>
