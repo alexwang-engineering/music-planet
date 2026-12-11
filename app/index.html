@@ -3776,26 +3776,43 @@ function updateAmbient() {
 // bottom, treble at the top, one bar per log-spaced band. It always faces the
 // camera. Sparks burst from the orb surface on strong kicks and fade out.
 const SPEC_BANDS = 48;
+const SPEC_BARS = SPEC_BANDS * 2;
+// Each bar now starts on the orb's own outline: a faint root runs from the
+// skin across the gap, then the tick itself. aRoot is the fraction of the bar
+// that is root; aGlow lifts bars where the orb bulges towards them.
+const _specRootAttr = new THREE.InstancedBufferAttribute(new Float32Array(SPEC_BARS), 1);
+const _specGlowAttr = new THREE.InstancedBufferAttribute(new Float32Array(SPEC_BARS), 1);
+const _specBarGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);   // grows outward from its base
+_specBarGeo.setAttribute('aRoot', _specRootAttr);
+_specBarGeo.setAttribute('aGlow', _specGlowAttr);
 const specRing = new THREE.InstancedMesh(
-  new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),   // grows outward from its base
+  _specBarGeo,
   // Bars fade towards their tips so the ring reads as light, not as hard ticks.
   new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Color(0xffffff) }, uOpacity: { value: 0 } },
     vertexShader: `
-      varying float vT;
+      attribute float aRoot; attribute float aGlow;
+      varying float vT; varying float vRoot; varying float vGlow;
       void main() {
-        vT = uv.y;
+        vT = uv.y; vRoot = aRoot; vGlow = aGlow;
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
-      uniform vec3 uColor; uniform float uOpacity; varying float vT;
+      uniform vec3 uColor; uniform float uOpacity;
+      varying float vT; varying float vRoot; varying float vGlow;
       void main() {
-        float a = uOpacity * pow(1.0 - vT * 0.92, 1.1) * smoothstep(0.0, 0.08, vT + 0.02);
+        // Tick: the old profile, measured from where the tick leaves the root.
+        float t = clamp((vT - vRoot) / max(1.0 - vRoot, 1e-3), 0.0, 1.0);
+        float tick = pow(1.0 - t * 0.92, 1.1) * smoothstep(0.0, 0.08, t + 0.02) * step(vRoot, vT);
+        // Root: a thread of light from the skin, brightest where it meets the tick.
+        float r = vT / max(vRoot, 1e-3);
+        float root = (vT < vRoot) ? smoothstep(0.0, 1.0, r) * 0.34 : 0.0;
+        float a = uOpacity * (tick + root) * (1.0 + vGlow * 0.55);
         gl_FragColor = vec4(uColor * a, a);
       }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   }),
-  SPEC_BANDS * 2,
+  SPEC_BARS,
 );
 specRing.frustumCulled = false;
 specRing.renderOrder = 2;
@@ -3803,6 +3820,124 @@ scene.add(specRing);
 const _specM = new THREE.Matrix4(), _specQ = new THREE.Quaternion(), _specS = new THREE.Vector3(), _specP = new THREE.Vector3();
 const _specAxis = new THREE.Vector3(0, 0, 1);
 const _specColor = new THREE.Color();
+
+// ── Orb outline, traced on the CPU ───────────────────────────────────
+// The orb's skin is moved by noise in its vertex shader. The same displacement
+// is worked out here for its 162 corners so the ring can follow the real
+// outline: where the orb bulges, the ring is pushed out and those bars glow.
+const F = Math.fround, NSX = F(F(0.142857142857) * 2), NSY = F(F(F(0.142857142857) * 0.5) - 1);
+function _snoise(x, y, z) {
+  // Same 3D simplex noise as the vertex shader (Ashima / Gustavson), so the
+  // outline matches what is drawn.
+  const m289 = v => v - Math.floor(v / 289) * 289;
+  const perm = v => m289((v * 34 + 1) * v);
+  const s = (x + y + z) / 3;
+  const i = Math.floor(x + s), j = Math.floor(y + s), k = Math.floor(z + s);
+  const t = (i + j + k) / 6;
+  const x0 = x - i + t, y0 = y - j + t, z0 = z - k + t;
+  const gx = x0 >= y0 ? 1 : 0, gy = y0 >= z0 ? 1 : 0, gz = z0 >= x0 ? 1 : 0;  // step(x0.yzx, x0.xyz)
+  const lx = 1 - gx, ly = 1 - gy, lz = 1 - gz;
+  const i1x = Math.min(gx, lz), i1y = Math.min(gy, lx), i1z = Math.min(gz, ly);
+  const i2x = Math.max(gx, lz), i2y = Math.max(gy, lx), i2z = Math.max(gz, ly);
+  const X = [x0, x0 - i1x + 1 / 6, x0 - i2x + 1 / 3, x0 - 0.5];
+  const Y = [y0, y0 - i1y + 1 / 6, y0 - i2y + 1 / 3, y0 - 0.5];
+  const Z = [z0, z0 - i1z + 1 / 6, z0 - i2z + 1 / 3, z0 - 0.5];
+  const mi = m289(i), mj = m289(j), mk = m289(k);
+  const oi = [0, i1x, i2x, 1], oj = [0, i1y, i2y, 1], ok = [0, i1z, i2z, 1];
+  let sum = 0;
+  for (let c = 0; c < 4; c++) {
+    const p = perm(perm(perm(mk + ok[c]) + mj + oj[c]) + mi + oi[c]);
+    const jj = p - 49 * Math.floor(p / 49);
+    const xq = Math.floor(jj / 7), yq = Math.floor(jj - 7 * xq);
+    // Worked in 32-bit floats like the GPU: h often lands on exactly 0, and its
+    // sign picks the gradient, so double precision would choose differently.
+    const gxv = F(F(xq * NSX) + NSY), gyv = F(F(yq * NSX) + NSY);
+    const h = F(F(1 - Math.abs(gxv)) - Math.abs(gyv));
+    const sh = h <= 0 ? -1 : 0;
+    const ax = gxv + (Math.floor(gxv) * 2 + 1) * sh;
+    const ay = gyv + (Math.floor(gyv) * 2 + 1) * sh;
+    const inv = 1.79284291400159 - 0.85373472095314 * (ax * ax + ay * ay + h * h);
+    const m = Math.max(0.6 - (X[c] * X[c] + Y[c] * Y[c] + Z[c] * Z[c]), 0);
+    sum += m * m * m * m * (ax * inv * X[c] + ay * inv * Y[c] + h * inv * Z[c]);
+  }
+  return 42 * sum;
+}
+
+// The icosahedron repeats each corner on every face it touches; keep one copy.
+const _orbCorners = (() => {
+  const pos = sphereGeo.attributes.position, seen = new Map(), out = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const key = `${x.toFixed(4)},${y.toFixed(4)},${z.toFixed(4)}`;
+    if (!seen.has(key)) { seen.set(key, 1); out.push(x, y, z); }
+  }
+  return new Float32Array(out);
+})();
+
+const _outline = new Float32Array(SPEC_BARS);     // outline radius per bar, in ring units
+const _outlineTmp = new Float32Array(SPEC_BARS);
+const _olV = new THREE.Vector3(), _olN = new THREE.Vector3(), _olInvQ = new THREE.Quaternion();
+const _olFwd = new THREE.Vector3();
+
+function _orbDisplacement(px, py, pz, u, facing) {
+  // Mirrors main() in the orb's vertex shader, term for term.
+  const T = u.uTime.value;
+  const warpN = _snoise(px * 0.65 + T * 0.035, py * 0.65 + T * 0.035, pz * 0.65 + T * 0.035);
+  const wx = px + warpN * 0.16, wy = py - warpN * 0.13, wz = pz + warpN * 0.11;
+  const n1 = _snoise(wx * 1.3 + T * 0.12, wy * 1.3 + T * 0.12, wz * 1.3 + T * 0.12);
+  const n2 = _snoise(wx * 2.2 - T * 0.07, wy * 2.2 - T * 0.07, wz * 2.2 - T * 0.07) * 0.45;
+  const n3 = _snoise(wx * 3.8 + T * 0.10, wy * 3.8 + T * 0.10, wz * 3.8 + T * 0.10) * 0.20;
+  const wa = T * 0.04;
+  const wind = Math.sin(px * Math.cos(wa) * 2.1 + pz * Math.sin(wa) * 1.8 + T * 0.16) * 0.007
+             + Math.sin(py * 1.8 + T * 0.16 * 0.72) * 0.005;
+  const breath = Math.sin(T * 0.35 + px * 0.9) * 0.016 + Math.sin(T * 0.61 + pz * 1.1 + 1.7) * 0.012;
+  const spike = (u.uBass.value * 0.06 + u.uKick.value * 0.40) * u.uSpikeMul.value;
+  let d = (n1 + n2 + n3) * (0.030 + spike) + wind + breath;
+  if (u.uRipple.value > 0.001) d += Math.sin(facing * 9 - T * 7.5) * 0.05 * u.uRipple.value * (0.55 + 0.45 * facing);
+  return d;
+}
+
+// Projects every displaced corner into the ring's plane (as the camera sees
+// it) and keeps, for each bar's direction, how far out the orb reaches.
+function traceOrbOutline() {
+  const u = sphereMat.uniforms;
+  const slosh = u.uSlosh.value, sl = slosh.length();
+  sphere.updateMatrixWorld();
+  _olInvQ.copy(specRing.quaternion).invert();
+  camera.getWorldDirection(_olFwd);
+  const centreDepth = _olV.copy(sphere.position).sub(camera.position).dot(_olFwd);
+  _outlineTmp.fill(0);
+  const step = (Math.PI * 2) / SPEC_BARS;
+  for (let c = 0; c < _orbCorners.length; c += 3) {
+    const px = _orbCorners[c], py = _orbCorners[c + 1], pz = _orbCorners[c + 2];
+    _olN.set(px, py, pz).normalize().applyQuaternion(sphere.quaternion);
+    const facing = sl > 1e-5 ? _olN.dot(slosh) / sl : _olN.y;
+    const d = _orbDisplacement(px, py, pz, u, facing);
+    const inv = 1 / Math.hypot(px, py, pz);
+    _olV.set(px + px * inv * d, py + py * inv * d, pz + pz * inv * d).applyMatrix4(sphere.matrixWorld);
+    _olV.addScaledVector(slosh, 0.30 + 0.70 * facing);
+    // Perspective: a corner nearer the camera looks further out.
+    const depth = (_olV.x - camera.position.x) * _olFwd.x + (_olV.y - camera.position.y) * _olFwd.y
+                + (_olV.z - camera.position.z) * _olFwd.z;
+    _olV.sub(sphere.position).multiplyScalar(centreDepth / Math.max(depth, 0.05)).applyQuaternion(_olInvQ);
+    const r = Math.hypot(_olV.x, _olV.y);
+    const a = Math.atan2(_olV.y, _olV.x);
+    // Each corner reaches the bars near its direction, a little less the further off.
+    const kf = (a + Math.PI / 2) / step - 0.5;
+    const k0 = Math.round(kf);
+    for (let o = -3; o <= 3; o++) {
+      const k = ((k0 + o) % SPEC_BARS + SPEC_BARS) % SPEC_BARS;
+      const off = (k0 + o - kf) * step;
+      const reach = r * Math.cos(Math.min(Math.abs(off), Math.PI / 2));
+      if (reach > _outlineTmp[k]) _outlineTmp[k] = reach;
+    }
+  }
+  // Soften the facets so the outline flows like the skin does.
+  for (let k = 0; k < SPEC_BARS; k++) {
+    const a = _outlineTmp[(k - 1 + SPEC_BARS) % SPEC_BARS], b = _outlineTmp[k], c = _outlineTmp[(k + 1) % SPEC_BARS];
+    _outline[k] = Math.max(b, (a + b * 2 + c) / 4);
+  }
+}
 
 let _ringVis = 0;   // 0..1: ring fades in with the music, out when paused or quiet
 function updateSpectrumRing(levels, orbScale, dt, allow = true) {
@@ -3815,20 +3950,34 @@ function updateSpectrumRing(levels, orbScale, dt, allow = true) {
   specRing.position.copy(sphere.position);
   specRing.quaternion.copy(camera.quaternion);
   specRing.rotateZ(_ringStep);
-  const r0 = 1.12 * orbScale;
-  for (let k = 0; k < SPEC_BANDS * 2; k++) {
-    const band = k < SPEC_BANDS ? k : SPEC_BANDS * 2 - 1 - k;            // mirror
-    const angle = -Math.PI / 2 + (k + 0.5) / (SPEC_BANDS * 2) * Math.PI * 2;  // bottom → top → bottom
+  traceOrbOutline();
+  let mean = 0;
+  for (let k = 0; k < SPEC_BARS; k++) mean += _outline[k];
+  mean /= SPEC_BARS;
+  const gap = 0.10 * orbScale;            // the tick starts just clear of the skin
+  for (let k = 0; k < SPEC_BARS; k++) {
+    const band = k < SPEC_BANDS ? k : SPEC_BARS - 1 - k;             // mirror
+    const angle = -Math.PI / 2 + (k + 0.5) / SPEC_BARS * Math.PI * 2;  // bottom → top → bottom
     // Treble is naturally quieter; lift it so the top of the ring moves too.
     const v = Math.min(levels[band] * (1 + band / SPEC_BANDS * 1.6), 1);
-    const len = 0.015 + v * 0.42 * amount;
+    const skin = _outline[k] || 0.9 * orbScale;
+    const tickLen = (0.015 + v * 0.42 * amount) * (1 + snareHit * 0.3);
+    // The root is only drawn while the bar is sounding, so a quiet ring keeps a clean gap.
+    const rootLen = gap * Math.min(1, v * 3.0);
+    const base = skin + gap - rootLen;
+    const total = rootLen + tickLen;
+    _specRootAttr.array[k] = rootLen / total;
+    // Bars the orb leans into glow, so the two read as one body.
+    _specGlowAttr.array[k] = Math.max(0, Math.min(1, (skin - mean) / (0.08 * orbScale)));
     _specQ.setFromAxisAngle(_specAxis, angle - Math.PI / 2);
-    _specP.set(Math.cos(angle) * r0, Math.sin(angle) * r0, 0);
-    _specS.set(0.013 * (1 + snareHit * 0.8), len * (1 + snareHit * 0.3), 1);
+    _specP.set(Math.cos(angle) * base, Math.sin(angle) * base, 0);
+    _specS.set(0.013 * (1 + snareHit * 0.8), total, 1);
     _specM.compose(_specP, _specQ, _specS);
     specRing.setMatrixAt(k, _specM);
   }
   specRing.instanceMatrix.needsUpdate = true;
+  _specRootAttr.needsUpdate = true;
+  _specGlowAttr.needsUpdate = true;
   // Blend the cover's second colour with the orb's line colour so the ring
   // belongs to the planet rather than sitting on top of it.
   _specColor.copy(_envCurrent).lerp(sphereMat.uniforms.uColor2.value, 0.4).offsetHSL(0, 0.0, 0.22);
