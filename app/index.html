@@ -4359,6 +4359,7 @@ function updateMetric(el, value) {
 const _laCanvas = document.getElementById('liquid-canvas');
 const _laCtx = _laCanvas ? _laCanvas.getContext('2d') : null;
 let _laTime = 0;
+let _laDriftPhase = 0;   // ∫ drift dt — the blobs' position clock (see _renderLiquidAura)
 let _laLastFrameTime = 0;
 let _laPlayBlend = 0;  // lerped 0→1 on play, decays to 0 on pause over ~1s
 
@@ -4447,6 +4448,11 @@ function _renderLiquidAura(dt) {
   const hDeg = _laHue * 360;
   const energy = { bass: _sBass, mid: _sMid, high: _sHigh };
   const drift = 0.45 + pb * 0.55 + _sMid * 0.6;          // paused → slow ambient drift
+  // The drift speed changes every frame with the music, so it is integrated into a phase.
+  // (Positions used to be sin(t * drift): once t had grown to many minutes, every small
+  // change in drift moved that product by whole turns, and the aurora jumped around wildly
+  // until the app was restarted.)
+  _laDriftPhase += dt * drift;
 
   bctx.globalCompositeOperation = 'source-over';
   bctx.fillStyle = _laColorAbs(hDeg, 0.55, 0.05, 1);     // near-black base tinted with the accent hue
@@ -4457,8 +4463,8 @@ function _renderLiquidAura(dt) {
   for (const b of _LA_BLOBS) {
     const e = energy[b.band] || 0;
     const h = b.cyan ? b.cyan : ((hDeg + b.hue) % 360 + 360) % 360;
-    const x = bw * (0.5 + 0.38 * Math.sin(t * b.sx * drift * Math.PI * 2 + b.px));
-    const y = bh * (0.5 + 0.36 * Math.sin(t * b.sy * drift * Math.PI * 2 + b.py));
+    const x = bw * (0.5 + 0.38 * Math.sin(_laDriftPhase * b.sx * Math.PI * 2 + b.px));
+    const y = bh * (0.5 + 0.36 * Math.sin(_laDriftPhase * b.sy * Math.PI * 2 + b.py));
     const r = bmin * b.r * (1 + _sBass * 0.34 + beatFlash * 0.24) * (1.4 + e * 0.65);
     const a = Math.min(b.a * (0.62 + pb * 0.15 + e * 0.55 + beatFlash * 0.38), 0.95);
     const s = Math.min(_laSat * b.satMul, 1);
