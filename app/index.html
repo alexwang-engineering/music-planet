@@ -2466,6 +2466,7 @@ import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
+import { apiPortFromSearch } from './api-port.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -5262,7 +5263,9 @@ function applyAccentColor(cssColor, threeColor, palette = null) {
 // ===================================================================
 // API LAYER
 // ===================================================================
-const API = 'http://127.0.0.1:3000';
+// The desktop app passes the local service's port as index.html?api=PORT (3000 unless
+// another program had already taken it).
+const API = `http://127.0.0.1:${apiPortFromSearch(location.search)}`;
 
 // Demo mode (?demo, or the public page on github.io): built-in sample tracks
 // answer instead of the NetEase service, so the player runs in any browser.
@@ -5316,7 +5319,13 @@ async function api(path, { timeout = 8000 } = {}) {
     credentials: 'omit',
     signal: AbortSignal.timeout(timeout),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) {
+    // NeteaseCloudMusicApi answers refusals (wrong password, risk control…) with an
+    // error status and a JSON body that says why; keep that reason for the caller.
+    const err = new Error(`HTTP ${res.status}`);
+    try { const body = await res.json(); err.body = body; err.reason = body?.message || body?.msg || body?.data?.message || ''; } catch (_) { /* not JSON */ }
+    throw err;
+  }
   return res.json();
 }
 
@@ -5937,6 +5946,11 @@ function fadeDeck(el, to, secs) {
   el._level = to;
   return new Promise(resolve => { entry.stop = setTimeout(resolve, secs * 1000 + 30); _deckTimers.set(el, entry); });
 }
+// The listener's volume, on both decks: during a blend the outgoing song must follow
+// the slider / mute too (it used to keep the old volume until it had faded out).
+function applyVolume() {
+  for (const el of DECKS) el.volume = deckGain.has(el) ? state.volume : state.volume * (el._level ?? 1);
+}
 function stopDeck(el) {
   setDeckLevel(el, 0);
   el.pause();
@@ -6213,8 +6227,13 @@ onDeck('error', () => {
     return;
   }
   audio.crossOrigin = 'anonymous';  // restore for the next song
+  // Move on the way "next" does (shuffle, list repeat), and stop at the end of the list.
+  let next = getNextIndex();
+  if (next === -1 && state.repeat === 1 && state.playlist.length > 1) next = 0;
+  if (next === -1 || next === state.currentIndex) { showToast('播放出错，请换一首试试'); return; }
   showToast('播放出错，跳至下一首');
-  setTimeout(() => playIndex(state.currentIndex + 1), 1000);
+  const failed = _playToken;
+  setTimeout(() => { if (failed === _playToken) playIndex(next); }, 1000);
 });
 
 // Save position when pausing / quitting — previously only the 5s interval while
@@ -6662,7 +6681,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
     if (prefs.speed) applySpeed(prefs.speed, { silent: true, pitch: !!prefs.speedPitch });
     if (typeof prefs.volume === 'number') {
       state.volume = prefs.volume;
-      audio.volume = prefs.volume;
+      applyVolume();
       document.getElementById('volume-slider').value = prefs.volume * 100;
     }
     if (prefs.shuffle) {
@@ -6735,9 +6754,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target.matches('input, textarea')) return;
+  // Cmd+M (minimise), Cmd+L, Ctrl+Space… belong to the system or the app menu, not to the player.
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key.toLowerCase() === 'm') { toggleMute(); return; }
   if (e.key.toLowerCase() === 'l') { toggleLike(); return; }
-  if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
+  if (e.key.toLowerCase() === 'r') {
     const off = document.body.classList.toggle('no-roma');
     localStorage.setItem('mp_roma', off ? '0' : '1');
     showToast(off ? '音译：关' : '音译：开');
@@ -6751,21 +6772,22 @@ window.addEventListener('keydown', (e) => {
     else audio.pause();
   } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
-    audio.currentTime = Math.max(0, audio.currentTime - 5);
+    if (isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Math.max(0, audio.currentTime - 5);
   } else if (e.key === 'ArrowRight') {
     e.preventDefault();
-    audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 5);
+    // While a song is still loading its length is unknown; seeking then used to jump back to 0:00.
+    if (isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
     state.volume = Math.min(1, Math.round((state.volume + 0.05) * 20) / 20);
-    audio.volume = state.volume;
+    applyVolume();
     document.getElementById('volume-slider').value = state.volume * 100;
     showToast(`音量 ${Math.round(state.volume * 100)}%`);
     savePrefs();
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();
     state.volume = Math.max(0, Math.round((state.volume - 0.05) * 20) / 20);
-    audio.volume = state.volume;
+    applyVolume();
     document.getElementById('volume-slider').value = state.volume * 100;
     showToast(`音量 ${Math.round(state.volume * 100)}%`);
     savePrefs();
@@ -6804,7 +6826,7 @@ document.getElementById('btn-sleep').addEventListener('click', () => {
       clearInterval(_sleepTimer);
       _sleepStep = 0;
       updateSleepUI();
-      fadeTo(0, 2500).then(() => { audio.pause(); audio.volume = state.volume; });
+      fadeTo(0, 2500).then(() => { audio.pause(); applyVolume(); });
       showToast('已停止播放 · 晚安');
     }
   }, 1000);
@@ -6853,7 +6875,7 @@ window.addEventListener('keydown', (e) => {
   if (_queueOpen) { toggleQueue(false); return; }
   const qrModal = document.getElementById('qr-modal');
   if (qrModal && !qrModal.classList.contains('hidden')) {
-    clearInterval(qrPollTimer);
+    stopQrLogin();
     qrModal.classList.add('hidden');
   }
 });
@@ -6863,7 +6885,7 @@ const volSlider = document.getElementById('volume-slider');
 volSlider.value = state.volume * 100;
 volSlider.addEventListener('input', () => {
   state.volume = volSlider.value / 100;
-  audio.volume = state.volume;
+  applyVolume();
   savePrefs();
 });
 
@@ -6877,7 +6899,7 @@ function toggleMute() {
     state.volume = _preMuteVolume || 0.8;
     _preMuteVolume = null;
   }
-  audio.volume = state.volume;
+  applyVolume();
   volSlider.value = state.volume * 100;
   savePrefs();
   showToast(state.volume === 0 ? '静音 🔇' : `音量 ${Math.round(state.volume * 100)}%`);
@@ -6938,6 +6960,7 @@ document.getElementById('search-input').addEventListener('input', (e) => {
   clearTimeout(searchTimer);
   const q = e.target.value.trim();
   if (!q) {
+    _searchToken++;   // a search still on its way must not come back over the history
     // Show history in the browse list but leave the play queue untouched.
     renderHistory();
     return;
@@ -6953,8 +6976,12 @@ document.getElementById('search-input').addEventListener('keydown', (e) => {
   }
 });
 
+let _searchToken = 0;
 async function performSearch(q) {
   const wrap = document.getElementById('playlist-wrap');
+  const token = ++_searchToken;
+  // Results go to the 搜索结果 tab; switch to it if 我的歌单 is showing (they landed out of sight).
+  if (document.getElementById('playlist-wrap').style.display === 'none') document.getElementById('tab-search').click();
   wrap.innerHTML = '<div id="empty-state"><div class="spinner"></div></div>';
 
   try {
@@ -6962,13 +6989,16 @@ async function performSearch(q) {
     // NOT touch the play queue. The queue only changes when you actually
     // play or enqueue a song.
     const songs = await searchSongs(q);
+    // A slower answer to an earlier query must not replace the newer one's results.
+    if (token !== _searchToken) return;
     renderPlaylist(songs);
     if (!songs.length) {
       wrap.innerHTML = `<div id="empty-state"><span style="color:rgba(255,255,255,0.35);font-size:13px">没有找到 "${escHtml(q)}"</span></div>`;
     }
   } catch (err) {
+    if (token !== _searchToken) return;
     console.error(err);
-    if (err.message.includes('Failed to fetch') || err.name === 'TimeoutError') {
+    if (String(err?.message).includes('Failed to fetch') || err?.name === 'TimeoutError') {
       // The API is bundled and auto-started by the app, so this means it
       // hasn't finished coming up (or crashed) — a wait/retry, not a
       // "please install" situation.
@@ -7062,8 +7092,11 @@ function renderHistory() {
 // something to play. Cached for the session.
 // ===================================================================
 let _recCache = null;
+// True while the browse list is showing what the listener searched for.
+function searchShowing() { return !!document.getElementById('search-input')?.value.trim(); }
 async function renderRecommendations() {
   const wrap = document.getElementById('playlist-wrap');
+  if (searchShowing()) return;   // a (retried) load must never replace search results
   if (_recCache) { _renderRecList(_recCache); return; }
   wrap.innerHTML = `<div id="empty-state"><div class="spinner"></div></div>`;
   try {
@@ -7071,8 +7104,10 @@ async function renderRecommendations() {
     const songs = (data.data || []).slice(0, 30);
     if (!songs.length) throw new Error('empty');
     _recCache = songs;
+    if (searchShowing() || playHistory.length) return;   // the listener has moved on meanwhile
     _renderRecList(songs);
   } catch (e) {
+    if (searchShowing() || playHistory.length) return;
     // Service not reachable (still starting, or port taken): say so, keep
     // retrying for ~30 s, then offer a manual retry.
     const unreachable = e.name === 'TimeoutError' || /Failed to fetch|NetworkError/i.test(e.message);
@@ -7515,11 +7550,19 @@ checkLogin();
 // 网易云 QR LOGIN
 // ===================================================================
 let qrPollTimer = null;
+// Each QR attempt has a number; closing the window or switching to the phone tab
+// bumps it, so an attempt still loading (or an expired code's auto-refresh) stops
+// instead of reopening the window or polling in the background.
+let qrSession = 0;
+function stopQrLogin() { qrSession++; clearInterval(qrPollTimer); }
 
 async function startQrLogin() {
   const modal   = document.getElementById('qr-modal');
   const status  = document.getElementById('qr-status');
   const imgEl   = document.getElementById('qr-img');
+  stopQrLogin();
+  const session = qrSession;
+  const live = () => session === qrSession && !modal.classList.contains('hidden');
 
   status.textContent = '正在生成二维码…';
   imgEl.removeAttribute('src');
@@ -7528,11 +7571,13 @@ async function startQrLogin() {
   try {
     // Step 1: get unikey
     const keyData = await api('/login/qr/key');
+    if (!live()) return;
     const key = keyData.data?.unikey;
     if (!key) { status.textContent = '获取失败，请检查 API 服务'; return; }
 
     // Step 2: get QR image (base64)
     const qrData = await api(`/login/qr/create?key=${encodeURIComponent(key)}&qrimg=true`);
+    if (!live()) return;
     const qrImg  = qrData.data?.qrimg;
     if (!qrImg) { status.textContent = '二维码生成失败'; return; }
 
@@ -7544,11 +7589,12 @@ async function startQrLogin() {
     qrPollTimer = setInterval(async () => {
       try {
         const check = await api(`/login/qr/check?key=${encodeURIComponent(key)}&timestamp=${Date.now()}`);
+        if (!live()) return;
         const code  = check.code ?? check.body?.code ?? 0;
         if (code === 802) {
           status.textContent = '已扫码，请在手机上确认登录...';
         } else if (code === 803) {
-          clearInterval(qrPollTimer);
+          stopQrLogin();
           modal.classList.add('hidden');
           if (check.cookie) {
             sessionCookie = cleanCookieString(check.cookie);
@@ -7564,12 +7610,13 @@ async function startQrLogin() {
         } else if (code === 800) {
           clearInterval(qrPollTimer);
           status.textContent = '二维码已过期，正在自动刷新...';
-          setTimeout(() => startQrLogin(), 1500);
+          setTimeout(() => { if (live()) startQrLogin(); }, 1500);
         }
       } catch (_) {}
     }, 2000);
 
   } catch (err) {
+    if (!live()) return;
     imgEl.removeAttribute('src');
     status.textContent = friendlyNetError(err) + '，二维码没能生成。';
     const again = document.createElement('button');
@@ -7593,7 +7640,7 @@ function switchLoginTab(tab) {
   if (tab === 'qr') {
     startQrLogin();
   } else {
-    clearInterval(qrPollTimer);
+    stopQrLogin();
     document.getElementById('phone-status').textContent = '';
   }
 }
@@ -7610,7 +7657,7 @@ document.getElementById('login-hint-btn').addEventListener('click', async (e) =>
 document.getElementById('tab-qr').addEventListener('click',    () => switchLoginTab('qr'));
 document.getElementById('tab-phone').addEventListener('click', () => switchLoginTab('phone'));
 document.getElementById('qr-close').addEventListener('click', () => {
-  clearInterval(qrPollTimer);
+  stopQrLogin();
   document.getElementById('qr-modal').classList.add('hidden');
 });
 
@@ -7637,7 +7684,7 @@ document.getElementById('phone-submit').addEventListener('click', async () => {
       statusEl.textContent = data.message || '账号或密码错误，请重试';
     }
   } catch (e) {
-    statusEl.textContent = '登录失败：' + e.message;
+    statusEl.textContent = '登录失败：' + (e.reason || (/^HTTP 4/.test(e.message) ? '账号或密码错误，请重试' : friendlyNetError(e)));
   }
 });
 

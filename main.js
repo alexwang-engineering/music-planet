@@ -1,11 +1,12 @@
 const { app, BrowserWindow, shell, nativeTheme, net } = require('electron')
 const { spawn } = require('child_process')
 const path = require('path')
-const { sanitizeApiLog, isSafeExternalUrl, waitForApi, parseVersion, isNewerVersion } = require('./lib/main-helpers')
+const { sanitizeApiLog, isSafeExternalUrl, waitForApi, parseVersion, isNewerVersion, pickApiPort } = require('./lib/main-helpers')
 
 let mainWindow = null
 let apiProcess = null
-const API_PORT = 3000
+// 3000 unless another program already uses it (then a free port; the page is told which).
+let API_PORT = 3000
 
 // ── Start the NetEase API server ─────────────────────────────────────
 function startApiServer() {
@@ -61,7 +62,7 @@ function createWindow() {
     },
   })
 
-  mainWindow.loadFile(path.join(__dirname, 'app', 'index.html'))
+  mainWindow.loadFile(path.join(__dirname, 'app', 'index.html'), { query: { api: String(API_PORT) } })
 
   // Open external web links in the system browser, not in Electron.
   // Non-web schemes are dropped rather than handed to the OS.
@@ -98,6 +99,8 @@ async function checkForUpdate() {
 
 // ── App lifecycle ────────────────────────────────────────────────────
 app.whenReady().then(async () => {
+  try { API_PORT = await pickApiPort(3000) } catch { /* keep 3000 */ }
+  if (API_PORT !== 3000) console.warn(`[App] port 3000 is in use by another program; the music service uses ${API_PORT}`)
   startApiServer()
 
   try {
