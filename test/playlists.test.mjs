@@ -72,3 +72,14 @@ test('PlaylistStore: keeps the most recent playlists and drops the oldest when f
   const tiny = new PlaylistStore(fakeStorage(50));
   assert.equal(tiny.set(9, 's', list), false, 'too big to cache: skipped without throwing');
 });
+
+test('PlaylistStore: checking freshness does not count as opening a playlist', () => {
+  const st = new PlaylistStore(fakeStorage(), { max: 2 });
+  st.set(1, 'a', [{ id: 10 }]);
+  st.set(2, 'b', [{ id: 20 }]);        // 2 is now the most recent, 1 the oldest
+  assert.equal(st.isFresh(1, 'a'), true);   // the playlist list draws a row for 1…
+  st.set(3, 'c', [{ id: 30 }]);        // …which must not save 1 from being the one dropped
+  assert.equal(st.get(1), null);
+  assert.ok(st.get(2));
+  assert.ok(st.get(3));
+});

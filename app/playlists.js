@@ -98,5 +98,12 @@ export class PlaylistStore {
     this._saveIndex(ix);
     return ix.includes(key);
   }
-  isFresh(id, stamp) { const r = this.get(id); return !!r && r.stamp === stamp; }
+  /** Same record as get(), without counting as a use (drawing the list of playlists must not reorder what is kept). */
+  peek(id) {
+    try {
+      const rec = JSON.parse(this.s.getItem(this.prefix + id) || 'null');
+      return rec && Array.isArray(rec.songs) ? rec : null;
+    } catch { return null; }
+  }
+  isFresh(id, stamp) { const r = this.peek(id); return !!r && r.stamp === stamp; }
 }

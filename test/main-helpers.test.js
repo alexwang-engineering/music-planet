@@ -53,3 +53,30 @@ test('isNewerVersion: only a well-formed, strictly newer tag counts', () => {
   assert.equal(isNewerVersion('v0.9.9', '1.0.0'), false)
   assert.equal(isNewerVersion('latest', '1.0.0'), false)
 })
+
+const { isPortTaken, pickApiPort } = require('../lib/main-helpers')
+
+test('pickApiPort keeps the preferred port when it is free', async () => {
+  // Find a port that is free right now, then ask for it.
+  const probe = http.createServer()
+  await new Promise(r => probe.listen(0, '127.0.0.1', r))
+  const free = probe.address().port
+  await new Promise(r => probe.close(r))
+  assert.equal(await isPortTaken(free), false)
+  assert.equal(await pickApiPort(free), free)
+})
+
+test('pickApiPort moves to another free port when another program holds the preferred one', async () => {
+  const other = http.createServer((req, res) => res.end('not nebula'))
+  await new Promise(r => other.listen(0, '127.0.0.1', r))
+  const taken = other.address().port
+  try {
+    assert.equal(await isPortTaken(taken), true)
+    const port = await pickApiPort(taken)
+    assert.notEqual(port, taken)
+    assert.ok(port > 0 && port < 65536)
+  } finally {
+    await new Promise(r => other.close(r))
+  }
+})
+
