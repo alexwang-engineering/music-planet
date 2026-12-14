@@ -15,8 +15,12 @@
 
 const LRC_TAG = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
 
-/** Parses LRC text into lines sorted by time. Handles multiple tags per line. */
-export function parseLRC(lrc) {
+/**
+ * Parses LRC text into lines sorted by time. Handles multiple tags per line.
+ * A tag with no text after it ("[00:07.50]") marks where the line before it
+ * stops being sung; with `{ blanks: true }` those markers are kept (text '').
+ */
+export function parseLRC(lrc, { blanks = false } = {}) {
   const lines = [];
   for (const raw of String(lrc || '').split(/\r?\n/)) {
     const times = [];
@@ -28,7 +32,7 @@ export function parseLRC(lrc) {
       last = LRC_TAG.lastIndex;
     }
     const text = raw.slice(last).trim();
-    if (!times.length || !text) continue;
+    if (!times.length || (!text && !blanks)) continue;
     for (const time of times) lines.push({ time, text });
   }
   lines.sort((a, b) => a.time - b.time);
@@ -62,15 +66,45 @@ export function parseYRC(yrc) {
 }
 
 /**
- * Turns LRC lines into the common shape. A line lasts until the next line
- * starts (capped so a long instrumental gap doesn't stretch the sweep).
+ * Turns LRC lines into the common shape. A line lasts until the next entry
+ * starts — the next line, or a blank end marker — capped so a long
+ * instrumental gap doesn't stretch the sweep. Blank markers are dropped.
  */
 export function linesFromLRC(lrcLines, maxLine = 8) {
-  return lrcLines.map((l, i) => {
-    const next = lrcLines[i + 1]?.time ?? l.time + maxLine;
-    const end = Math.min(next, l.time + maxLine);
-    return { time: l.time, end, text: l.text, words: [{ time: l.time, end, text: l.text }] };
+  const out = [];
+  lrcLines.forEach((l, i) => {
+    if (!l.text) return;
+    let j = i + 1;
+    while (j < lrcLines.length && lrcLines[j].time <= l.time && lrcLines[j].text) j++;   // same-time duplicates
+    const next = lrcLines[j]?.time ?? l.time + maxLine;
+    const end = Math.min(next > l.time ? next : l.time + maxLine, l.time + maxLine);
+    out.push({ time: l.time, end, text: l.text, words: [{ time: l.time, end, text: l.text }] });
   });
+  return out;
+}
+
+// Credit lines NetEase puts at the start (sometimes the end) of a lyric:
+// "作词 : 某某", "编曲：…", "Producer: …". A short label from this list, then a colon.
+const CREDIT = /^\s*(作词|作曲|编曲|作詞|作曲者|編曲|词|曲|制作人|製作人|监制|監製|制作|製作|混音|混音师|母带|母带处理|缩混|录音|录音师|录音室|和声|和音|合声|和声编写|配唱|吉他|电吉他|木吉他|贝斯|贝司|鼓|键盘|钢琴|弦乐|弦乐编写|弦乐监制|人声|人声编辑|出品|出品人|发行|版权|OP|SP|ISRC|策划|统筹|企划|视觉|封面|文案|演唱|原唱|翻唱|lyrics?|lyricist|composer|composed by|written by|arranger|arranged by|producer|produced by|mix(?:ed by|ing)?|master(?:ed by|ing)?|vocals?)\s*[:：]/i;
+
+/** True for a "作词 : 某某"-style credit line rather than a sung line. */
+export function isCreditLine(text) {
+  return CREDIT.test(String(text || ''));
+}
+
+/** Moves credit lines off the start and end of `lines`. Returns { lines, credits }. */
+export function splitCredits(lines) {
+  let a = 0, b = lines.length;
+  while (a < b && isCreditLine(lines[a].text)) a++;
+  while (b > a && isCreditLine(lines[b - 1].text)) b--;
+  return { lines: lines.slice(a, b), credits: [...lines.slice(0, a), ...lines.slice(b)].map(l => l.text) };
+}
+
+/** NetEase's stand-in lyric for instrumentals ("纯音乐，请欣赏"). */
+export function isPureMusicLyric(lines) {
+  const pure = l => /纯音乐|純音樂|^\W*instrumental\W*$/i.test(l.text);
+  const sung = lines.filter(l => !isCreditLine(l.text));
+  return sung.length === 1 && pure(sung[0]);
 }
 
 /**
@@ -91,8 +125,19 @@ export function respaceWords(words, reference) {
   return changed;
 }
 
-/** Picks the best source: word-timed YRC if present, else LRC. */
-export function buildLyrics({ lrc = '', yrc = '' } = {}) {
+/**
+ * Picks the best source: word-timed YRC if present, else LRC.
+ * Credit lines are moved to `credits`; `pure` is true for an instrumental
+ * (the API's flag, or its "纯音乐，请欣赏" stand-in line), which has no lines.
+ */
+export function buildLyrics({ lrc = '', yrc = '', pure = false } = {}) {
+  const built = pickLyrics(lrc, yrc);
+  const { lines, credits } = splitCredits(built.lines);
+  if ((pure && lines.length <= 1) || isPureMusicLyric(built.lines)) return { lines: [], credits, wordTimed: false, pure: true };
+  return { lines, credits, wordTimed: built.wordTimed, pure: false };
+}
+
+function pickLyrics(lrc, yrc) {
   const y = parseYRC(yrc);
   if (y.length) {
     // Word-timed lyrics sometimes drop the space between two words ("haveto",
@@ -104,7 +149,7 @@ export function buildLyrics({ lrc = '', yrc = '' } = {}) {
     }
     return { lines: y, wordTimed: true };
   }
-  return { lines: linesFromLRC(parseLRC(lrc)), wordTimed: false };
+  return { lines: linesFromLRC(parseLRC(lrc, { blanks: true })), wordTimed: false };
 }
 
 /** Index of the line being sung at time t (the last line that has started), or -1. */
@@ -130,9 +175,10 @@ export function wordProgress(word, t) {
  */
 export function matchTranslations(lines, transLrcLines, tolerance = 0.6) {
   const out = new Map();
+  const usable = transLrcLines.filter(tl => tl.text && !/^\/+$/.test(tl.text.trim()) && !isCreditLine(tl.text));   // "//" = no translation
   for (let i = 0; i < lines.length; i++) {
     let best = null, bestGap = tolerance;
-    for (const tl of transLrcLines) {
+    for (const tl of usable) {
       const gap = Math.abs(tl.time - lines[i].time);
       if (gap <= bestGap) { best = tl; bestGap = gap; }
     }

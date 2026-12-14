@@ -118,3 +118,43 @@ test('respaceWords restores spaces the word-timed lyrics dropped, and leaves mis
   const built = buildLyrics({ yrc: "[1000,2000](1000,500,0)I'm(1500,500,0)going (2000,500,0)through", lrc: "[00:01.00]I'm going through" });
   assert.equal(built.lines[0].text, "I'm going through");
 });
+
+import { isCreditLine, splitCredits, isPureMusicLyric } from '../app/lyrics.js';
+
+test('LRC blank tags end the line before them, and are not shown as lines', () => {
+  const lrc = '[00:04.00]First\n[00:07.50]\n[00:12.00]Second\n[00:20.00]\n[00:30.00]Back';
+  const { lines } = buildLyrics({ lrc });
+  assert.deepEqual(lines.map(l => l.text), ['First', 'Second', 'Back']);
+  close(lines[0].end, 7.5); close(lines[0].words[0].end, 7.5);
+  close(lines[1].end, 20);                  // not 12 + 8: the blank at 20 s ends it
+  assert.deepEqual(findInterludes(lines, 5), [{ after: 1, start: 20, end: 30 }]);
+  // parseLRC still drops blanks unless asked
+  assert.equal(parseLRC(lrc).length, 3);
+  assert.equal(parseLRC(lrc, { blanks: true }).length, 5);
+});
+
+test('credit lines at the start and end are split off; sung lines with colons stay', () => {
+  assert.equal(isCreditLine(' 作词 : 周杰伦'), true);
+  assert.equal(isCreditLine('编曲：某某'), true);
+  assert.equal(isCreditLine('Produced by: Someone'), true);
+  assert.equal(isCreditLine('他说：等等我'), false);
+  const { lines, credits } = buildLyrics({ lrc: '[00:00.00] 作词 : A\n[00:01.00] 作曲 : B\n[00:04.00]他说：等等我\n[00:08.00]Line two\n[00:40.00]制作人：C' });
+  assert.deepEqual(lines.map(l => l.text), ['他说：等等我', 'Line two']);
+  assert.deepEqual(credits, ['作词 : A', '作曲 : B', '制作人：C']);
+  assert.deepEqual(splitCredits([]).lines, []);
+});
+
+test('instrumentals: the "纯音乐，请欣赏" stand-in and the API flag give no lines', () => {
+  const r = buildLyrics({ lrc: '[00:00.00]纯音乐，请欣赏\n' });
+  assert.equal(r.pure, true); assert.deepEqual(r.lines, []);
+  assert.equal(buildLyrics({ lrc: '', pure: true }).pure, true);
+  assert.equal(buildLyrics({ lrc: '[00:01.00]a\n[00:02.00]b', pure: true }).pure, false);   // real lines win
+  assert.equal(isPureMusicLyric([{ text: '作词 : A' }]), false);
+  assert.equal(isPureMusicLyric([{ text: '纯音乐，请欣赏' }, { text: '作曲 : B' }]), true);
+});
+
+test('"//" placeholders and credits in the translation are not matched', () => {
+  const lines = [{ time: 1 }, { time: 5 }];
+  const map = matchTranslations(lines, [{ time: 1, text: '//' }, { time: 5, text: '译' }]);
+  assert.equal(map.has(0), false); assert.equal(map.get(1), '译');
+});

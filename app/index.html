@@ -621,6 +621,9 @@
     filter: drop-shadow(0 2px 24px rgba(0,0,0,0.55)) drop-shadow(0 0 18px var(--accent-glow, rgba(122,44,255,0.35)));
     animation: imIn 0.7s cubic-bezier(0.22, 1, 0.36, 1);
   }
+  /* Long lines step down in size so the line stays within about two rows */
+  #immersive-lyrics .im-cur.long  { font-size: clamp(22px, 2.6vw, 40px); }
+  #immersive-lyrics .im-cur.xlong { font-size: clamp(19px, 2.05vw, 31px); line-height: 1.3; }
   #immersive-lyrics .im-cur .lw {
     background-image: linear-gradient(90deg,
       #fff calc(var(--p) * 115% - 15%), rgba(255,255,255,0.3) calc(var(--p) * 115%));
@@ -2027,7 +2030,8 @@
   body.mode-liquid .lyric-line {
     text-align: center; transform-origin: center center;
     font-size: clamp(22px, 2.5vw, 36px); line-height: 1.32; letter-spacing: -0.012em; font-weight: 700;
-    padding: 15px 0;
+    /* Side room for the kick lift (scale 1.035) and the glow, so a full-width line is never clipped */
+    padding: 15px 4%;
   }
   body.mode-liquid .lyric-line.active .lyric-text {
     transform: scale(calc(1 + var(--kick, 0) * 0.035)); transform-origin: center;
@@ -2042,6 +2046,9 @@
   body.mode-liquid .lyric-roma { font-size: clamp(11px, 0.95vw, 14px); margin-top: 4px; }
   body.mode-liquid .lyric-interlude { justify-content: center; padding-left: 0; padding-right: 0; }
   @media (max-width: 760px) { body.mode-liquid #right-panel { left: 16px; right: 16px; } }
+  /* Full screen shows the one large line; the centred column steps aside (its fade-in
+     animation would otherwise hold it visible, and every line would be shown twice). */
+  body.immersive.mode-liquid #right-panel { animation: none; opacity: 0; pointer-events: none; }
 
   /* ═══════════════════════════════════════════════════════════════════
      DOCK v3 — the transport sits on the scene like the lyrics and the
@@ -5595,7 +5602,7 @@ async function getLyric(id) {
   let data = null;
   try { data = await api(`/lyric/new?id=${id}`); } catch (_) { /* older API */ }
   if (!data?.lrc?.lyric && !data?.yrc?.lyric) data = await api(`/lyric?id=${id}`);
-  return { lrc: data.lrc?.lyric || '', tlyric: data.tlyric?.lyric || '', yrc: data.yrc?.lyric || '', roma: data.romalrc?.lyric || '' };
+  return { lrc: data.lrc?.lyric || '', tlyric: data.tlyric?.lyric || '', yrc: data.yrc?.lyric || '', roma: data.romalrc?.lyric || '', pure: !!data.pureMusic };
 }
 
 // ===================================================================
@@ -5618,12 +5625,20 @@ const lyricView = {
   browseTimer: 0,
 };
 
+const INTERLUDE_H = 34;   // .lyric-interlude.on height in CSS
 function layoutLyrics(immediate = false) {
   const wrap = document.getElementById('lyrics-wrap');
   const { els, active } = lyricView;
   if (!wrap || !els.length) return;
   const anchor = els[Math.max(active, 0)];
-  const target = anchor.offsetTop + anchor.offsetHeight / 2 - wrap.clientHeight * 0.4;
+  // An interlude above the anchor may be mid-way through growing or shrinking: count it
+  // at its final height, so the sung line does not drift while the dots open or close.
+  let settle = 0;
+  for (const gap of lyricView.interludes) {
+    if (gap.after >= Math.max(active, 0)) continue;
+    settle += (gap.el.classList.contains('on') ? INTERLUDE_H : 0) - gap.el.offsetHeight;
+  }
+  const target = anchor.offsetTop + settle + anchor.offsetHeight / 2 - wrap.clientHeight * 0.4;
   const y = -(target + lyricView.userOffset);
   els.forEach((el, i) => {
     const d = Math.abs(i - active);
@@ -5674,7 +5689,10 @@ function tickLyrics() {
   }
   for (const gap of lyricView.interludes) {
     const on = t >= gap.start + 0.3 && t < gap.end - 0.25;
-    gap.el.classList.toggle('on', on);
+    if (gap.el.classList.contains('on') !== on) {
+      gap.el.classList.toggle('on', on);
+      if (gap.after < Math.max(i, 0)) layoutLyrics();   // it sits above the anchor line
+    }
     if (on) {
       const p = (t - gap.start) / (gap.end - gap.start);
       gap.dots.forEach((dot, k) => dot.style.setProperty('--p', Math.min(Math.max(p * 3 - k, 0), 1).toFixed(3)));
@@ -5682,12 +5700,20 @@ function tickLyrics() {
   }
 }
 
-function renderLyrics(lines, transMap = new Map(), romaMap = new Map()) {
+// `empty` is what to say when there are no lines: '' while they are still loading
+// (so "暂无歌词" never flashes up on every song change), or the reason there are none.
+function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = '暂无歌词') {
   const wrap = document.getElementById('lyrics-wrap');
   lyricView.els = []; lyricView.wordEls = []; lyricView.interludes = [];
   lyricView.active = -2; lyricView.userOffset = 0;
   if (!lines.length) {
-    wrap.innerHTML = '<div id="no-lyrics">暂无歌词</div>';
+    wrap.innerHTML = '';
+    if (empty) {
+      const note = document.createElement('div');
+      note.id = 'no-lyrics';
+      note.textContent = empty;
+      wrap.appendChild(note);
+    }
     return;
   }
   wrap.innerHTML = '';
@@ -5730,7 +5756,9 @@ function renderLyrics(lines, transMap = new Map(), romaMap = new Map()) {
       div.appendChild(tr);
     }
     div.addEventListener('click', () => {
-      audio.currentTime = line.time;
+      // heardTime() runs LOOKAHEAD behind the deck: seek that far past the line's start,
+      // or the line before it lights up again for a moment first.
+      audio.currentTime = line.time + (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0) + 0.02;
       lyricView.userOffset = 0;
       wrap.classList.remove('browsing');
     });
@@ -5901,6 +5929,9 @@ function tickImmersiveLyrics(t) {
       const line = state.lyrics[i];
       const cur = document.createElement('div');
       cur.className = 'im-cur';
+      // Width in "Latin letters": a CJK character is about two.
+      const len = [...line.text].reduce((n, ch) => n + (/[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch) ? 2 : 1), 0);
+      if (len > 100) cur.classList.add('xlong'); else if (len > 56) cur.classList.add('long');
       immersive.spans = line.words.map(w => {
         const sp = document.createElement('span');
         sp.className = 'lw';
@@ -6225,7 +6256,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
   state.lyrics = [];
   state.currentLyricIndex = -1;
-  renderLyrics([]);
+  renderLyrics([], undefined, undefined, '');   // loading: say nothing yet
 
   const urlP = getSongUrl(songId).catch(() => null);
   const detailP = cachedOnce(_detailCache, songId, getSongDetail).catch(() => null);
@@ -6245,10 +6276,11 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   lyricP.then(lyricStr => {
     if (!current()) return;
     const show = () => {
-      const { lines } = buildLyrics(lyricStr);
+      const { lines, pure } = buildLyrics(lyricStr);
       state.lyrics = lines;
       state.currentLyricIndex = -1;
-      renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')));
+      renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')),
+        pure ? '纯音乐，请欣赏' : '暂无歌词');
       if (immersive.on) immersive.shownLine = -2;
     };
     if (started) show(); else pendingLyrics = show;
