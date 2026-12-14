@@ -647,6 +647,9 @@
     opacity: 0; transition: opacity 0.8s ease;
   }
   body.immersive #immersive-lyrics { opacity: 1; }
+  /* 流光 has no centre-piece: the words keep the middle of the screen, where the windowed
+     column had them, instead of dropping to the bottom edge when full screen opens. */
+  body.mode-liquid #immersive-lyrics { bottom: auto; top: 38vh; }
   #immersive-lyrics .im-cur {
     font-size: clamp(26px, 3.4vw, 52px); font-weight: 800; line-height: 1.25;
     letter-spacing: 0.01em;
