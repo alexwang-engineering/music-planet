@@ -134,3 +134,18 @@ test('NetEase refusals and unknown routes reject with status and reason', async 
   await client.init({ transport: down, storage: memoryStorage({ nebula_ncm_identity: KNOWN_ID }) })
   await assert.rejects(client.call('/top/song?type=0'), (e) => e.message === 'HTTP 502' && e.body.msg === 'offline')
 })
+
+test('every NetEase route the player calls is served in the iPhone app', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const appDir = path.join(__dirname, '..', 'app')
+  const files = fs.readdirSync(appDir).filter((f) => /\.(html|js)$/.test(f)).map((f) => path.join(appDir, f))
+  const used = new Set()
+  for (const f of files) {
+    const src = fs.readFileSync(f, 'utf8')
+    for (const m of src.matchAll(/(?:\bapi\(\s*|\bpath:\s*)[`'"]\/([a-z0-9_/]+)/gi)) used.add(m[1].replace(/\/+$/, ''))
+  }
+  assert.ok(used.size >= 10, `found only ${used.size} routes`)
+  const missing = [...used].filter((r) => !client.MODULES[r])
+  assert.deepEqual(missing, [], 'add these to MODULES in mobile/ncm/client.js')
+})

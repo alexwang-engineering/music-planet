@@ -2139,7 +2139,9 @@
       z-index: 60;
     }
     body.phone-browse #login-hint { display: none; }
+    body.phone-browse #panel-tabs:not(.hidden) { display: grid !important; }
     body.phone-browse #playlist-wrap:not([style*="display: none"]),
+    body.phone-browse #discover-wrap[style*="display: block"],
     body.phone-browse #mylist-wrap[style*="display: block"] { display: block !important; }
     body.phone-browse #right-panel { opacity: 0; pointer-events: none; }
     body.phone-browse #browse-close {
@@ -2152,6 +2154,81 @@
   body.native-app #titlebar-drag { display: none; }
   body.native-app { -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
   body.native-app input, body.native-app textarea { -webkit-user-select: text; }
+  /* ── 为你推荐 ───────────────────────────────────────────────────── */
+  /* Three tabs now: the sliding highlight is a third wide and moves one or two steps. */
+  #panel-tabs { grid-template-columns: repeat(3, 1fr); }
+  #panel-tabs::before { width: calc((100% - 6px) / 3); }
+  #panel-tabs:has(#tab-discover.active)::before { transform: translateX(100%); }
+  #panel-tabs:has(#tab-mylist.active)::before { transform: translateX(200%); }
+  #discover-wrap { flex: 1; overflow-y: auto; overflow-x: hidden; display: none; padding: 2px 8px 36px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 44px), transparent 100%);
+            mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 44px), transparent 100%); }
+  #discover-wrap.pl-open { overflow: hidden; -webkit-mask-image: none; mask-image: none; padding: 0 8px; }
+  #discover-wrap::-webkit-scrollbar { width: 8px; }
+  #discover-wrap::-webkit-scrollbar-thumb { background-color: transparent; border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+  #discover-wrap:hover::-webkit-scrollbar-thumb { background-color: rgba(255,255,255,0.16); }
+  @media (max-width: 760px) { #discover-wrap { display: none !important; } }
+
+  /* 私人 FM: a small card lit by the cover of what it is playing */
+  .fm-card { position: relative; overflow: hidden; display: flex; gap: 12px; align-items: center; padding: 12px; margin: 2px 8px 8px;
+    border-radius: 16px; background: rgba(255,255,255,0.06); border: 1px solid var(--hair); isolation: isolate; }
+  .fm-bg { position: absolute; inset: -30px; z-index: -1; background-size: cover; background-position: center;
+    filter: blur(26px) saturate(150%); opacity: 0.55; transform: scale(1.1); transition: opacity 0.6s; }
+  .fm-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8,6,16,0.35), rgba(8,6,16,0.72)); }
+  .fm-cover { flex: none; width: 76px; height: 76px; border-radius: 12px; overflow: hidden; display: grid; place-items: center;
+    background: rgba(255,255,255,0.08); color: var(--ink-2); box-shadow: 0 8px 22px rgba(0,0,0,0.45); }
+  .fm-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .fm-card.on .fm-cover img { animation: fmTurn 24s linear infinite; border-radius: 50%; }
+  .fm-card.on .fm-cover { border-radius: 50%; box-shadow: 0 0 0 3px rgba(255,255,255,0.08), 0 8px 22px rgba(0,0,0,0.45); }
+  body:not(.body-playing) .fm-card.on .fm-cover img { animation-play-state: paused; }
+  @keyframes fmTurn { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .fm-card.on .fm-cover img { animation: none; } }
+  .fm-body { min-width: 0; flex: 1; }
+  .fm-kicker { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--accent2, #b070ff); letter-spacing: 0.02em; }
+  .fm-title { margin-top: 4px; font-size: 14.5px; font-weight: 650; color: var(--ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fm-sub { margin-top: 2px; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fm-actions { display: flex; gap: 6px; margin-top: 9px; }
+  .fm-actions button { width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+    background: rgba(255,255,255,0.12); color: var(--ink-1); transition: background 0.16s, transform 0.12s; }
+  .fm-actions button:hover { background: rgba(255,255,255,0.2); }
+  .fm-actions button:active { transform: scale(0.92); }
+  .fm-actions .fm-play { background: #fff; color: #0c0916; }
+  .fm-actions .fm-play:hover { background: #fff; transform: scale(1.06); }
+  .fm-actions button[hidden] { display: none; }
+  .fm-actions button:disabled { opacity: 0.5; cursor: progress; }
+
+  /* 每日推荐: a calendar tile with today's date */
+  .cal-tile { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: linear-gradient(160deg, var(--accent, #7a2cff), var(--accent2, #b070ff)); color: #fff; line-height: 1; }
+  .cal-week { font-size: 9.5px; font-weight: 600; opacity: 0.85; letter-spacing: 0.04em; }
+  .cal-day { font-size: 20px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .pl-cover .cal-day { font-size: 23px; }
+  .daily-row { background: rgba(255,255,255,0.05); margin: 0 8px 4px; }
+  .daily-row .pl-icon { overflow: hidden; }
+  .daily-row .daily-play { margin-left: auto; }
+  /* Three buttons and the sort label fit the sheet's width (the sort label used to run past its edge). */
+  .pl-actions { gap: 5px; }
+  .pl-actions button { padding: 0 10px; font-size: 12px; gap: 5px; }
+  .pl-actions .pl-sort { flex-shrink: 1; min-width: 0; overflow: hidden; }
+  .pl-actions .pl-sort span { overflow: hidden; text-overflow: ellipsis; }
+  .song-reason { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: 10.5px; line-height: 15px;
+    color: var(--accent2, #b070ff); background: rgba(255,255,255,0.07); vertical-align: 1px; }
+
+  /* 推荐歌单: two covers per row */
+  .rec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; padding: 0 8px; }
+  .rec-tile { cursor: pointer; min-width: 0; border-radius: 12px; outline: none; }
+  .rec-tile:focus-visible .rec-cover { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
+  .rec-cover { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,0.07);
+    display: grid; place-items: center; color: var(--ink-3); box-shadow: 0 6px 18px rgba(0,0,0,0.4); }
+  .rec-cover img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s var(--ease, ease); }
+  .rec-tile:hover .rec-cover img { transform: scale(1.05); }
+  .rec-count { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px 2px 5px;
+    border-radius: 999px; font-size: 10.5px; color: #fff; background: rgba(0,0,0,0.42); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .rec-count svg { width: 9px; height: 9px; }
+  .rec-name { margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: var(--ink-1); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rec-tile.skeleton { pointer-events: none; }
+  .rec-tile.skeleton .rec-cover { box-shadow: none; }
+  @media (prefers-reduced-motion: no-preference) { .rec-tile.skeleton { animation: skPulse 1.4s ease-in-out infinite; } }
 </style>
 </head>
 <body>
@@ -2199,6 +2276,7 @@
     </div>
     <div id="panel-tabs" class="hidden">
     <button class="panel-tab active" id="tab-search">搜索结果</button>
+    <button class="panel-tab" id="tab-discover">为你推荐</button>
     <button class="panel-tab" id="tab-mylist">我的歌单</button>
   </div>
   <div id="playlist-wrap">
@@ -2207,6 +2285,7 @@
       <span>搜索你喜欢的音乐</span>
     </div>
   </div>
+  <div id="discover-wrap"></div>
   <div id="mylist-wrap">
     <button id="back-to-playlists" style="display:none">← 返回歌单列表</button>
   </div>
@@ -2504,6 +2583,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes } from './discover.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -5914,10 +5994,21 @@ function updatePlaylistActive(idx) {
 // clicking is always correct even when several views coexist in the DOM.
 // ===================================================================
 
+// 私人 FM: an endless queue that NetEase fills a few songs at a time. While it is on,
+// "next" asks for more instead of stopping at the end, and shuffle has no effect.
+const fm = { on: false, loading: null, preview: [] };
+function setFm(on) {
+  if (fm.on === on) return;
+  fm.on = on;
+  document.body.classList.toggle('fm-on', on);
+  renderFmCard();
+}
+
 // Play a song from a browse view: the whole view becomes the new queue,
 // then we start at the clicked index (matches how clicking a track in any
 // player plays through that list).
 function playFromBrowse(songsArray, idx) {
+  setFm(false);
   state.playlist = songsArray.slice();
   state.currentIndex = -1;
   playIndex(idx);
@@ -6084,6 +6175,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
   state.currentIndex = idx;
   updatePlaylistActive(idx);
+  if (fm.on) { if (fmNeedsMore(state.playlist.length, idx)) fmTopUp(); renderFmCard(); }
 
   const song = state.playlist[idx];
   const songId = song.id;
@@ -6245,6 +6337,7 @@ function syncPlayUI() {
   document.getElementById('icon-play').style.display = playing ? 'none' : '';
   document.getElementById('icon-pause').style.display = playing ? '' : 'none';
   document.body.classList.toggle('body-playing', playing);
+  if (fm.on) renderFmCard();
 }
 onDeck('play', () => {
   syncPlayUI();
@@ -6270,7 +6363,7 @@ function maybeAutoAdvance() {
     // ~15 s before the end, buffer the next song on the standby deck so it can
     // start the instant it is needed (in-order play; shuffle picks at the end).
     const left = (audio.duration - audio.currentTime) / (audio.playbackRate || 1);
-    const nextSong = !state.shuffle && state.repeat !== 2 ? state.playlist[state.currentIndex + 1] : null;
+    const nextSong = (!state.shuffle || fm.on) && state.repeat !== 2 ? state.playlist[state.currentIndex + 1] : null;
     if (nextSong && !audio.paused && left < 15 && left > 0 && _preloadedFor !== audio.src && audioStandby.paused) {
       const forSrc = _preloadedFor = audio.src;
       loadSongUrl(nextSong.id).then(r => {
@@ -6299,6 +6392,7 @@ onDeck('ended', () => {
   // The overlap path normally got here first; this is the fallback (for
   // example when the next song's link was slow to arrive).
   if (_startInFlight) return;
+  if (fm.on) { fmNext(); return; }
   const next = getNextIndex();
   if (next !== -1) playIndex(next);
   else if (state.repeat === 1) playIndex(0);
@@ -6380,6 +6474,7 @@ document.getElementById('btn-prev').addEventListener('click', () => {
 });
 
 document.getElementById('btn-next').addEventListener('click', () => {
+  if (fm.on) { fmNext(); return; }
   const next = getNextIndex();
   playIndex(next !== -1 ? next : 0);
 });
@@ -6391,7 +6486,7 @@ let _shuffleHistory = [];
 
 function getNextIndex() {
   if (!state.playlist.length) return -1;
-  if (state.shuffle) {
+  if (state.shuffle && !fm.on) {   // FM is already a surprise; it plays in the order it arrives
     const unplayed = state.playlist
       .map((_, i) => i)
       .filter(i => i !== state.currentIndex && !_shuffleHistory.includes(i));
@@ -6759,6 +6854,7 @@ function saveResume() {
       queue,
       idx: Math.min(state.currentIndex, queue.length - 1),
       time: Math.floor(audio.currentTime),
+      fm: fm.on || undefined,
     }));
   } catch (_) { /* quota exceeded — skip this save */ }
 }
@@ -6798,6 +6894,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
   const rQueue = resume?.queue?.length ? resume.queue : (resume?.song ? [resume.song] : null);
   if (rQueue) {
     state.playlist = rQueue;
+    if (resume.fm && !DEMO) setFm(true);   // FM carries on where it left off
     const rIdx = Math.min(Math.max(resume.idx ?? 0, 0), rQueue.length - 1);
     const t = resume.time || 0;
     setTimeout(async () => {
@@ -7007,6 +7104,18 @@ if (_volIcon) {
 // (The old handler was a single global boolean — the heart lied to the user.)
 let favMap = JSON.parse(localStorage.getItem('mp_favs') || '{}');
 
+function saveFavs() { try { localStorage.setItem('mp_favs', JSON.stringify(favMap)); } catch (_) {} }
+// The hearts match the account: songs liked on the phone show as liked here too.
+async function syncLikes(uid) {
+  try {
+    const data = await api(`/likelist?uid=${uid}&timestamp=${Date.now()}`);
+    if (!Array.isArray(data?.ids)) return;
+    favMap = mergeLikes(favMap, data.ids);
+    saveFavs();
+    updateLikeUI();
+  } catch (_) { /* offline: keep the hearts we have */ }
+}
+
 function currentSong() {
   return state.currentIndex >= 0 ? state.playlist[state.currentIndex] : null;
 }
@@ -7033,12 +7142,14 @@ function toggleLike() {
   } else {
     delete favMap[song.id];
   }
-  try { localStorage.setItem('mp_favs', JSON.stringify(favMap)); } catch (_) {}
+  saveFavs();
   updateLikeUI();
   showToast(liked ? '已加入喜欢 ♥' : '已取消喜欢');
   // Best-effort sync to the NetEase red-heart list when logged in
   if (sessionCookie) {
-    api(`/like?id=${song.id}&like=${liked}&timestamp=${Date.now()}`).catch(() => {});
+    api(`/like?id=${song.id}&like=${liked}&timestamp=${Date.now()}`)
+      .then(() => { if (liked && favMap[song.id]) { favMap[song.id].remote = true; saveFavs(); } })
+      .catch(() => {});
   }
 }
 
@@ -7285,7 +7396,8 @@ function markLoggedIn(uid) {
   if (uid) userUid = uid;
   // Show panel tabs and load playlists
   document.getElementById('panel-tabs').classList.remove('hidden');
-  if (userUid) loadUserPlaylists(userUid);
+  if (userUid) { loadUserPlaylists(userUid); syncLikes(userUid); }
+  if (document.getElementById('discover-wrap').style.display === 'block') renderDiscover();
   // 30-min heartbeat to keep cookie alive
   clearInterval(refreshTimer);
   refreshTimer = setInterval(async () => {
@@ -7321,7 +7433,8 @@ function savedPlaylists() { try { return JSON.parse(localStorage.getItem('mp_pla
 // re-fetched when the playlist has changed), it can be searched and re-ordered in place,
 // and it knows where the song that is playing sits.
 const playlistStore = new PlaylistStore(localStorage);
-const plView = { id: null, name: '', all: [], shown: [], query: '', sort: 'default', token: 0 };
+// host: which tab the open playlist lives in ('mylist', or 'discover' for 每日推荐 and recommended playlists).
+const plView = { id: null, name: '', all: [], shown: [], query: '', sort: 'default', token: 0, host: 'mylist' };
 const PL_ICON = {
   back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   play: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
@@ -7335,10 +7448,12 @@ function lastPlaylist() { try { return JSON.parse(localStorage.getItem('mp_pl_la
 function renderPlaylistList() {
   const wrap = document.getElementById('mylist-wrap');
   const back = document.getElementById('back-to-playlists');
-  plView.id = null; plView.token++;
+  if (plView.host === 'mylist' || plView.id == null) {
+    plView.id = null; plView.token++; plView.host = 'mylist';
+    document.getElementById('pl-locate')?.remove();
+  }
   activePlaylistId = null;
   wrap.classList.remove('pl-open');
-  document.getElementById('pl-locate')?.remove();
   back.style.display = 'none';
   wrap.innerHTML = '';
   wrap.appendChild(back);
@@ -7393,7 +7508,7 @@ function playlistSongRow(song, i) {
     ${thumbHtml}
     <div class="song-info">
       <div class="song-name">${escHtml(song.name)}</div>
-      <div class="song-artist">${escHtml(artistStr)}</div>
+      <div class="song-artist">${song.reason ? `<span class="song-reason">${escHtml(song.reason)}</span>` : ''}${escHtml(artistStr)}</div>
     </div>
     <div class="eq-icon"><span></span><span></span><span></span></div>
     ${dur ? `<div class="song-dur">${dur}</div>` : ''}
@@ -7439,7 +7554,8 @@ function updatePlaylistLocate() {
   if (!btn) return;
   const cur = currentSong();
   const idx = cur ? plView.shown.findIndex(s => String(s.id) === String(cur.id)) : -1;
-  btn.classList.toggle('hidden', idx < 0);
+  const hostShown = (document.getElementById('panel-tabs').dataset.tab || 'search') === plView.host;
+  btn.classList.toggle('hidden', idx < 0 || !hostShown);
   btn.dataset.idx = idx;
 }
 function locatePlayingInPlaylist(smooth = true) {
@@ -7451,24 +7567,33 @@ function locatePlayingInPlaylist(smooth = true) {
   return true;
 }
 
-async function loadPlaylistTracks(playlistId, playlistName) {
+// opts (for lists that are not one of your own playlists, shown under 为你推荐):
+//   host 'discover', info { coverImgUrl, trackCount }, stamp (cache key), load() → songs,
+//   coverHtml (instead of a cover picture), back() (what the back arrow does).
+async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
+  const host = opts.host || 'mylist';
+  // Only one playlist is open at a time: close one open in the other tab first (the ids are shared).
+  if (plView.id != null && plView.host !== host) {
+    if (plView.host === 'mylist') { plView.host = 'mylist'; renderPlaylistList(); }
+    else renderDiscover();
+  }
   activePlaylistId = playlistId;
-  const wrap = document.getElementById('mylist-wrap');
+  const wrap = document.getElementById(TABS[host]);
   const back = document.getElementById('back-to-playlists');
-  const pl = userPlaylists.find(p => String(p.id) === String(playlistId));
-  const stamp = playlistStamp(pl);
-  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default' });
-  try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {}
+  const pl = opts.info || userPlaylists.find(p => String(p.id) === String(playlistId));
+  const stamp = opts.stamp || playlistStamp(pl);
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null });
+  if (host === 'mylist') { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
   wrap.innerHTML = '';
-  wrap.appendChild(back);
+  if (host === 'mylist') wrap.appendChild(back);
   const coverUrl = pl?.coverImgUrl || '';
   const head = document.createElement('div');
   head.id = 'pl-head';
   head.innerHTML = `
     <div class="pl-top">
-      <button type="button" id="pl-back" class="pl-round" aria-label="返回歌单列表" title="返回歌单列表">${PL_ICON.back}</button>
-      <div class="pl-cover">${coverUrl ? `<img src="${escHtml(coverUrl)}?param=160y160" alt="">` : PL_ICON.note}</div>
+      <button type="button" id="pl-back" class="pl-round" aria-label="${host === 'mylist' ? '返回歌单列表' : '返回为你推荐'}" title="${host === 'mylist' ? '返回歌单列表' : '返回为你推荐'}">${PL_ICON.back}</button>
+      <div class="pl-cover">${opts.coverHtml || (coverUrl ? `<img src="${escHtml(coverUrl)}?param=160y160" alt="">` : PL_ICON.note)}</div>
       <div class="pl-titles">
         <div class="pl-title">${escHtml(playlistName)}</div>
         <div class="pl-sub" id="pl-meta">${pl?.trackCount ?? 0} 首</div>
@@ -7503,9 +7628,9 @@ async function loadPlaylistTracks(playlistId, playlistName) {
   const say = (text, retry) => {
     status.textContent = text || '';
     status.classList.toggle('hidden', !text);
-    if (retry) { const b = document.createElement('button'); b.type = 'button'; b.className = 'retry-btn'; b.textContent = '再试一次'; b.addEventListener('click', () => loadPlaylistTracks(playlistId, playlistName)); status.appendChild(b); }
+    if (retry) { const b = document.createElement('button'); b.type = 'button'; b.className = 'retry-btn'; b.textContent = '再试一次'; b.addEventListener('click', () => loadPlaylistTracks(playlistId, playlistName, opts)); status.appendChild(b); }
   };
-  head.querySelector('#pl-back').addEventListener('click', () => renderPlaylistList());
+  head.querySelector('#pl-back').addEventListener('click', () => (host === 'mylist' ? renderPlaylistList() : renderDiscover()));
   head.querySelector('#pl-play').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(plView.shown, 0); });
   head.querySelector('#pl-shuffle').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(shuffled(plView.shown), 0); });
   head.querySelector('#pl-sort').addEventListener('click', (e) => {
@@ -7527,7 +7652,7 @@ async function loadPlaylistTracks(playlistId, playlistName) {
   locate.addEventListener('click', () => locatePlayingInPlaylist());
 
   // 1. What we remember shows at once.
-  const cached = playlistStore.get(playlistId);
+  const cached = opts.store === false ? null : playlistStore.get(playlistId);
   if (cached) {
     plView.all = cached.songs;
     renderPlaylistRows();
@@ -7539,9 +7664,9 @@ async function loadPlaylistTracks(playlistId, playlistName) {
   }
   // 2. Then the current list from the server (a long playlist is one big response, so it gets time).
   try {
-    const data = await api(`/playlist/track/all?id=${playlistId}&limit=1000&timestamp=${Date.now()}`, { timeout: 30000 });
-    const songs = (data.songs || []).map(slimSong);
-    playlistStore.set(playlistId, stamp, songs);
+    const songs = opts.load ? await opts.load()
+      : ((await api(`/playlist/track/all?id=${playlistId}&limit=1000&timestamp=${Date.now()}`, { timeout: 30000 })).songs || []).map(slimSong);
+    if (opts.store !== false) playlistStore.set(playlistId, stamp, songs);
     if (plView.id !== playlistId) return;                  // the listener has already moved on
     plView.all = songs;
     say('');
@@ -7565,29 +7690,236 @@ document.getElementById('browse-close').addEventListener('click', () => {
   document.getElementById('search-input').blur();
   setPhoneBrowse(false);
 });
+// Choosing something to play closes the sheet. composedPath, not closest: some
+// buttons swap their icon on click, which detaches the element that was tapped.
+const PHONE_PLAY_TARGETS = '.song-item, .fm-play, .daily-play, #pl-play';
 document.getElementById('left-panel').addEventListener('click', (e) => {
-  if (e.target.closest?.('.song-item')) setTimeout(() => setPhoneBrowse(false), 150);
+  if (e.composedPath().some(el => el.matches?.(PHONE_PLAY_TARGETS))) setTimeout(() => setPhoneBrowse(false), 150);
 });
+// Tabs are only reachable inside the sheet on a phone: tapping one keeps it open.
+document.getElementById('panel-tabs').addEventListener('click', () => setPhoneBrowse(true));
 phoneLayout.addEventListener?.('change', () => { if (!phoneLayout.matches) setPhoneBrowse(false); });
 
-document.getElementById('tab-search').addEventListener('click', () => {
-  document.getElementById('tab-search').classList.add('active');
-  document.getElementById('tab-mylist').classList.remove('active');
-  document.getElementById('playlist-wrap').style.display = 'block';
-  document.getElementById('mylist-wrap').style.display = 'none';
-  document.getElementById('pl-locate')?.classList.add('hidden');
+// The three tabs under the search row each own one list; only one is shown at a time.
+const TABS = { search: 'playlist-wrap', discover: 'discover-wrap', mylist: 'mylist-wrap' };
+function showTab(name) {
+  for (const [k, wrapId] of Object.entries(TABS)) {
+    document.getElementById('tab-' + k).classList.toggle('active', k === name);
+    document.getElementById(wrapId).style.display = k === name ? 'block' : 'none';
+  }
+  document.getElementById('panel-tabs').dataset.tab = name;
+  // The floating "正在播放" button belongs to whichever list has an open playlist.
+  document.getElementById('pl-locate')?.classList.toggle('hidden', name !== plView.host || !plView.id);
+  if (name === 'discover' && !document.getElementById('discover-wrap').childElementCount) renderDiscover();
+}
+document.getElementById('tab-search').addEventListener('click', () => showTab('search'));
+document.getElementById('tab-discover').addEventListener('click', () => {
+  showTab('discover');
+  if (plView.host !== 'discover' || plView.id == null) renderDiscover();
+  else updatePlaylistLocate();
 });
-
 document.getElementById('tab-mylist').addEventListener('click', () => {
-  document.getElementById('tab-mylist').classList.add('active');
-  document.getElementById('tab-search').classList.remove('active');
-  document.getElementById('playlist-wrap').style.display = 'none';
-  document.getElementById('mylist-wrap').style.display = 'block';
+  // A recommended playlist was open under 为你推荐: this tab starts from the list of your own.
+  if (plView.host === 'discover' && plView.id != null) { renderDiscover(); renderPlaylistList(); }
+  showTab('mylist');
   // Refetch so playlist changes made elsewhere (phone/web) show up, but never throw the
   // listener out of the playlist they are in the middle of browsing.
   if (userUid && plView.id == null) loadUserPlaylists(userUid);
   else updatePlaylistLocate();
 });
+
+// ===================================================================
+// 为你推荐: 私人 FM, 每日推荐 and recommended playlists (needs a login)
+// ===================================================================
+const FM_ICON = {
+  play: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  pause: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>',
+  next: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5.5v13l9.5-6.5zM16.5 5.5h2.5v13h-2.5z"/></svg>',
+  trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
+  radio: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.9 19.1a10 10 0 010-14.2M19.1 4.9a10 10 0 010 14.2M7.8 16.2a6 6 0 010-8.4M16.2 7.8a6 6 0 010 8.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>',
+};
+const _discover = { day: '', playlists: null };
+
+async function fmFetch() {
+  const data = await api(`/personal_fm?timestamp=${Date.now()}`);
+  return data?.data || [];
+}
+// Asks NetEase for the next few FM songs and appends the new ones to the queue.
+function fmTopUp() {
+  if (fm.loading) return fm.loading;
+  fm.loading = (async () => {
+    try {
+      for (let tries = 0; tries < 3; tries++) {
+        const fresh = freshFmSongs(state.playlist, await fmFetch());
+        if (fresh.length) {
+          if (!fm.on) return 0;
+          state.playlist.push(...fresh);
+          fresh.forEach(s => prefetchSong(s));
+          if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
+          return fresh.length;
+        }
+      }
+      return 0;
+    } catch (_) { return 0; } finally { fm.loading = null; }
+  })();
+  return fm.loading;
+}
+async function startFm() {
+  initAudio();
+  const btn = document.querySelector('.fm-card .fm-play');
+  if (btn) btn.disabled = true;
+  try {
+    let songs = fm.preview.length ? fm.preview : freshFmSongs([], await fmFetch());
+    fm.preview = [];
+    if (!songs.length) songs = freshFmSongs([], await fmFetch());
+    if (!songs.length) { showToast('私人 FM 暂时没有歌，稍后再试'); return; }
+    state.playlist = songs;
+    state.currentIndex = -1;
+    setFm(true);
+    playIndex(0);
+    showToast('私人 FM · 按你的口味一直播下去');
+  } catch (e) {
+    showToast(friendlyNetError(e));
+  } finally { if (btn) btn.disabled = false; }
+}
+async function fmNext() {
+  if (state.currentIndex + 1 >= state.playlist.length) await fmTopUp();
+  if (state.currentIndex + 1 < state.playlist.length) playIndex(state.currentIndex + 1);
+  else showToast('私人 FM 暂时连不上，稍后再试');
+}
+// 不喜欢: NetEase stops suggesting songs like it, and FM moves on at once.
+function fmTrash() {
+  const song = currentSong();
+  if (!fm.on || !song) return;
+  api(`/fm_trash?id=${song.id}&timestamp=${Date.now()}`).catch(() => {});
+  showToast('不再推荐这类歌曲');
+  fmNext();
+}
+
+function renderFmCard() {
+  const card = document.querySelector('#discover-wrap .fm-card');
+  if (!card) return;
+  const song = fm.on ? currentSong() : fm.preview[0];
+  const playing = fm.on && !audio.paused;
+  const artist = (song?.ar || []).map(a => a.name).join(' / ');
+  const pic = song?.al?.picUrl || '';
+  card.classList.toggle('on', fm.on);
+  card.querySelector('.fm-bg').style.backgroundImage = pic ? `url("${pic}?param=200y200")` : '';
+  card.querySelector('.fm-cover').innerHTML = pic ? `<img src="${escHtml(pic)}?param=160y160" alt="">` : FM_ICON.radio;
+  card.querySelector('.fm-title').textContent = fm.on && song ? song.name : '按你的口味，一直播下去';
+  card.querySelector('.fm-sub').textContent = fm.on && song ? artist : (song ? `先听：${song.name}${artist ? ' · ' + artist : ''}` : '不用挑歌，喜欢的会越来越多');
+  const play = card.querySelector('.fm-play');
+  play.innerHTML = playing ? FM_ICON.pause : FM_ICON.play;
+  play.setAttribute('aria-label', playing ? '暂停' : (fm.on ? '继续播放私人 FM' : '开始播放私人 FM'));
+  card.querySelectorAll('.fm-more').forEach(b => { b.hidden = !fm.on; });
+}
+
+function renderDiscover() {
+  const wrap = document.getElementById('discover-wrap');
+  if (plView.host === 'discover' && plView.id != null) {
+    plView.id = null; plView.token++; plView.host = 'mylist';
+    plView.ro?.disconnect();
+    document.getElementById('pl-locate')?.remove();
+  }
+  wrap.classList.remove('pl-open');
+  wrap.innerHTML = '';
+  if (!isLoggedIn()) {
+    wrap.innerHTML = '<div class="pl-note">登录网易云音乐账号后，这里有为你准备的私人 FM、每日推荐和推荐歌单。</div>';
+    return;
+  }
+  // 私人 FM
+  const card = document.createElement('div');
+  card.className = 'fm-card';
+  card.innerHTML = `
+    <div class="fm-bg"></div>
+    <div class="fm-cover"></div>
+    <div class="fm-body">
+      <div class="fm-kicker">${FM_ICON.radio}<span>私人 FM</span></div>
+      <div class="fm-title"></div>
+      <div class="fm-sub"></div>
+      <div class="fm-actions">
+        <button type="button" class="fm-play"></button>
+        <button type="button" class="fm-more fm-trash" aria-label="不喜欢这首" title="不喜欢这首">${FM_ICON.trash}</button>
+        <button type="button" class="fm-more fm-skip" aria-label="下一首" title="下一首">${FM_ICON.next}</button>
+      </div>
+    </div>`;
+  card.querySelector('.fm-play').addEventListener('click', () => {
+    if (!fm.on) startFm();
+    else if (audio.paused) { initAudio(); audio.play().catch(() => {}); }
+    else audio.pause();
+  });
+  card.querySelector('.fm-trash').addEventListener('click', fmTrash);
+  card.querySelector('.fm-skip').addEventListener('click', fmNext);
+  wrap.appendChild(card);
+  renderFmCard();
+  if (!fm.on && !fm.preview.length) {
+    fmFetch().then(list => { fm.preview = freshFmSongs([], list); renderFmCard(); }).catch(() => {});
+  }
+
+  // 每日推荐: the same browser as your own playlists (search, sort, shuffle), refreshed daily.
+  const cal = calendarTile();
+  const calHtml = `<div class="cal-tile"><span class="cal-week">${cal.week}</span><span class="cal-day">${cal.day}</span></div>`;
+  const openDaily = (playNow) => loadPlaylistTracks('daily', '每日推荐', {
+    host: 'discover', stamp: 'daily:' + dayStamp(), coverHtml: calHtml, info: { trackCount: 30 },
+    load: async () => dailySongs(await api(`/recommend/songs?timestamp=${Date.now()}`, { timeout: 15000 })),
+  }).then(() => { if (playNow && plView.id === 'daily' && plView.shown.length) playFromBrowse(plView.shown, 0); });
+  const daily = document.createElement('div');
+  daily.className = 'my-playlist-item daily-row';
+  daily.setAttribute('role', 'button'); daily.tabIndex = 0;
+  daily.innerHTML = `
+    <div class="pl-icon">${calHtml}</div>
+    <div class="pl-info"><div class="pl-name">每日推荐</div><div class="pl-count">30 首 · 每天 6:00 更新</div></div>
+    <button type="button" class="pl-round daily-play" aria-label="播放每日推荐" title="播放每日推荐">${PL_ICON.play}</button>`;
+  daily.addEventListener('click', (e) => openDaily(!!e.target.closest('.daily-play')));
+  daily.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); openDaily(false); } });
+  wrap.appendChild(daily);
+
+  // 推荐歌单
+  const label = document.createElement('div');
+  label.className = 'section-label';
+  label.textContent = '推荐歌单';
+  wrap.appendChild(label);
+  const grid = document.createElement('div');
+  grid.className = 'rec-grid';
+  wrap.appendChild(grid);
+  const drawGrid = (list) => {
+    grid.innerHTML = '';
+    if (!list.length) { grid.innerHTML = '<div class="pl-note">今天没有推荐歌单。</div>'; return; }
+    for (const pl of list.slice(0, 12)) {
+      const tile = document.createElement('div');
+      tile.className = 'rec-tile';
+      tile.setAttribute('role', 'button'); tile.tabIndex = 0;
+      tile.title = pl.copywriter || pl.name;
+      tile.innerHTML = `
+        <div class="rec-cover">${pl.picUrl ? `<img src="${escHtml(pl.picUrl)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}
+          <span class="rec-count">${PL_ICON.play}${formatPlayCount(pl.playcount)}</span></div>
+        <div class="rec-name">${escHtml(pl.name)}</div>`;
+      const open = () => loadPlaylistTracks(pl.id, pl.name, {
+        host: 'discover', store: false, info: { coverImgUrl: pl.picUrl, trackCount: pl.trackCount },
+      });
+      tile.addEventListener('click', open);
+      tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+      grid.appendChild(tile);
+    }
+  };
+  if (_discover.playlists && _discover.day === dayStamp()) { drawGrid(_discover.playlists); return; }
+  grid.innerHTML = Array.from({ length: 4 }, () => '<div class="rec-tile skeleton"><div class="rec-cover"></div><div class="sk-line"></div></div>').join('');
+  api(`/recommend/resource?timestamp=${Date.now()}`).then(data => {
+    _discover.playlists = data?.recommend || [];
+    _discover.day = dayStamp();
+    if (grid.isConnected) drawGrid(_discover.playlists);
+  }).catch(e => {
+    if (!grid.isConnected) return;
+    grid.innerHTML = '';
+    const note = document.createElement('div');
+    note.className = 'pl-note';
+    note.textContent = friendlyNetError(e) + '。';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'retry-btn'; b.textContent = '再试一次';
+    b.addEventListener('click', renderDiscover);
+    note.appendChild(b);
+    grid.appendChild(note);
+  });
+}
 
 document.getElementById('back-to-playlists').addEventListener('click', () => {
   // Going back to the playlist list is a browse action — the play queue keeps

@@ -22,8 +22,15 @@ const MODULES = {
   'login/qr/key': require('NeteaseCloudMusicApi/module/login_qr_key.js'),
   'login/qr/create': require('NeteaseCloudMusicApi/module/login_qr_create.js'),
   'login/qr/check': require('NeteaseCloudMusicApi/module/login_qr_check.js'),
+  'login/cellphone': require('NeteaseCloudMusicApi/module/login_cellphone.js'),
   'user/playlist': require('NeteaseCloudMusicApi/module/user_playlist.js'),
   'playlist/track/all': require('NeteaseCloudMusicApi/module/playlist_track_all.js'),
+  // 为你推荐
+  'personal_fm': require('NeteaseCloudMusicApi/module/personal_fm.js'),
+  'fm_trash': require('NeteaseCloudMusicApi/module/fm_trash.js'),
+  'recommend/songs': require('NeteaseCloudMusicApi/module/recommend_songs.js'),
+  'recommend/resource': require('NeteaseCloudMusicApi/module/recommend_resource.js'),
+  'likelist': require('NeteaseCloudMusicApi/module/likelist.js'),
 }
 const registerAnonymous = require('NeteaseCloudMusicApi/module/register_anonimous.js')
 
