@@ -39,12 +39,33 @@ TestFlight.
 
 Run `npm run ios:build` again after changing anything in `app/` or `mobile/`.
 
+## CI (`.github/workflows/ios.yml`)
+
+- **live-api** runs the in-app client against the real NetEase servers route by
+  route (`mobile/ci/live-check.mjs`), next to the same calls through
+  NeteaseCloudMusicApi's own Node code as a reference.
+- **simulator** builds the Xcode project, starts the app in the iOS Simulator and
+  lets `mobile/ci/autotest.js` (added only to CI builds) search NetEase and play
+  the first result. The log and screenshots are in the job log and the
+  `ios-simulator-run` artifact.
+
+From GitHub's data centres NetEase answers song-link requests with -460 ("网络环境
+存在风险"), for the desktop code just the same, so CI can check search, details,
+lyrics, charts and QR login but not playback. At home or on mobile data the links
+come through as they do on the desktop.
+
 ## Test without an iPhone
 
 `node --test test/ncm-native.test.js` checks the in-app client against a fake
 NetEase. To see the app's page in a desktop browser, serve `mobile/www` and give the
 page a stand-in `window.Capacitor` whose `Plugins.CapacitorHttp.request` answers
 the NetEase URLs.
+
+## Logging in on the phone
+
+A QR code on the iPhone's own screen can't be scanned by the same phone. The login
+dialog says what to do instead: take a screenshot and pick it from the photo album
+in the NetEase app's 扫一扫, or use 手机号登录.
 
 ## Known limits
 
