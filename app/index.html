@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>星云 · Nebula</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -2116,6 +2116,42 @@
   @media (max-width: 760px) {
     .bar-right { align-self: center; margin-top: 0; }
   }
+
+  /* Phones (and the iPhone app, whose page runs under the notch and home bar with
+     viewport-fit=cover): keep the panels inside the safe area. env() is 0 elsewhere. */
+  @media (max-width: 760px) {
+    #left-panel { top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(12px + env(safe-area-inset-left, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); }
+    #right-panel { top: calc(116px + env(safe-area-inset-top, 0px)); bottom: calc(var(--bar-h) + 24px + env(safe-area-inset-bottom, 0px)); }
+    #bottom-bar { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  }
+  /* Phones: tools get their own row under the transport, and the search panel opens
+     as a sheet (body.phone-browse) for results and "my playlists". */
+  @media (max-width: 760px) {
+    :root { --bar-h: 112px; }
+    #bottom-bar { flex-wrap: wrap; align-content: center; row-gap: 6px; padding: 8px 10px; }
+    #bottom-bar .bar-right { order: 3; width: 100%; justify-content: space-around; margin: 0; }
+    body.phone-browse #left-panel {
+      height: auto;
+      background: rgba(10, 10, 20, 0.86);
+      -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+      border-radius: 18px;
+      bottom: calc(var(--bar-h) + 24px + env(safe-area-inset-bottom, 0px));
+      z-index: 60;
+    }
+    body.phone-browse #login-hint { display: none; }
+    body.phone-browse #playlist-wrap:not([style*="display: none"]),
+    body.phone-browse #mylist-wrap[style*="display: block"] { display: block !important; }
+    body.phone-browse #right-panel { opacity: 0; pointer-events: none; }
+    body.phone-browse #browse-close {
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      width: 36px; height: 36px; border-radius: 10px; border: 0;
+      background: rgba(255,255,255,0.065); color: var(--ink-2, #ccc); font-size: 18px;
+    }
+  }
+  #browse-close { display: none; }
+  body.native-app #titlebar-drag { display: none; }
+  body.native-app { -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  body.native-app input, body.native-app textarea { -webkit-user-select: text; }
 </style>
 </head>
 <body>
@@ -2155,6 +2191,7 @@
       <input type="text" id="search-input" aria-label="搜索歌曲、歌手" placeholder="搜索歌曲、歌手..." autocomplete="off" spellcheck="false">
     </div>
     <button id="login-btn" title="登录网易云账号可解锁更多歌曲" aria-label="登录网易云账号可解锁更多歌曲">登录</button>
+    <button type="button" id="browse-close" aria-label="收起列表">×</button>
   </div>
   <div id="login-hint" class="hidden" role="note">
       <span>登录你的网易云音乐账号后，才能播放大部分歌曲、看到自己的歌单。</span>
@@ -5313,12 +5350,36 @@ function friendlyNetError(e) {
   if (/^HTTP 5/.test(m)) return '网易云音乐那边暂时出错了';
   return '没能加载出来';
 }
+// iPhone app (Capacitor): no local Node service there, so the NetEase API modules run
+// inside the app (vendor/ncm-native.js, built by mobile/build.mjs) and talk to NetEase
+// through native HTTP. Same paths, same answers as the desktop service.
+const NATIVE_APP = !DEMO && !!window.Capacitor?.isNativePlatform?.();
+if (NATIVE_APP) document.body.classList.add('native-app');
+let _ncm = null;
+function nativeClient() {
+  return _ncm ||= import('./vendor/ncm-native.js').then(m => { m.init(); return m; });
+}
+async function nativeApi(path, timeout) {
+  const m = await nativeClient();
+  let timer;
+  const timedOut = new Promise((_, reject) => {
+    timer = setTimeout(() => { const e = new Error('timed out'); e.name = 'TimeoutError'; reject(e); }, timeout);
+  });
+  try {
+    return await Promise.race([m.call(path), timedOut]);
+  } catch (e) {
+    if (e?.body) e.reason = e.body?.message || e.body?.msg || e.body?.data?.message || '';
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
 async function api(path, { timeout = 8000 } = {}) {
   if (DEMO) return demoApi(path, new URL('demo/', location.href).href);
   const sep = path.includes('?') ? '&' : '?';
   const cookieParam = sessionCookie
     ? `${sep}cookie=${encodeURIComponent(sessionCookie)}`
     : '';
+  if (NATIVE_APP) return nativeApi(path + cookieParam, timeout);
   const res = await fetch(API + path + cookieParam, {
     // Login state is forwarded explicitly in cookieParam. Avoid ambient cookies so
     // the local API can keep a strict, predictable cross-origin boundary.
@@ -5590,6 +5651,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') toggleShortcutHelp(false);
 });
 function maybeShowFirstRunHint() {
+  if (matchMedia('(hover: none) and (pointer: coarse)').matches) return;  // keyboard tips mean nothing on a phone
   try {
     if (localStorage.getItem('mp_hint_v1')) return;
     localStorage.setItem('mp_hint_v1', '1');
@@ -7466,6 +7528,22 @@ async function loadPlaylistTracks(playlistId, playlistName) {
     else { rows.innerHTML = ''; say(friendlyNetError(e) + '。', true); }
   }
 }
+
+// Phones: the search panel is a sheet over the scene. It opens when the listener
+// goes to search or picks "my playlists", and closes once a song is chosen.
+const phoneLayout = matchMedia('(max-width: 760px)');
+function setPhoneBrowse(open) {
+  document.body.classList.toggle('phone-browse', !!open && phoneLayout.matches);
+}
+document.getElementById('search-input').addEventListener('focus', () => setPhoneBrowse(true));
+document.getElementById('browse-close').addEventListener('click', () => {
+  document.getElementById('search-input').blur();
+  setPhoneBrowse(false);
+});
+document.getElementById('left-panel').addEventListener('click', (e) => {
+  if (e.target.closest?.('.song-item')) setTimeout(() => setPhoneBrowse(false), 150);
+});
+phoneLayout.addEventListener?.('change', () => { if (!phoneLayout.matches) setPhoneBrowse(false); });
 
 document.getElementById('tab-search').addEventListener('click', () => {
   document.getElementById('tab-search').classList.add('active');

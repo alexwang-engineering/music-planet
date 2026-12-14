@@ -290,6 +290,11 @@ npm install
 npm start
 ```
 
+## iPhone
+
+An iPhone build lives in `ios/` (Capacitor). See [mobile/README.md](mobile/README.md)
+for how it works and how to put it on your phone with Xcode.
+
 ## Install on your own Mac
 
 ```bash
