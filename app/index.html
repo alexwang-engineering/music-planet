@@ -2163,6 +2163,8 @@
     }
     body #visual-panel { flex-wrap: wrap; justify-content: center; }
   }
+  #qr-same-phone { display: none; margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-3, #999); }
+  body.native-app #qr-same-phone { display: block; }
   #browse-close { display: none; }
   body.native-app #titlebar-drag { display: none; }
   body.native-app { -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
@@ -2632,6 +2634,7 @@
       <p>用手机 App 扫描二维码</p>
       <img id="qr-img" alt="登录二维码">
       <div id="qr-status">正在生成二维码...</div>
+      <p id="qr-same-phone">二维码就在这台手机上？先截屏，再到网易云音乐 App 的「扫一扫」里从相册选这张截图；或者改用「手机号登录」。</p>
     </div>
     <div id="phone-section">
       <p>输入网易云音乐账号密码</p>
