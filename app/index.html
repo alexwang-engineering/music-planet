@@ -577,6 +577,22 @@
   body.no-roma .lyric-roma, body.no-roma #immersive-lyrics .im-roma { display: none; }
   #immersive-lyrics .im-roma { font-size: clamp(13px, 1.2vw, 19px); color: rgba(255,255,255,0.55); margin-top: 8px; font-weight: 500; letter-spacing: 0.03em; }
 
+  /* Credits (作词 · 作曲) sit quietly above the first line */
+  .lyric-credits {
+    padding: 0 0 14px; font-size: 11.5px; line-height: 1.5; font-weight: 500;
+    color: rgba(255,255,255,0.32); letter-spacing: 0.02em;
+    transition: transform 0.72s cubic-bezier(0.22, 1.18, 0.36, 1);
+  }
+  body.mode-liquid .lyric-credits { text-align: center; font-size: 12.5px; padding-bottom: 20px; }
+  /* A sung line lets go of the spotlight once a rest follows it */
+  .lyric-line.active .lyric-text, .lyric-line.active .lyric-trans, .lyric-line.active .lyric-roma { transition: opacity 0.9s ease; }
+  .lyric-line.active.ended .lyric-text { opacity: 0.6; filter: none; }
+  .lyric-line.active.ended .lyric-trans, .lyric-line.active.ended .lyric-roma { opacity: 0.6; }
+  /* Held words glow while they are sung: brightest mid-word, gone when the word is done */
+  .lyric-line.active .lw.held, #immersive-lyrics .im-cur .lw.held {
+    filter: drop-shadow(0 0 calc(var(--p) * (1 - var(--p)) * 4 * 9px) rgba(255,255,255, calc(var(--p) * (1 - var(--p)) * 4 * 0.55)));
+  }
+
   /* Instrumental gap: three dots breathe and fill in over the gap */
   .lyric-interlude {
     display: flex; gap: 7px;
@@ -631,6 +647,18 @@
   #immersive-lyrics .im-trans { font-size: clamp(14px, 1.3vw, 20px); color: rgba(255,255,255,0.62); margin-top: 10px; font-weight: 500; }
   #immersive-lyrics .im-next { font-size: clamp(15px, 1.5vw, 22px); color: rgba(255,255,255,0.34); margin-top: 18px; font-weight: 600; }
   @keyframes imIn { from { opacity: 0; transform: translateY(14px) scale(0.98); filter: blur(4px); } }
+  #immersive-lyrics .im-cur, #immersive-lyrics .im-trans, #immersive-lyrics .im-roma, #immersive-lyrics .im-next { transition: opacity 0.9s ease; }
+  #immersive-lyrics.resting .im-cur, #immersive-lyrics.resting .im-trans, #immersive-lyrics.resting .im-roma { opacity: 0; }
+  #immersive-lyrics.resting .im-next { opacity: 0.5; }
+  #immersive-lyrics .im-dots { position: absolute; left: 0; right: 0; top: 0.6em; font-size: clamp(26px, 3.4vw, 52px); display: flex; gap: 12px; justify-content: center; opacity: 0; transition: opacity 0.9s ease; }
+  #immersive-lyrics.resting .im-dots { opacity: 1; }
+  #immersive-lyrics .im-dots i {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: rgba(255,255,255,0.7); box-shadow: 0 0 14px var(--accent-glow, rgba(122,44,255,0.5));
+    animation: lyricBreathe 1.6s ease-in-out infinite;
+  }
+  #immersive-lyrics .im-dots i:nth-child(2) { animation-delay: 0.2s; }
+  #immersive-lyrics .im-dots i:nth-child(3) { animation-delay: 0.4s; }
 
   #immersive-title {
     position: fixed; left: 40px; top: 34px; z-index: 5; pointer-events: none;
@@ -4192,7 +4220,7 @@ function updateAudio(dt) {
 // ===================================================================
 let time = 0;
 // Immersive-mode state lives here so the first animate() frame can read it.
-const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [] };
+const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [], resting: false };
 let _immBlend = 0;   // 0..1, eased in animate() for the camera move
 const playSpeed = { rate: 1, pitch: false, eased: 1 };
 let _warmFrames = 4;
@@ -5433,12 +5461,14 @@ const lyricView = {
   els: [],          // .lyric-line elements, one per state.lyrics line
   wordEls: [],      // per line: the .lw word spans
   interludes: [],   // [{ after, start, end, el, dots }]
+  credits: null,    // the 作词 / 作曲 line above the first lyric, if any
   active: -2,
   userOffset: 0,    // px the listener scrolled away from the sung line
   browseTimer: 0,
 };
 
-const INTERLUDE_H = 34;   // .lyric-interlude.on height in CSS
+const INTERLUDE_H = 34;
+const HELD_WORD = 0.9;    // s: a word sung at least this long counts as held   // .lyric-interlude.on height in CSS
 function layoutLyrics(immediate = false) {
   const wrap = document.getElementById('lyrics-wrap');
   const { els, active } = lyricView;
@@ -5464,6 +5494,7 @@ function layoutLyrics(immediate = false) {
     if (immediate) { el.style.transition = 'none'; void el.offsetWidth; el.style.transition = ''; }
   });
   for (const gap of lyricView.interludes) gap.el.style.transform = `translateY(${y}px)`;
+  if (lyricView.credits) lyricView.credits.style.transform = `translateY(${y}px)`;
 }
 
 function syncLyrics() {
@@ -5485,6 +5516,14 @@ function renderLyricHighlight(activeIdx) {
   layoutLyrics();
 }
 
+// A rest after line i: it has finished and the next line is still a while away.
+function lineResting(i, t, lead = 1.2) {
+  const line = state.lyrics[i];
+  if (!line || t < line.end + 0.35) return false;
+  const next = state.lyrics[i + 1];
+  return !next || next.time - t > lead;
+}
+
 // Per-frame: karaoke fill of the sung line and the interlude dots. Cheap —
 // only the active line's words are touched.
 function tickLyrics() {
@@ -5496,6 +5535,8 @@ function tickLyrics() {
   if (i >= 0) {
     const line = state.lyrics[i];
     const spans = lyricView.wordEls[i];
+    // Once the line has been sung and a rest follows, it lets go of the spotlight.
+    lyricView.els[i].classList.toggle('ended', lineResting(i, t));
     for (let w = 0; w < spans.length; w++) {
       spans[w].style.setProperty('--p', wordProgress(line.words[w], t).toFixed(3));
     }
@@ -5515,7 +5556,7 @@ function tickLyrics() {
 
 // `empty` is what to say when there are no lines: '' while they are still loading
 // (so "暂无歌词" never flashes up on every song change), or the reason there are none.
-function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = '暂无歌词') {
+function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = '暂无歌词', credits = []) {
   const wrap = document.getElementById('lyrics-wrap');
   lyricView.els = []; lyricView.wordEls = []; lyricView.interludes = [];
   lyricView.active = -2; lyricView.userOffset = 0;
@@ -5530,6 +5571,14 @@ function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = 
     return;
   }
   wrap.innerHTML = '';
+  lyricView.credits = null;
+  if (credits.length) {
+    const el = document.createElement('div');
+    el.className = 'lyric-credits';
+    el.textContent = credits.slice(0, 4).map(c => c.replace(/\s*[:：]\s*/, ' ')).join(' · ');
+    wrap.appendChild(el);
+    lyricView.credits = el;
+  }
   const gaps = findInterludes(lines);
   const addGap = after => {
     const gap = gaps.find(g => g.after === after);
@@ -5549,6 +5598,8 @@ function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = 
     const spans = line.words.map(word => {
       const span = document.createElement('span');
       span.className = 'lw';
+      // A word held for a while glows as it is sung (word-timed lyrics only).
+      if (line.words.length > 1 && word.end - word.time >= HELD_WORD) span.classList.add('held');
       span.textContent = word.text;
       textEl.appendChild(span);
       return span;
@@ -5737,6 +5788,7 @@ function tickImmersiveLyrics(t) {
   if (i !== immersive.shownLine) {
     immersive.shownLine = i;
     box.innerHTML = '';
+    box.classList.remove('resting'); immersive.resting = false;
     immersive.spans = [];
     if (i >= 0) {
       const line = state.lyrics[i];
@@ -5748,6 +5800,7 @@ function tickImmersiveLyrics(t) {
       immersive.spans = line.words.map(w => {
         const sp = document.createElement('span');
         sp.className = 'lw';
+        if (line.words.length > 1 && w.end - w.time >= HELD_WORD) sp.classList.add('held');
         sp.textContent = w.text;
         cur.appendChild(sp);
         return sp;
@@ -5779,6 +5832,18 @@ function tickImmersiveLyrics(t) {
   if (i >= 0) {
     const words = state.lyrics[i].words;
     immersive.spans.forEach((sp, k) => sp.style.setProperty('--p', wordProgress(words[k], t).toFixed(3)));
+  }
+  // In a rest the finished line fades and three dots breathe until the next one.
+  const resting = i >= 0 && lineResting(i, t, 2);
+  if (resting !== immersive.resting) {
+    immersive.resting = resting;
+    box.classList.toggle('resting', resting);
+    if (resting && !box.querySelector('.im-dots') && state.lyrics[i + 1]) {
+      const dots = document.createElement('div');
+      dots.className = 'im-dots';
+      dots.innerHTML = '<i></i><i></i><i></i>';
+      box.appendChild(dots);
+    }
   }
 }
 
@@ -6076,11 +6141,11 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   lyricP.then(lyricStr => {
     if (!current()) return;
     const show = () => {
-      const { lines, pure } = buildLyrics(lyricStr);
+      const { lines, pure, credits } = buildLyrics(lyricStr);
       state.lyrics = lines;
       state.currentLyricIndex = -1;
       renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')),
-        pure ? '纯音乐，请欣赏' : '暂无歌词');
+        pure ? '纯音乐，请欣赏' : '暂无歌词', credits);
       if (immersive.on) immersive.shownLine = -2;
     };
     if (started) show(); else pendingLyrics = show;

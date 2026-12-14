@@ -158,3 +158,16 @@ test('"//" placeholders and credits in the translation are not matched', () => {
   const map = matchTranslations(lines, [{ time: 1, text: '//' }, { time: 5, text: '译' }]);
   assert.equal(map.has(0), false); assert.equal(map.get(1), '译');
 });
+
+import { yrcCredits } from '../app/lyrics.js';
+
+test('word-timed lyrics take their credits from the JSON metadata rows', () => {
+  const yrc = '{"t":0,"c":[{"tx":"作词: "},{"tx":"某某"}]}\n{"t":1,"c":[{"tx":"随便一句"}]}\n[1000,500](1000,500,0)y';
+  assert.deepEqual(yrcCredits(yrc), ['作词: 某某']);
+  assert.deepEqual(buildLyrics({ yrc }).credits, ['作词: 某某']);
+});
+
+test('a word sung for a while is marked so it can glow (held words come from word timing)', () => {
+  const { lines } = buildLyrics({ yrc: '[1000,3000](1000,300,0)a(1300,1500,0)b(2800,200,0)c' });
+  assert.deepEqual(lines[0].words.map(w => +(w.end - w.time).toFixed(2)), [0.3, 1.5, 0.2]);
+});
