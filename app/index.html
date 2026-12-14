@@ -5507,7 +5507,13 @@ function friendlyNetError(e) {
 // inside the app (vendor/ncm-native.js, built by mobile/build.mjs) and talk to NetEase
 // through native HTTP. Same paths, same answers as the desktop service.
 const NATIVE_APP = !DEMO && !!window.Capacitor?.isNativePlatform?.();
-if (NATIVE_APP) document.body.classList.add('native-app');
+if (NATIVE_APP) {
+  document.body.classList.add('native-app');
+  // An app, not a web page: no pinch zoom, and no iOS zoom-in when the 13px search
+  // field gets focus.
+  document.querySelector('meta[name="viewport"]')?.setAttribute('content',
+    'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
+}
 let _ncm = null;
 function nativeClient() {
   return _ncm ||= import('./vendor/ncm-native.js').then(m => { m.init(); return m; });
