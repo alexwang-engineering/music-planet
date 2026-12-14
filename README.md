@@ -284,6 +284,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Adaptive quality.** Frame time is measured every second; below ~45 fps for
   3 s the bloom (then render) resolution steps down, and above ~57 fps for 12 s
   it steps back up.
+- **Quiet when paused.** With the music paused and nobody touching the window, the scene is drawn at 30 fps (15 when the window is in the background) instead of every display frame (120 on ProMotion), which saves GPU and battery on a Mac left open. Moving the mouse, scrolling, a key or a mode change brings full rate back at once, and playing is always full rate (`app/frame-pacer.js`).
 - **Frame-rate independent.** All smoothing and decay is scaled by frame time,
   so 60 Hz and 120 Hz displays look the same.
 
