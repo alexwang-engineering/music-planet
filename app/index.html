@@ -2393,6 +2393,7 @@
     <div class="row">静音<span><kbd>M</kbd></span></div>
     <div class="row">喜欢当前歌曲<span><kbd>L</kbd></span></div>
     <div class="row">歌词音译（罗马音）开 / 关<span><kbd>R</kbd></span></div>
+    <div class="row">歌词对不上：提前 / 推后 0.25 秒<span><kbd>]</kbd><kbd>[</kbd></span></div>
     <div class="row">搜索<span><kbd>⌘</kbd><kbd>F</kbd></span></div>
     <div class="row">显示这张表<span><kbd>?</kbd></span></div>
     <button class="close">知道了</button>
@@ -4126,6 +4127,25 @@ const tempoEst = new TempoEstimator();
 let _tempoTick = 0;
 // Position of the sound being HEARD now (the output runs LOOKAHEAD behind the decks).
 function heardTime() { return Math.max(0, audio.currentTime - (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0)); }
+// Lyric clock: the heard position plus this song's lyric offset ([ and ] nudge it, remembered per song).
+const lyricOffset = {
+  id: null, s: 0,
+  load(id) {
+    this.id = id;
+    try { this.s = Number(JSON.parse(localStorage.getItem('mp_lyric_offset') || '{}')[id]) || 0; } catch (_) { this.s = 0; }
+  },
+  set(s) {
+    this.s = Math.round(Math.max(-10, Math.min(10, s)) * 100) / 100;
+    try {
+      const all = JSON.parse(localStorage.getItem('mp_lyric_offset') || '{}');
+      if (this.s) all[this.id] = this.s; else delete all[this.id];
+      const keys = Object.keys(all);
+      if (keys.length > 300) delete all[keys[0]];   // keep the store small
+      localStorage.setItem('mp_lyric_offset', JSON.stringify(all));
+    } catch (_) { /* storage full or blocked: the offset still applies for now */ }
+  },
+};
+function lyricTime() { return Math.max(0, heardTime() + lyricOffset.s); }
 let compressor = null;
 let audioConnected = false;
 
@@ -5499,7 +5519,7 @@ function layoutLyrics(immediate = false) {
 
 function syncLyrics() {
   if (!state.lyrics.length) return;
-  const idx = activeLineIndex(state.lyrics, heardTime());
+  const idx = activeLineIndex(state.lyrics, lyricTime());
   if (idx !== state.currentLyricIndex) {
     state.currentLyricIndex = idx;
     renderLyricHighlight(idx);
@@ -5527,9 +5547,9 @@ function lineResting(i, t, lead = 1.2) {
 // Per-frame: karaoke fill of the sung line and the interlude dots. Cheap —
 // only the active line's words are touched.
 function tickLyrics() {
-  if (immersive.on || countIn.on || countIn.target) tickImmersiveLyrics(heardTime());
+  if (immersive.on || countIn.on || countIn.target) tickImmersiveLyrics(lyricTime());
   if (!state.lyrics.length || !lyricView.els.length) return;
-  const t = heardTime();
+  const t = lyricTime();
   syncLyrics();
   const i = lyricView.active;
   if (i >= 0) {
@@ -5622,7 +5642,7 @@ function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = 
     div.addEventListener('click', () => {
       // heardTime() runs LOOKAHEAD behind the deck: seek that far past the line's start,
       // or the line before it lights up again for a moment first.
-      audio.currentTime = line.time + (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0) + 0.02;
+      audio.currentTime = Math.max(0, line.time - lyricOffset.s + (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0) + 0.02);
       lyricView.userOffset = 0;
       wrap.classList.remove('browsing');
     });
@@ -6121,6 +6141,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
   state.lyrics = [];
   state.currentLyricIndex = -1;
+  lyricOffset.load(songId);
   renderLyrics([], undefined, undefined, '');   // loading: say nothing yet
 
   const urlP = getSongUrl(songId).catch(() => null);
@@ -6861,6 +6882,14 @@ window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key.toLowerCase() === 'm') { toggleMute(); return; }
   if (e.key.toLowerCase() === 'l') { toggleLike(); return; }
+  if ((e.key === '[' || e.key === ']') && state.lyrics.length) {
+    // ] = lyrics come sooner (they were late), [ = later. Remembered for this song.
+    lyricOffset.set(lyricOffset.s + (e.key === ']' ? 0.25 : -0.25));
+    const v = lyricOffset.s;
+    showToast(v ? `歌词${v > 0 ? '提前' : '推后'} ${Math.abs(v)} 秒` : '歌词时间：原始');
+    state.currentLyricIndex = -2;   // re-pick the sung line at once
+    return;
+  }
   if (e.key.toLowerCase() === 'r') {
     const off = document.body.classList.toggle('no-roma');
     localStorage.setItem('mp_roma', off ? '0' : '1');
