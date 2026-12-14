@@ -2246,6 +2246,10 @@
   /* A dot on the 1× button says an EQ preset is on. */
   #btn-speed { position: relative; }
   #btn-speed.eq-on::after { content: ''; position: absolute; top: 4px; right: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent2, #b070ff); }
+
+  /* The dock's artist name searches for the artist */
+  #bar-artist.artist-link { cursor: pointer; border-radius: 4px; transition: color 0.15s; }
+  #bar-artist.artist-link:hover { color: var(--ink-1); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgba(255,255,255,0.3); }
 </style>
 </head>
 <body>
@@ -2624,6 +2628,7 @@ import { apiPortFromSearch } from './api-port.js';
 import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes } from './discover.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
+import { FramePacer } from './frame-pacer.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -4362,6 +4367,15 @@ const grab = { down: false, x: 0, y: 0, t: 0 };
 const fluid = new FluidSpin();
 const _sloshR = new THREE.Vector3(), _sloshU = new THREE.Vector3();
 let _modeFadeUntil = 0;   // both canvases render until this time during a mode crossfade
+// Paused and untouched: draw at 30 fps (15 in the background) instead of every display frame.
+const scenePacer = new FramePacer(), liquidPacer = new FramePacer();
+function pacing() {
+  const now = performance.now();
+  return { now, ctx: { playing: !audio.paused, focused: document.hasFocus(), busy: now < _modeFadeUntil } };
+}
+for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'resize']) {
+  window.addEventListener(type, () => { const t = performance.now(); scenePacer.poke(t); liquidPacer.poke(t); }, { passive: true });
+}
 if (localStorage.getItem('mp_roma') === '0') document.body.classList.add('no-roma');
 // Count-in: target set by tickImmersiveLyrics, eased in animate().
 const countIn = { target: 0, blend: 0, flash: 0, n: 0, on: false, focusOp: -1, step: 0.6 };
@@ -4683,12 +4697,14 @@ function _renderLiquidAura(dt) {
 function _animateLiquid() {
   requestAnimationFrame(_animateLiquid);
   if ((state.visualMode !== 'liquidAura' && performance.now() > _modeFadeUntil) || document.hidden) return;
+  { const pc = pacing(); if (!liquidPacer.shouldRender(pc.now, pc.ctx)) return; }
   const now = performance.now() / 1000;
   if (_laLastFrameTime === 0) _laLastFrameTime = now;
   const rawDt = now - _laLastFrameTime;
-  const dt = Math.min(rawDt, 0.05);
+  const dt = Math.min(rawDt, liquidPacer.throttled ? 0.1 : 0.05);
   _laLastFrameTime = now;
   _renderLiquidAura(dt);
+  if (liquidPacer.throttled) return;   // a deliberately slow frame is not a slow Mac
   // Adaptive resolution: ~1.5 s of frames slower than 50 fps → step down.
   if (rawDt > 0 && rawDt < 0.25) _laFrameAvg += (rawDt * 1000 - _laFrameAvg) * 0.08;
   _laSlow = _laFrameAvg > 20 ? _laSlow + 1 : 0;
@@ -4845,11 +4861,14 @@ function animate() {
     clock.getDelta();
     return;
   }
+  const pc = pacing();
+  if (!scenePacer.shouldRender(pc.now, pc.ctx)) return;   // the clock keeps counting; the next frame catches up
 
-  const delta = Math.min(clock.getDelta(), 0.05);
+  const delta = Math.min(clock.getDelta(), scenePacer.throttled ? 0.1 : 0.05);
   time += delta;
 
-  adaptQuality(delta);
+  if (!scenePacer.throttled) adaptQuality(delta);   // a deliberately slow frame is not a slow Mac
+  else quality.frames = quality.time = 0;
   updateAudio(delta);
   tickLyrics();
 
@@ -7270,6 +7289,24 @@ document.getElementById('search-input').addEventListener('input', (e) => {
   }
   searchTimer = setTimeout(() => performSearch(q), 400);
 });
+
+// The artist under the title in the dock is a shortcut: click it to search for them.
+(function artistSearch() {
+  const el = document.getElementById('bar-artist');
+  el.classList.add('artist-link');
+  el.setAttribute('role', 'button'); el.tabIndex = 0;
+  el.title = '搜索这位歌手';
+  const go = () => {
+    const name = (currentSong()?.ar || currentSong()?.artists || [])[0]?.name;
+    if (!name) return;
+    const input = document.getElementById('search-input');
+    input.value = name;
+    clearTimeout(searchTimer);
+    performSearch(name);
+  };
+  el.addEventListener('click', go);
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); go(); } });
+})();
 
 document.getElementById('search-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
