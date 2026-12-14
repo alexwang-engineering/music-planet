@@ -69,12 +69,14 @@
     transform: translate(-50%, -50%);
     will-change: transform, opacity;
   }
+  /* The glow is the picture blurred once into a small image (see anime.paintGlow), not a CSS
+     blur, which the GPU had to redo on every frame while the glow swells and floats. */
   #anime-glow {
-    width: 44vw; height: 52vh; border-radius: 50%;
-    background-size: cover; background-position: center;
-    filter: blur(48px) saturate(1.5);
+    width: 44vw; height: 52vh;
+    background-size: 100% 100%; background-position: center;
     opacity: 0.3;
   }
+  #anime-glow.gradient { filter: blur(48px); }   /* videos: a soft accent-colour light (a gradient, cheap to blur once) */
   #anime-frame img, #anime-frame video, #anime-frame canvas {
     display: block; max-width: 40vw; max-height: 46vh; border-radius: 18px;
     -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
@@ -115,10 +117,11 @@
     -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, rgba(0,0,0,0.35) 0%, #000 72%);
             mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, rgba(0,0,0,0.35) 0%, #000 72%);
   }
+  /* Each layer is a tiny canvas holding the cover already blurred (see setAmbientArt);
+     stretched to the window it is a soft wash. A CSS blur(90px) here used to be
+     recomputed on every frame of the drift animation: about two thirds of a frame. */
   #ambient-art .amb {
-    position: absolute; inset: 0;
-    background-size: cover; background-position: center;
-    filter: blur(90px) saturate(2.2) contrast(1.15);
+    position: absolute; inset: 0; width: 100%; height: 100%;
     opacity: 0; transition: opacity 1.8s ease;
     animation: ambDrift 80s ease-in-out infinite;
     will-change: transform, opacity;
@@ -2322,7 +2325,7 @@
   </div>
 </div>
 <input type="file" id="anime-file" accept="image/*,video/mp4,video/webm" hidden>
-<div id="ambient-art" aria-hidden="true"><div class="amb"></div><div class="amb"></div></div>
+<div id="ambient-art" aria-hidden="true"><canvas class="amb"></canvas><canvas class="amb"></canvas></div>
 <div id="bg-gradient"></div>
 <div id="film-grain" aria-hidden="true"></div>
 
@@ -3945,16 +3948,29 @@ function setAmbientArt(url) {
   ambientUrl = url;
   const next = ambientLayers[1 - ambientFront];
   const show = () => {
-    next.style.backgroundImage = url ? `url("${url}")` : 'none';
+    if (url) paintAmbient(next, img);
     next.classList.toggle('on', !!url);
     ambientLayers[ambientFront].classList.remove('on');
     ambientFront = 1 - ambientFront;
   };
-  if (!url) return show();
   const img = new Image();            // crossfade only once the image is ready
+  if (!url) return show();
   img.onload = show;
   img.onerror = () => {};
   img.src = url;
+}
+// Draws the cover, cropped like background-size: cover and already blurred, into a canvas of
+// about 80 px; the browser stretches it over the window. Blurring once here instead of with a
+// CSS filter on the drifting layer saves the GPU a 90 px blur over the whole window every frame.
+function paintAmbient(canvas, img) {
+  const box = canvas.parentElement.getBoundingClientRect();
+  const W = 80, H = Math.max(24, Math.round(W * (box.height || 1) / (box.width || 1)));
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const iw = img.naturalWidth || 1, ih = img.naturalHeight || 1;
+  const k = Math.max(W / iw, H / ih) * 1.25;          // a little extra so the blur has no dark edges
+  ctx.filter = 'blur(4px) saturate(2.2) contrast(1.15)';
+  ctx.drawImage(img, (W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k);
 }
 (function makeGrain() {
   const el = document.getElementById('film-grain');
@@ -4800,6 +4816,23 @@ const anime = {
   petals: new PetalField(document.getElementById('anime-petals')),
   orbParts: null,
   pick() { this.input.value = ''; this.input.click(); },
+  // The picture, blurred and saturated once into a 96 px image with soft round edges, as the glow.
+  paintGlow(img) {
+    const W = 96, H = 112, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const iw = img.naturalWidth || 1, ih = img.naturalHeight || 1, k = Math.max(W / iw, H / ih) * 0.8;
+    ctx.filter = 'blur(9px) saturate(1.5)';
+    ctx.drawImage(img, (W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k);
+    // Fade to nothing towards the rim, as the blur used to (no visible oval edge).
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.setTransform(1, 0, 0, H / W, 0, 0);
+    const g = ctx.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2);
+    g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(0.55, 'rgba(0,0,0,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, W);
+    try { this.glow.style.backgroundImage = `url("${c.toDataURL()}")`; } catch { /* unreadable picture: no glow */ }
+  },
   show(blob, type) {
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = URL.createObjectURL(blob);
@@ -4810,7 +4843,13 @@ const anime = {
     if (isVid) { this.img.removeAttribute('src'); this.video.src = this.url; this.video.play().catch(() => {}); }
     else { this.video.pause(); this.video.removeAttribute('src'); this.img.src = this.url; }
     // The glow is the picture itself, blurred; videos glow in the accent colour.
-    this.glow.style.backgroundImage = isVid ? 'radial-gradient(circle, var(--accent2, #b070ff), transparent 70%)' : `url("${this.url}")`;
+    this.glow.classList.toggle('gradient', isVid);
+    this.glow.style.backgroundImage = isVid ? 'radial-gradient(circle, var(--accent2, #b070ff), transparent 70%)' : 'none';
+    if (!isVid) {
+      const src = this.url, im = new Image();
+      im.onload = () => { if (this.url === src) this.paintGlow(im); };
+      im.src = src;
+    }
     this.empty.classList.add('hidden');
     // Animated images (GIF, animated WebP/PNG): decode the frames so they can
     // be shown by the beat clock (see updateAnime). Until that is ready, and
@@ -4875,12 +4914,12 @@ function updateAnime(delta, time, m) {
   _animeProj.copy(sphere.position).project(camera);
   const cx = (_animeProj.x + 1) * 50, cy = (1 - _animeProj.y) * 50;
   const mv = animeMotion(m);
-  const t = `translate(-50%, calc(-50% + ${mv.bob.toFixed(1)}px)) scale(${mv.scale.toFixed(4)})`;
-  anime.frame.style.left = anime.glow.style.left = cx.toFixed(2) + '%';
-  anime.frame.style.top = anime.glow.style.top = cy.toFixed(2) + '%';
-  anime.frame.style.transform = t;
+  // Position by transform only (CSS places both at 50% / 45%): moving left/top every frame
+  // made the browser lay the page out again on every frame.
+  const at = `translate(calc(-50% + ${(cx - 50).toFixed(2)}vw), calc(-50% + ${(cy - 45).toFixed(2)}vh + ${mv.bob.toFixed(1)}px))`;
+  anime.frame.style.transform = `${at} scale(${mv.scale.toFixed(4)})`;
   anime.frame.style.filter = `brightness(${mv.bright.toFixed(3)})`;
-  anime.glow.style.transform = `translate(-50%, calc(-50% + ${mv.bob.toFixed(1)}px)) scale(${(mv.scale * 1.12).toFixed(4)})`;
+  anime.glow.style.transform = `${at} scale(${(mv.scale * 1.12).toFixed(4)})`;
   anime.glow.style.opacity = (mv.glow * (anime.url ? 0.85 : 0)).toFixed(3);
   // Animated picture: frames follow the beat (one loop = a whole number of
   // beats, restarting on the beat) once the tempo is locked; it holds still
