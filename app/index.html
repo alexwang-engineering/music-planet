@@ -4131,6 +4131,14 @@ function heardTime() { return Math.max(0, audio.currentTime - (lookaheadNode ? L
 let compressor = null;
 let audioConnected = false;
 
+function resumeAudioIfPlaying() {
+  if (!audioCtx || audioCtx.state === 'running' || audioCtx.state === 'closed') return;
+  if (DECKS.some(d => !d.paused)) audioCtx.resume().catch(() => {});
+}
+document.addEventListener('visibilitychange', resumeAudioIfPlaying);
+window.addEventListener('pageshow', resumeAudioIfPlaying);
+window.addEventListener('focus', resumeAudioIfPlaying);
+
 function initAudio() {
   if (audioConnected) return;
   try {
@@ -4173,6 +4181,10 @@ function initAudio() {
     onsetArray = new Uint8Array(onsetAnalyser.frequencyBinCount);
     audioFeatures = new AudioFeatures(audioCtx.sampleRate, analyser.fftSize);
     audioConnected = true;
+    // Every deck plays through this context, so if it stops the music goes silent.
+    // On an iPhone a call, Siri or locking the screen can suspend it ("interrupted"
+    // in WebKit) while the deck still counts as playing: resume as soon as allowed.
+    audioCtx.addEventListener('statechange', resumeAudioIfPlaying);
   } catch (e) {
     // Visualization is optional — never let Web Audio failures break playback.
     console.warn('[audio] analyser init failed, playback continues without viz:', e);
@@ -6217,6 +6229,7 @@ onDeck('timeupdate', () => {
 
 function syncPlayUI() {
   const playing = !audio.paused;
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   document.getElementById('icon-play').style.display = playing ? 'none' : '';
   document.getElementById('icon-pause').style.display = playing ? '' : 'none';
   document.body.classList.toggle('body-playing', playing);
