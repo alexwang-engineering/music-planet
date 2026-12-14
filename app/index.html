@@ -641,7 +641,8 @@
   body.immersive:not(.show-ui) #three-canvas { cursor: none !important; }
 
   #immersive-lyrics {
-    position: fixed; left: 8vw; right: 8vw; bottom: 7vh;
+    /* Clear of the dock and its scrim (which show on mouse move), at any window height */
+    position: fixed; left: 8vw; right: 8vw; bottom: max(7vh, calc(var(--bar-h) + 56px));
     text-align: center; pointer-events: none; z-index: 5;
     opacity: 0; transition: opacity 0.8s ease;
   }
@@ -2797,6 +2798,10 @@ window.addEventListener('resize', () => {
 // them is narrower than the orb with its ring, the camera steps back just enough.
 let _fitTarget = 1, _fit = 1;
 function measureStageFit() {
+  // 流光 has no orb and moves the lyric column to the middle of the stage, so the gap
+  // measured there is tiny; keeping it would shrink the planet in the next mode.
+  // applyVisualMode measures again once the columns are back in place.
+  if (document.body.classList.contains('mode-liquid')) return;
   const l = document.getElementById('left-panel')?.getBoundingClientRect();
   const r = document.getElementById('right-panel')?.getBoundingClientRect();
   const W = window.innerWidth, H = window.innerHeight;
@@ -4978,6 +4983,7 @@ window.__nebulaDebug = {
   get scale() { return _dbg.scale; }, get swell() { return _dbg.swell; },
   get bass() { return _dbg.bass; }, get kicks() { return _dbg.kicks; },
   get bpm() { return tempo.bpm; },
+  get fit() { return _fit; },
   get level() { return audioLevel; },
   get tempoEst() { return tempoEst.bpm; },
   get rawOnsets() { const f = audioFeatures; return f ? [f.rawFlux, f.rawKick, f.rawSnare, f.rawHat] : [0, 0, 0, 0]; },
@@ -6837,7 +6843,11 @@ function applyVisualMode(mode, silent = false) {
   document.body.classList.toggle('mode-liquid', isLiquid);
   _lyricsOnStage = isLiquid;
   // The lyric column changes place and size with the mode: lay the lines out again once it has.
-  requestAnimationFrame(() => { layoutLyrics(true); setTimeout(() => layoutLyrics(true), 450); });
+  // The planet's fit depends on the same columns, so measure it again too.
+  requestAnimationFrame(() => {
+    layoutLyrics(true); measureStageFit();
+    setTimeout(() => { layoutLyrics(true); measureStageFit(); }, 450);
+  });
   if (!isLiquid) { const w = document.getElementById('lyrics-wrap'); w.style.removeProperty('--flow-x'); w.style.removeProperty('--flow-y'); w.style.removeProperty('--kick'); }
   // Both canvases keep drawing while they crossfade (0.7 s), then the hidden one rests.
   if (isLiquid !== wasLiquid) _modeFadeUntil = performance.now() + (silent ? 0 : 800);
