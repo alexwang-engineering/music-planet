@@ -23,6 +23,7 @@ const MODULES = {
   'login/qr/create': require('NeteaseCloudMusicApi/module/login_qr_create.js'),
   'login/qr/check': require('NeteaseCloudMusicApi/module/login_qr_check.js'),
   'login/cellphone': require('NeteaseCloudMusicApi/module/login_cellphone.js'),
+  'logout': require('NeteaseCloudMusicApi/module/logout.js'),
   'user/playlist': require('NeteaseCloudMusicApi/module/user_playlist.js'),
   'playlist/track/all': require('NeteaseCloudMusicApi/module/playlist_track_all.js'),
   // 为你推荐
