@@ -60,6 +60,9 @@ warning. To update later: `git pull && npm run install:mac`.
 - Electron main/renderer separation with a local API lifecycle managed by the
   desktop host.
 - A playlist browser that opens instantly after the first time (songs are remembered and only re-fetched when the playlist changes), with search inside the playlist, five sort orders, play-all and shuffle, and a button that jumps to the song that is playing.
+- **为你推荐** (a tab next to 我的歌单, once logged in): 私人 FM that plays on and on in your taste, with 不喜欢 to skip a song and steer it (FM picks up again after a restart); 每日推荐 in the same browser as your playlists (search, sort, shuffle, and NetEase's reason for each pick); and today's recommended playlists. Hearts now match your account, so songs liked on your phone show as liked here too.
+
+  ![为你推荐: 私人 FM (left) and 每日推荐 (right)](docs/media/for-you.jpg)
 - A custom 3D visualiser with user-tunable rhythm and motion controls.
 - In 流光 mode the lyrics are the centre-piece: centred and large, tinted with the cover's colours, drifting slowly with the flow, the sung line lifting on each kick. In every mode the lyrics carry a little of the cover's colour.
 - One set of interaction rules: every control answers a press in about a tenth of a second, popovers grow from where they were asked for, tab highlights slide, song titles change softly, and all of it switches off under reduced motion.
