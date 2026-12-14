@@ -266,6 +266,9 @@ unit-tested in `test/audio-analysis.test.mjs`.
   between 68 and 174 BPM inside one song; the new one held within 1 BPM of
   the listed tempo for four of them and at half-time for the fifth. Detected
   kicks now only set the phase of the grid.
+- **Search finds artists and playlists too.** When the search is an artist's name (or an alias, or "artist + song"), that artist comes first with a ▶ for their top 50 songs; matching playlists sit in a sideways row above the songs. Both open in the playlist browser inside 搜索结果, and the back arrow returns to the results instantly (`app/search-extras.js`). The artist under the title in the dock is clickable too.
+
+  ![Search: artist and playlists](docs/media/search-artist-playlists.jpg)
 - **Search results have covers.** Search uses `/cloudsearch`, which returns
   each song's album art and duration (`/search` stays as the fallback).
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
@@ -284,6 +287,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Adaptive quality.** Frame time is measured every second; below ~45 fps for
   3 s the bloom (then render) resolution steps down, and above ~57 fps for 12 s
   it steps back up.
+- **Quiet when paused.** With the music paused and nobody touching the window, the scene is drawn at 30 fps (15 when the window is in the background) instead of every display frame (120 on ProMotion), which saves GPU and battery on a Mac left open. Moving the mouse, scrolling, a key or a mode change brings full rate back at once, and playing is always full rate (`app/frame-pacer.js`).
 - **Frame-rate independent.** All smoothing and decay is scaled by frame time,
   so 60 Hz and 120 Hz displays look the same.
 
