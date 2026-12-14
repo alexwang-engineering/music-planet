@@ -31,6 +31,16 @@ async function step(name, required, fn) {
 
 await client.init({ transport: nodeTransport, storage })
 const id = JSON.parse(store.get('nebula_ncm_identity') || '{}')
+{
+  const { createRequest } = require('../ncm/request.js')
+  const reg = require('NeteaseCloudMusicApi/module/register_anonimous.js')
+  try {
+    const r = await reg({ cookie: {} }, createRequest)
+    results.push({ name: 'register_anonimous (in-app, raw)', ok: true, required: false, ms: 0, note: JSON.stringify({ code: r.body?.code, status: r.status, cookie: String(r.body?.cookie || r.cookie || '').slice(0, 80) }) })
+  } catch (e) {
+    results.push({ name: 'register_anonimous (in-app, raw)', ok: false, required: false, ms: 0, note: JSON.stringify(e?.body || String(e)).slice(0, 160) })
+  }
+}
 results.push({ name: 'anonymous visitor registered', ok: !!id.anonymousToken, required: false, ms: 0, note: id.anonymousToken ? 'MUSIC_A received' : 'no token' })
 
 let songId = 186016  // 晴天 - 周杰伦, used if search finds nothing
@@ -92,6 +102,22 @@ await step('login/status (logged out)', false, async () => {
   const b = await client.call(`/login/status?timestamp=${Date.now()}`)
   return `account ${b.data?.account ? 'present' : 'none'}`
 })
+
+// Reference: the same calls through NeteaseCloudMusicApi's own Node code (what the
+// desktop app runs). If these fail the same way, the cause is the network, not the port.
+const ncm = require('NeteaseCloudMusicApi')
+async function ref(name, fn) {
+  const t0 = Date.now()
+  try {
+    const r = await fn()
+    results.push({ name: 'reference: ' + name, ok: true, required: false, ms: Date.now() - t0, note: JSON.stringify(r).slice(0, 160) })
+  } catch (e) {
+    results.push({ name: 'reference: ' + name, ok: false, required: false, ms: Date.now() - t0, note: JSON.stringify(e?.body || String(e)).slice(0, 160) })
+  }
+}
+await ref('register_anonimous', async () => { const r = await ncm.register_anonimous({}); return { code: r.body.code, cookie: (r.body.cookie || '').slice(0, 60) } })
+await ref('song_url_v1 exhigh', async () => { const r = await ncm.song_url_v1({ id: songId, level: 'exhigh' }); const it = r.body.data?.[0]; return { code: r.body.code, url: it?.url?.slice(0, 40) || null, itemCode: it?.code } })
+await ref('song_url 128k', async () => { const r = await ncm.song_url({ id: songId, br: 128000 }); const it = r.body.data?.[0]; return { url: it?.url?.slice(0, 40) || null, itemCode: it?.code } })
 
 console.log('\nNetEase live check (in-app client, real servers)\n')
 for (const r of results) console.log(`${r.ok ? 'PASS' : r.required ? 'FAIL' : 'WARN'}  ${r.name.padEnd(36)} ${String(r.ms).padStart(5)} ms  ${r.note || ''}`)
