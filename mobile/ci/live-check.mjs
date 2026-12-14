@@ -72,6 +72,16 @@ for (const level of ['exhigh', 'standard']) {
     return it?.url ? `url ${it.url.slice(0, 48)}… br ${it.br} trial ${!!it.freeTrialInfo}` : `no url (code ${it?.code}; usually copyright/VIP or region)`
   })
 }
+// Does a mainland X-Real-IP change NetEase's -460 "risky network" answer? (What the
+// API's randomCNIP option does; the desktop app doesn't use it.)
+await step('song/url/v1 exhigh with a mainland X-Real-IP', false, async () => {
+  const { createRequest } = require('../ncm/request.js')
+  const mod = require('NeteaseCloudMusicApi/module/song_url_v1.js')
+  const { generateRandomChineseIP } = require('NeteaseCloudMusicApi/util/index.js')
+  const r = await mod({ id: songId, level: 'exhigh', cookie: {}, realIP: generateRandomChineseIP() }, createRequest)
+  const it = r.body.data?.[0]
+  return it?.url ? `url ${it.url.slice(0, 48)}… br ${it.br}` : `no url (code ${it?.code})`
+})
 await step('song/url 128k', false, async () => {
   const it = (await client.call(`/song/url?id=${songId}&br=128000`)).data?.[0]
   return it?.url ? `url ${it.url.slice(0, 48)}…` : `no url (code ${it?.code})`

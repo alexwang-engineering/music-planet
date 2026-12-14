@@ -5436,10 +5436,17 @@ function loadSongUrl(id) {
     { path: `/song/url/v1?id=${id}&level=standard`, label: '标准', low: false, note: '标准音质' },
     { path: `/song/url?id=${id}&br=128000`,          label: '普通', low: true,  note: '网易云这次没有提供高音质，当前为 128k' },
   ].map(q => ({ quality: q, run: async () => {
-    const item = (await api(q.path)).data?.[0];
+    let data;
+    try { data = await api(q.path); } catch (e) {
+      // -460: NetEase refuses this network for now ("网络环境存在风险"); logging in won't help.
+      if (Number(e?.body?.code) === -460) songUrlRefusal.set(id, 'network');
+      throw e;
+    }
+    const item = data.data?.[0];
     return item?.url ? { url: item.url, trial: !!item.freeTrialInfo } : null;
   } }))));
 }
+const songUrlRefusal = new Map();   // id → why NetEase gave no link ('network'), for the message
 async function getSongUrl(id) {
   const r = await loadSongUrl(id);
   lastSongQuality = r ? (r.trial ? TRIAL_QUALITY : r.quality) : null;
@@ -6135,6 +6142,11 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
     if (!urlData) {
       songUrlCache.drop(songId);
+      if (songUrlRefusal.get(songId) === 'network') {
+        songUrlRefusal.delete(songId);
+        showToast('网易云暂时拒绝了当前网络的播放请求，换个网络（如 Wi-Fi / 蜂窝）或稍后再试');
+        return;
+      }
       // Not logged in: most of the catalogue is locked, so skipping to the next song only
       // produces a row of failures. Say what is needed instead and point at the login button.
       if (!isLoggedIn()) {
