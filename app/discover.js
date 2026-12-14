@@ -1,0 +1,89 @@
+// 为你推荐: the logic behind the recommendations tab (每日推荐, 私人 FM, 推荐歌单)
+// and the red-heart sync, kept free of the DOM so it can be unit-tested.
+
+/**
+ * One song shape for every NetEase endpoint. /personal_fm still answers in the
+ * old format (artists / album / duration); everything else uses ar / al / dt.
+ */
+export function normaliseSong(s) {
+  if (!s || s.id == null) return null;
+  const ar = s.ar || s.artists || [];
+  const al = s.al || s.album || {};
+  return {
+    id: s.id, name: s.name || '', dt: s.dt || s.duration || 0, fee: s.fee ?? 0,
+    ar: ar.map(a => ({ id: a.id, name: a.name || '' })),
+    al: { id: al.id, name: al.name || '', picUrl: al.picUrl || '' },
+  };
+}
+
+/**
+ * Songs to append to the FM queue: new ones only (FM sometimes repeats a song it
+ * sent a minute ago), in the order NetEase gave them.
+ */
+export function freshFmSongs(queue, incoming) {
+  const seen = new Set(queue.map(s => String(s.id)));
+  const out = [];
+  for (const raw of incoming || []) {
+    const s = normaliseSong(raw);
+    if (!s || seen.has(String(s.id))) continue;
+    seen.add(String(s.id));
+    out.push(s);
+  }
+  return out;
+}
+
+/** FM keeps a couple of songs ahead so "next" is never a wait. */
+export function fmNeedsMore(queueLength, currentIndex, ahead = 2) {
+  return queueLength - 1 - currentIndex < ahead;
+}
+
+/** Daily songs, each with NetEase's reason when it gave one ("根据你喜欢的单曲推荐"). */
+export function dailySongs(data) {
+  const d = data?.data || data || {};
+  const reasons = new Map((d.recommendReasons || []).map(r => [String(r.songId), r.reason]));
+  return (d.dailySongs || []).map(raw => {
+    const s = normaliseSong(raw);
+    if (!s) return null;
+    const reason = raw.reason || reasons.get(String(s.id));
+    if (reason) s.reason = reason;
+    return s;
+  }).filter(Boolean);
+}
+
+/** "8,214" / "12.3万" / "1.2亿" as NetEase writes play counts. */
+export function formatPlayCount(n) {
+  n = Number(n) || 0;
+  if (n >= 1e8) return `${trim(n / 1e8)}亿`;
+  if (n >= 1e4) return `${trim(n / 1e4)}万`;
+  return String(Math.round(n));
+}
+const trim = v => (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString();
+
+/** The daily list changes once a day; this is the cache stamp for "today". */
+export function dayStamp(date = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+}
+
+const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+/** What the calendar tile shows: { day: '14', week: '周日' }. */
+export function calendarTile(date = new Date()) {
+  return { day: String(date.getDate()), week: WEEK[date.getDay()] };
+}
+
+/**
+ * Bring the local heart list in line with the account's red-heart list.
+ * Songs liked on another device are added; a song that came from the account
+ * (or was synced to it) and is no longer liked there is removed. Hearts given
+ * while logged out never reached the account, so they are kept.
+ */
+export function mergeLikes(favMap, ids) {
+  const remote = new Set((ids || []).map(String));
+  const out = {};
+  for (const [id, v] of Object.entries(favMap || {})) {
+    if (v?.remote && !remote.has(String(id))) continue;
+    out[id] = remote.has(String(id)) ? { ...v, remote: true } : v;
+  }
+  for (const id of remote) if (!out[id]) out[id] = { id: Number(id), remote: true };
+  return out;
+}
