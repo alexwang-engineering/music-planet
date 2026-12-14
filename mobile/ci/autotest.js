@@ -17,6 +17,8 @@
     for (let i = 0; i < 30 && !items.length; i++) { await wait(500); items = [...document.querySelectorAll('#playlist-wrap .song-item')] }
     log('search results:', items.length, items.slice(0, 3).map((el) => el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)))
     if (!items.length) { log('RESULT search-failed'); return }
+    log('SHOT results')          // the workflow takes a screenshot on this line
+    await wait(8000)
     items[0].click()
     await wait(12000)
     const audios = [...document.querySelectorAll('audio')]

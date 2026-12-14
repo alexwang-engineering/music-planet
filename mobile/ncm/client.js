@@ -33,6 +33,8 @@ const MODULES = {
   'likelist': require('NeteaseCloudMusicApi/module/likelist.js'),
   // 热评
   'comment/music': require('NeteaseCloudMusicApi/module/comment_music.js'),
+  // search shows the matching artist
+  'artist/top/song': require('NeteaseCloudMusicApi/module/artist_top_song.js'),
 }
 const registerAnonymous = require('NeteaseCloudMusicApi/module/register_anonimous.js')
 

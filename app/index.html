@@ -7890,6 +7890,8 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
 const phoneLayout = matchMedia('(max-width: 760px)');
 function setPhoneBrowse(open) {
   document.body.classList.toggle('phone-browse', !!open && phoneLayout.matches);
+  // Closing the sheet also puts the keyboard away.
+  if (!open && document.activeElement?.id === 'search-input') document.activeElement.blur();
 }
 document.getElementById('search-input').addEventListener('focus', () => setPhoneBrowse(true));
 document.getElementById('browse-close').addEventListener('click', () => {
