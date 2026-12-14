@@ -7,6 +7,7 @@ export function slimSong(s) {
     id: s.id, name: s.name || '', dt: s.dt || 0, fee: s.fee ?? 0,
     ar: (s.ar || []).map(a => ({ id: a.id, name: a.name || '' })),
     al: { id: s.al?.id, name: s.al?.name || '', picUrl: s.al?.picUrl || '' },
+    ...(s.reason ? { reason: s.reason } : {}),   // 每日推荐 says why it picked a song
   };
 }
 
