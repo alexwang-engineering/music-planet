@@ -69,12 +69,14 @@
     transform: translate(-50%, -50%);
     will-change: transform, opacity;
   }
+  /* The glow is the picture blurred once into a small image (see anime.paintGlow), not a CSS
+     blur, which the GPU had to redo on every frame while the glow swells and floats. */
   #anime-glow {
-    width: 44vw; height: 52vh; border-radius: 50%;
-    background-size: cover; background-position: center;
-    filter: blur(48px) saturate(1.5);
+    width: 44vw; height: 52vh;
+    background-size: 100% 100%; background-position: center;
     opacity: 0.3;
   }
+  #anime-glow.gradient { filter: blur(48px); }   /* videos: a soft accent-colour light (a gradient, cheap to blur once) */
   #anime-frame img, #anime-frame video, #anime-frame canvas {
     display: block; max-width: 40vw; max-height: 46vh; border-radius: 18px;
     -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
@@ -115,10 +117,11 @@
     -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, rgba(0,0,0,0.35) 0%, #000 72%);
             mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, rgba(0,0,0,0.35) 0%, #000 72%);
   }
+  /* Each layer is a tiny canvas holding the cover already blurred (see setAmbientArt);
+     stretched to the window it is a soft wash. A CSS blur(90px) here used to be
+     recomputed on every frame of the drift animation: about two thirds of a frame. */
   #ambient-art .amb {
-    position: absolute; inset: 0;
-    background-size: cover; background-position: center;
-    filter: blur(90px) saturate(2.2) contrast(1.15);
+    position: absolute; inset: 0; width: 100%; height: 100%;
     opacity: 0; transition: opacity 1.8s ease;
     animation: ambDrift 80s ease-in-out infinite;
     will-change: transform, opacity;
@@ -577,6 +580,22 @@
   body.no-roma .lyric-roma, body.no-roma #immersive-lyrics .im-roma { display: none; }
   #immersive-lyrics .im-roma { font-size: clamp(13px, 1.2vw, 19px); color: rgba(255,255,255,0.55); margin-top: 8px; font-weight: 500; letter-spacing: 0.03em; }
 
+  /* Credits (作词 · 作曲) sit quietly above the first line */
+  .lyric-credits {
+    padding: 0 0 14px; font-size: 11.5px; line-height: 1.5; font-weight: 500;
+    color: rgba(255,255,255,0.32); letter-spacing: 0.02em;
+    transition: transform 0.72s cubic-bezier(0.22, 1.18, 0.36, 1);
+  }
+  body.mode-liquid .lyric-credits { text-align: center; font-size: 12.5px; padding-bottom: 20px; }
+  /* A sung line lets go of the spotlight once a rest follows it */
+  .lyric-line.active .lyric-text, .lyric-line.active .lyric-trans, .lyric-line.active .lyric-roma { transition: opacity 0.9s ease; }
+  .lyric-line.active.ended .lyric-text { opacity: 0.6; filter: none; }
+  .lyric-line.active.ended .lyric-trans, .lyric-line.active.ended .lyric-roma { opacity: 0.6; }
+  /* Held words glow while they are sung: brightest mid-word, gone when the word is done */
+  .lyric-line.active .lw.held, #immersive-lyrics .im-cur .lw.held {
+    filter: drop-shadow(0 0 calc(var(--p) * (1 - var(--p)) * 4 * 9px) rgba(255,255,255, calc(var(--p) * (1 - var(--p)) * 4 * 0.55)));
+  }
+
   /* Instrumental gap: three dots breathe and fill in over the gap */
   .lyric-interlude {
     display: flex; gap: 7px;
@@ -631,6 +650,18 @@
   #immersive-lyrics .im-trans { font-size: clamp(14px, 1.3vw, 20px); color: rgba(255,255,255,0.62); margin-top: 10px; font-weight: 500; }
   #immersive-lyrics .im-next { font-size: clamp(15px, 1.5vw, 22px); color: rgba(255,255,255,0.34); margin-top: 18px; font-weight: 600; }
   @keyframes imIn { from { opacity: 0; transform: translateY(14px) scale(0.98); filter: blur(4px); } }
+  #immersive-lyrics .im-cur, #immersive-lyrics .im-trans, #immersive-lyrics .im-roma, #immersive-lyrics .im-next { transition: opacity 0.9s ease; }
+  #immersive-lyrics.resting .im-cur, #immersive-lyrics.resting .im-trans, #immersive-lyrics.resting .im-roma { opacity: 0; }
+  #immersive-lyrics.resting .im-next { opacity: 0.5; }
+  #immersive-lyrics .im-dots { position: absolute; left: 0; right: 0; top: 0.6em; font-size: clamp(26px, 3.4vw, 52px); display: flex; gap: 12px; justify-content: center; opacity: 0; transition: opacity 0.9s ease; }
+  #immersive-lyrics.resting .im-dots { opacity: 1; }
+  #immersive-lyrics .im-dots i {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: rgba(255,255,255,0.7); box-shadow: 0 0 14px var(--accent-glow, rgba(122,44,255,0.5));
+    animation: lyricBreathe 1.6s ease-in-out infinite;
+  }
+  #immersive-lyrics .im-dots i:nth-child(2) { animation-delay: 0.2s; }
+  #immersive-lyrics .im-dots i:nth-child(3) { animation-delay: 0.4s; }
 
   #immersive-title {
     position: fixed; left: 40px; top: 34px; z-index: 5; pointer-events: none;
@@ -2346,7 +2377,7 @@
   </div>
 </div>
 <input type="file" id="anime-file" accept="image/*,video/mp4,video/webm" hidden>
-<div id="ambient-art" aria-hidden="true"><div class="amb"></div><div class="amb"></div></div>
+<div id="ambient-art" aria-hidden="true"><canvas class="amb"></canvas><canvas class="amb"></canvas></div>
 <div id="bg-gradient"></div>
 <div id="film-grain" aria-hidden="true"></div>
 
@@ -2579,6 +2610,7 @@
     <div class="row">喜欢当前歌曲<span><kbd>L</kbd></span></div>
     <div class="row">这首歌的热评<span><kbd>C</kbd></span></div>
     <div class="row">歌词音译（罗马音）开 / 关<span><kbd>R</kbd></span></div>
+    <div class="row">歌词对不上：推后 / 提前 0.25 秒<span><kbd>,</kbd><kbd>.</kbd></span></div>
     <div class="row">搜索<span><kbd>⌘</kbd><kbd>F</kbd></span></div>
     <div class="row">显示这张表<span><kbd>?</kbd></span></div>
     <button class="close">知道了</button>
@@ -3970,16 +4002,29 @@ function setAmbientArt(url) {
   ambientUrl = url;
   const next = ambientLayers[1 - ambientFront];
   const show = () => {
-    next.style.backgroundImage = url ? `url("${url}")` : 'none';
+    if (url) paintAmbient(next, img);
     next.classList.toggle('on', !!url);
     ambientLayers[ambientFront].classList.remove('on');
     ambientFront = 1 - ambientFront;
   };
-  if (!url) return show();
   const img = new Image();            // crossfade only once the image is ready
+  if (!url) return show();
   img.onload = show;
   img.onerror = () => {};
   img.src = url;
+}
+// Draws the cover, cropped like background-size: cover and already blurred, into a canvas of
+// about 80 px; the browser stretches it over the window. Blurring once here instead of with a
+// CSS filter on the drifting layer saves the GPU a 90 px blur over the whole window every frame.
+function paintAmbient(canvas, img) {
+  const box = canvas.parentElement.getBoundingClientRect();
+  const W = 80, H = Math.max(24, Math.round(W * (box.height || 1) / (box.width || 1)));
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const iw = img.naturalWidth || 1, ih = img.naturalHeight || 1;
+  const k = Math.max(W / iw, H / ih) * 1.25;          // a little extra so the blur has no dark edges
+  ctx.filter = 'blur(4px) saturate(2.2) contrast(1.15)';
+  ctx.drawImage(img, (W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k);
 }
 (function makeGrain() {
   const el = document.getElementById('film-grain');
@@ -4329,6 +4374,25 @@ const tempoEst = new TempoEstimator();
 let _tempoTick = 0;
 // Position of the sound being HEARD now (the output runs LOOKAHEAD behind the decks).
 function heardTime() { return Math.max(0, audio.currentTime - (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0)); }
+// Lyric clock: the heard position plus this song's lyric offset (, and . nudge it, remembered per song).
+const lyricOffset = {
+  id: null, s: 0,
+  load(id) {
+    this.id = id;
+    try { this.s = Number(JSON.parse(localStorage.getItem('mp_lyric_offset') || '{}')[id]) || 0; } catch (_) { this.s = 0; }
+  },
+  set(s) {
+    this.s = Math.round(Math.max(-10, Math.min(10, s)) * 100) / 100;
+    try {
+      const all = JSON.parse(localStorage.getItem('mp_lyric_offset') || '{}');
+      if (this.s) all[this.id] = this.s; else delete all[this.id];
+      const keys = Object.keys(all);
+      if (keys.length > 300) delete all[keys[0]];   // keep the store small
+      localStorage.setItem('mp_lyric_offset', JSON.stringify(all));
+    } catch (_) { /* storage full or blocked: the offset still applies for now */ }
+  },
+};
+function lyricTime() { return Math.max(0, heardTime() + lyricOffset.s); }
 let compressor = null;
 let audioConnected = false;
 
@@ -4444,7 +4508,7 @@ function updateAudio(dt) {
 // ===================================================================
 let time = 0;
 // Immersive-mode state lives here so the first animate() frame can read it.
-const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [] };
+const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [], resting: false };
 let _immBlend = 0;   // 0..1, eased in animate() for the camera move
 const playSpeed = { rate: 1, pitch: false, eased: 1 };
 let _warmFrames = 4;
@@ -4818,6 +4882,23 @@ const anime = {
   petals: new PetalField(document.getElementById('anime-petals')),
   orbParts: null,
   pick() { this.input.value = ''; this.input.click(); },
+  // The picture, blurred and saturated once into a 96 px image with soft round edges, as the glow.
+  paintGlow(img) {
+    const W = 96, H = 112, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const iw = img.naturalWidth || 1, ih = img.naturalHeight || 1, k = Math.max(W / iw, H / ih) * 0.8;
+    ctx.filter = 'blur(9px) saturate(1.5)';
+    ctx.drawImage(img, (W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k);
+    // Fade to nothing towards the rim, as the blur used to (no visible oval edge).
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.setTransform(1, 0, 0, H / W, 0, 0);
+    const g = ctx.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2);
+    g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(0.55, 'rgba(0,0,0,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, W);
+    try { this.glow.style.backgroundImage = `url("${c.toDataURL()}")`; } catch { /* unreadable picture: no glow */ }
+  },
   show(blob, type) {
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = URL.createObjectURL(blob);
@@ -4828,7 +4909,13 @@ const anime = {
     if (isVid) { this.img.removeAttribute('src'); this.video.src = this.url; this.video.play().catch(() => {}); }
     else { this.video.pause(); this.video.removeAttribute('src'); this.img.src = this.url; }
     // The glow is the picture itself, blurred; videos glow in the accent colour.
-    this.glow.style.backgroundImage = isVid ? 'radial-gradient(circle, var(--accent2, #b070ff), transparent 70%)' : `url("${this.url}")`;
+    this.glow.classList.toggle('gradient', isVid);
+    this.glow.style.backgroundImage = isVid ? 'radial-gradient(circle, var(--accent2, #b070ff), transparent 70%)' : 'none';
+    if (!isVid) {
+      const src = this.url, im = new Image();
+      im.onload = () => { if (this.url === src) this.paintGlow(im); };
+      im.src = src;
+    }
     this.empty.classList.add('hidden');
     // Animated images (GIF, animated WebP/PNG): decode the frames so they can
     // be shown by the beat clock (see updateAnime). Until that is ready, and
@@ -4893,12 +4980,12 @@ function updateAnime(delta, time, m) {
   _animeProj.copy(sphere.position).project(camera);
   const cx = (_animeProj.x + 1) * 50, cy = (1 - _animeProj.y) * 50;
   const mv = animeMotion(m);
-  const t = `translate(-50%, calc(-50% + ${mv.bob.toFixed(1)}px)) scale(${mv.scale.toFixed(4)})`;
-  anime.frame.style.left = anime.glow.style.left = cx.toFixed(2) + '%';
-  anime.frame.style.top = anime.glow.style.top = cy.toFixed(2) + '%';
-  anime.frame.style.transform = t;
+  // Position by transform only (CSS places both at 50% / 45%): moving left/top every frame
+  // made the browser lay the page out again on every frame.
+  const at = `translate(calc(-50% + ${(cx - 50).toFixed(2)}vw), calc(-50% + ${(cy - 45).toFixed(2)}vh + ${mv.bob.toFixed(1)}px))`;
+  anime.frame.style.transform = `${at} scale(${mv.scale.toFixed(4)})`;
   anime.frame.style.filter = `brightness(${mv.bright.toFixed(3)})`;
-  anime.glow.style.transform = `translate(-50%, calc(-50% + ${mv.bob.toFixed(1)}px)) scale(${(mv.scale * 1.12).toFixed(4)})`;
+  anime.glow.style.transform = `${at} scale(${(mv.scale * 1.12).toFixed(4)})`;
   anime.glow.style.opacity = (mv.glow * (anime.url ? 0.85 : 0)).toFixed(3);
   // Animated picture: frames follow the beat (one loop = a whole number of
   // beats, restarting on the beat) once the tempo is locked; it holds still
@@ -5736,12 +5823,14 @@ const lyricView = {
   els: [],          // .lyric-line elements, one per state.lyrics line
   wordEls: [],      // per line: the .lw word spans
   interludes: [],   // [{ after, start, end, el, dots }]
+  credits: null,    // the 作词 / 作曲 line above the first lyric, if any
   active: -2,
   userOffset: 0,    // px the listener scrolled away from the sung line
   browseTimer: 0,
 };
 
-const INTERLUDE_H = 34;   // .lyric-interlude.on height in CSS
+const INTERLUDE_H = 34;
+const HELD_WORD = 0.9;    // s: a word sung at least this long counts as held   // .lyric-interlude.on height in CSS
 function layoutLyrics(immediate = false) {
   const wrap = document.getElementById('lyrics-wrap');
   const { els, active } = lyricView;
@@ -5767,11 +5856,12 @@ function layoutLyrics(immediate = false) {
     if (immediate) { el.style.transition = 'none'; void el.offsetWidth; el.style.transition = ''; }
   });
   for (const gap of lyricView.interludes) gap.el.style.transform = `translateY(${y}px)`;
+  if (lyricView.credits) lyricView.credits.style.transform = `translateY(${y}px)`;
 }
 
 function syncLyrics() {
   if (!state.lyrics.length) return;
-  const idx = activeLineIndex(state.lyrics, heardTime());
+  const idx = activeLineIndex(state.lyrics, lyricTime());
   if (idx !== state.currentLyricIndex) {
     state.currentLyricIndex = idx;
     renderLyricHighlight(idx);
@@ -5788,17 +5878,27 @@ function renderLyricHighlight(activeIdx) {
   layoutLyrics();
 }
 
+// A rest after line i: it has finished and the next line is still a while away.
+function lineResting(i, t, lead = 1.2) {
+  const line = state.lyrics[i];
+  if (!line || t < line.end + 0.35) return false;
+  const next = state.lyrics[i + 1];
+  return !next || next.time - t > lead;
+}
+
 // Per-frame: karaoke fill of the sung line and the interlude dots. Cheap —
 // only the active line's words are touched.
 function tickLyrics() {
-  if (immersive.on || countIn.on || countIn.target) tickImmersiveLyrics(heardTime());
+  if (immersive.on || countIn.on || countIn.target) tickImmersiveLyrics(lyricTime());
   if (!state.lyrics.length || !lyricView.els.length) return;
-  const t = heardTime();
+  const t = lyricTime();
   syncLyrics();
   const i = lyricView.active;
   if (i >= 0) {
     const line = state.lyrics[i];
     const spans = lyricView.wordEls[i];
+    // Once the line has been sung and a rest follows, it lets go of the spotlight.
+    lyricView.els[i].classList.toggle('ended', lineResting(i, t));
     for (let w = 0; w < spans.length; w++) {
       spans[w].style.setProperty('--p', wordProgress(line.words[w], t).toFixed(3));
     }
@@ -5818,7 +5918,7 @@ function tickLyrics() {
 
 // `empty` is what to say when there are no lines: '' while they are still loading
 // (so "暂无歌词" never flashes up on every song change), or the reason there are none.
-function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = '暂无歌词') {
+function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = '暂无歌词', credits = []) {
   const wrap = document.getElementById('lyrics-wrap');
   lyricView.els = []; lyricView.wordEls = []; lyricView.interludes = [];
   lyricView.active = -2; lyricView.userOffset = 0;
@@ -5833,6 +5933,14 @@ function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = 
     return;
   }
   wrap.innerHTML = '';
+  lyricView.credits = null;
+  if (credits.length) {
+    const el = document.createElement('div');
+    el.className = 'lyric-credits';
+    el.textContent = credits.slice(0, 4).map(c => c.replace(/\s*[:：]\s*/, ' ')).join(' · ');
+    wrap.appendChild(el);
+    lyricView.credits = el;
+  }
   const gaps = findInterludes(lines);
   const addGap = after => {
     const gap = gaps.find(g => g.after === after);
@@ -5852,6 +5960,8 @@ function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = 
     const spans = line.words.map(word => {
       const span = document.createElement('span');
       span.className = 'lw';
+      // A word held for a while glows as it is sung (word-timed lyrics only).
+      if (line.words.length > 1 && word.end - word.time >= HELD_WORD) span.classList.add('held');
       span.textContent = word.text;
       textEl.appendChild(span);
       return span;
@@ -5874,7 +5984,7 @@ function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = 
     div.addEventListener('click', () => {
       // heardTime() runs LOOKAHEAD behind the deck: seek that far past the line's start,
       // or the line before it lights up again for a moment first.
-      audio.currentTime = line.time + (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0) + 0.02;
+      audio.currentTime = Math.max(0, line.time - lyricOffset.s + (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0) + 0.02);
       lyricView.userOffset = 0;
       wrap.classList.remove('browsing');
     });
@@ -6041,6 +6151,7 @@ function tickImmersiveLyrics(t) {
   if (i !== immersive.shownLine) {
     immersive.shownLine = i;
     box.innerHTML = '';
+    box.classList.remove('resting'); immersive.resting = false;
     immersive.spans = [];
     if (i >= 0) {
       const line = state.lyrics[i];
@@ -6052,6 +6163,7 @@ function tickImmersiveLyrics(t) {
       immersive.spans = line.words.map(w => {
         const sp = document.createElement('span');
         sp.className = 'lw';
+        if (line.words.length > 1 && w.end - w.time >= HELD_WORD) sp.classList.add('held');
         sp.textContent = w.text;
         cur.appendChild(sp);
         return sp;
@@ -6083,6 +6195,18 @@ function tickImmersiveLyrics(t) {
   if (i >= 0) {
     const words = state.lyrics[i].words;
     immersive.spans.forEach((sp, k) => sp.style.setProperty('--p', wordProgress(words[k], t).toFixed(3)));
+  }
+  // In a rest the finished line fades and three dots breathe until the next one.
+  const resting = i >= 0 && lineResting(i, t, 2);
+  if (resting !== immersive.resting) {
+    immersive.resting = resting;
+    box.classList.toggle('resting', resting);
+    if (resting && !box.querySelector('.im-dots') && state.lyrics[i + 1]) {
+      const dots = document.createElement('div');
+      dots.className = 'im-dots';
+      dots.innerHTML = '<i></i><i></i><i></i>';
+      box.appendChild(dots);
+    }
   }
 }
 
@@ -6373,6 +6497,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
   state.lyrics = [];
   state.currentLyricIndex = -1;
+  lyricOffset.load(songId);
   renderLyrics([], undefined, undefined, '');   // loading: say nothing yet
 
   const urlP = getSongUrl(songId).catch(() => null);
@@ -6393,11 +6518,11 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   lyricP.then(lyricStr => {
     if (!current()) return;
     const show = () => {
-      const { lines, pure } = buildLyrics(lyricStr);
+      const { lines, pure, credits } = buildLyrics(lyricStr);
       state.lyrics = lines;
       state.currentLyricIndex = -1;
       renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')),
-        pure ? '纯音乐，请欣赏' : '暂无歌词');
+        pure ? '纯音乐，请欣赏' : '暂无歌词', credits);
       if (immersive.on) immersive.shownLine = -2;
     };
     if (started) show(); else pendingLyrics = show;
@@ -7160,6 +7285,15 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'm') { toggleMute(); return; }
   if (e.key.toLowerCase() === 'l') { toggleLike(); return; }
   if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) { toggleComments(); return; }
+  if ((e.key === ',' || e.key === '.') && state.lyrics.length) {
+    // . (>) = lyrics come sooner (they were late), , (<) = later. Remembered for this song.
+    // ([ and ] already change the playback speed.)
+    lyricOffset.set(lyricOffset.s + (e.key === '.' ? 0.25 : -0.25));
+    const v = lyricOffset.s;
+    showToast(v ? `歌词${v > 0 ? '提前' : '推后'} ${Math.abs(v)} 秒` : '歌词时间：原始');
+    state.currentLyricIndex = -2;   // re-pick the sung line at once
+    return;
+  }
   if (e.key.toLowerCase() === 'r') {
     const off = document.body.classList.toggle('no-roma');
     localStorage.setItem('mp_roma', off ? '0' : '1');

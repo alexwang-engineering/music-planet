@@ -132,9 +132,26 @@ export function respaceWords(words, reference) {
  */
 export function buildLyrics({ lrc = '', yrc = '', pure = false } = {}) {
   const built = pickLyrics(lrc, yrc);
-  const { lines, credits } = splitCredits(built.lines);
+  const split = splitCredits(built.lines);
+  const lines = split.lines;
+  // Word-timed lyrics keep their credits in JSON rows; plain LRC keeps them as lines.
+  const credits = built.wordTimed ? [...yrcCredits(yrc), ...split.credits] : split.credits;
   if ((pure && lines.length <= 1) || isPureMusicLyric(built.lines)) return { lines: [], credits, wordTimed: false, pure: true };
   return { lines, credits, wordTimed: built.wordTimed, pure: false };
+}
+
+/** Credit lines from the JSON metadata rows of a YRC lyric: {"t":0,"c":[{"tx":"作词: "},{"tx":"某某"}]}. */
+export function yrcCredits(yrc) {
+  const out = [];
+  for (const raw of String(yrc || '').split(/\r?\n/)) {
+    const row = raw.trim();
+    if (!row.startsWith('{')) continue;
+    try {
+      const text = (JSON.parse(row).c || []).map(c => c.tx || '').join('').trim();
+      if (isCreditLine(text)) out.push(text);
+    } catch (_) { /* not metadata */ }
+  }
+  return out;
 }
 
 function pickLyrics(lrc, yrc) {
