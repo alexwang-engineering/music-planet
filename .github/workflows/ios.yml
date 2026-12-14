@@ -74,17 +74,27 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/dd/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch --console-pty "$UDID" com.wjl.nebula > sim-out/app.log 2>&1 &
           # Screenshots when the autotest reaches each point (or after a timeout).
           wait_for() { for i in $(seq 1 "$2"); do grep -aq "$1" sim-out/app.log && return 0; sleep 1; done; return 1; }
-          wait_for "native platform" 90 || echo "app did not report in"
-          sleep 2
+          touch sim-out/app.log
+          # The app's console reaches the log file late (buffered), so screenshots go
+          # by the clock: autotest searches ~5-15 s after launch, keeps the results
+          # sheet open for 60 s, then taps the first song.
+          launch() { xcrun simctl launch --console-pty --terminate-running-process "$UDID" com.wjl.nebula >> sim-out/app.log 2>&1 & }
+          launch
+          sleep 5
+          # Relaunch once if the app is not running (a launch was once lost on a fresh simulator).
+          if ! xcrun simctl spawn "$UDID" launchctl list | grep -q com.wjl.nebula; then
+            echo "app not running after launch; relaunching"; launch
+          fi
+          sleep 10
           xcrun simctl io "$UDID" screenshot sim-out/1-start.png
-          wait_for "SHOT results" 60 || echo "no search results"
-          sleep 2
+          sleep 25
           xcrun simctl io "$UDID" screenshot sim-out/2-results.png
-          wait_for "RESULT" 60 || echo "no result line"
+          sleep 50
           xcrun simctl io "$UDID" screenshot sim-out/3-after-play.png
+          wait_for "RESULT" 60 || echo "no result line"
+          ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i -E "^App|nebula" | head -3
           echo "----- autotest log -----"
           grep -a "autotest" sim-out/app.log || true
           echo "----- last app log lines -----"

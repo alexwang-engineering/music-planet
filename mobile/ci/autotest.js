@@ -21,8 +21,8 @@
     // the search field would.
     input.blur()
     document.body.classList.add('phone-browse')
-    log('SHOT results')          // the workflow takes a screenshot on this line
-    await wait(15000)
+    log('SHOT results')
+    await wait(60000)            // the workflow screenshots the open sheet in this minute
     items[0].click()
     await wait(12000)
     const audios = [...document.querySelectorAll('audio')]
