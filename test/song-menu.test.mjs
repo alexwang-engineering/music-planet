@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPlaylistName, createdPlaylist, ownPlaylists, songLink, songMenuItems, collectResult } from '../app/song-menu.js';
+import { queueBatches, savedQueueMessage, queuePlaylistName, checkPlaylistName, createdPlaylist, ownPlaylists, songLink, songMenuItems, collectResult } from '../app/song-menu.js';
 
 const song = { id: 186016, name: '晴天', ar: [{ id: 6452, name: '周杰伦' }], al: { id: 18905, name: '叶惠美', picUrl: 'x.jpg' } };
 const acts = items => items.map(i => i.sep ? '|' : i.act);
@@ -72,4 +72,22 @@ test('createdPlaylist reads /playlist/create and shapes the new list like /user/
   assert.equal(createdPlaylist({ status: 200, body: { code: 200, id: 5 } }, { name: 'x', uid: 1 }).playlist.name, 'x');
   assert.deepEqual(createdPlaylist({ code: 400, message: '歌单名称重复' }, { name: 'x' }), { ok: false, message: '没能新建歌单：歌单名称重复' });
   assert.equal(createdPlaylist(undefined).ok, false);
+});
+
+test('queueBatches keeps queue order, drops repeats and songs without an id, splits into batches', () => {
+  const songs = [{ id: 3 }, { id: 1 }, { id: 3 }, { id: 'demo-1' }, { id: 2 }, {}, { id: '5' }];
+  assert.deepEqual(queueBatches(songs, 2), { batches: [[3, 1], [2, 5]], ids: [3, 1, 2, 5], skipped: 2 });
+  assert.deepEqual(queueBatches([], 2), { batches: [], ids: [], skipped: 0 });
+  const many = Array.from({ length: 450 }, (_, i) => ({ id: i + 1 }));
+  assert.deepEqual(queueBatches(many).batches.map(b => b.length), [200, 200, 50]);
+});
+
+test('savedQueueMessage says what went in', () => {
+  assert.equal(savedQueueMessage({ name: '夜', added: 20, total: 20 }), '已把队列存为歌单「夜」（20 首）');
+  assert.equal(savedQueueMessage({ name: '夜', added: 200, total: 450, failed: 1 }), '已存入「夜」 200 首，250 首没能存进去');
+  assert.equal(savedQueueMessage({ name: '夜', added: 0, total: 20, failed: 1 }), '歌单「夜」建好了，但歌没能存进去（NetEase 没有接受）');
+});
+
+test('queuePlaylistName uses the date', () => {
+  assert.equal(queuePlaylistName(new Date(2026, 11, 15)), '播放队列 12月15日');
 });
