@@ -61,3 +61,21 @@ test('mergeLikes adds hearts from the account and removes ones taken back there'
   assert.equal(out[3].remote, undefined);
   assert.deepEqual(mergeLikes(null, null), {});
 });
+
+test('heartbeatQueue starts at the seed, keeps order and marks new finds', async () => {
+  const { heartbeatQueue } = await import('../app/discover.js');
+  const song = (id) => ({ id, name: 'S' + id, ar: [{ id: 1, name: 'A' }], al: { id: 2, name: 'Al', picUrl: 'p' }, dt: 1000 });
+  const { songs, missing } = heartbeatQueue({ code: 200, data: [
+    { id: 5, songInfo: song(5), recommended: false },
+    { id: 9, songInfo: song(9), recommended: true },
+    { id: 1, songInfo: song(1) },             // the seed again
+    { id: 9, songInfo: song(9) },             // repeat
+    { id: 12 },                               // no details
+    null,
+  ] }, song(1));
+  assert.deepEqual(songs.map(s => s.id), [1, 5, 9]);
+  assert.equal(songs[2].reason, '心动推荐');
+  assert.equal(songs[1].reason, undefined);
+  assert.deepEqual(missing, [12]);
+  assert.deepEqual(heartbeatQueue(null, null), { songs: [], missing: [] });
+});

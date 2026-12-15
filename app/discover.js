@@ -87,3 +87,26 @@ export function mergeLikes(favMap, ids) {
   for (const id of remote) if (!out[id]) out[id] = { id: Number(id), remote: true };
   return out;
 }
+
+/**
+ * 心动模式 (/playmode/intelligence/list): starting from one liked song, NetEase mixes
+ * your liked songs with similar ones. The queue is the seed first, then the answer in
+ * order without repeats. Items that come without song details are listed in
+ * `missing` (ids) so the caller can fetch them; `recommended` marks the new finds.
+ */
+export function heartbeatQueue(data, seed) {
+  const songs = [];
+  const missing = [];
+  const seen = new Set();
+  const s0 = normaliseSong(seed);
+  if (s0) { songs.push(s0); seen.add(String(s0.id)); }
+  for (const item of data?.data || []) {
+    const id = item?.id ?? item?.songInfo?.id;
+    if (id == null || seen.has(String(id))) continue;
+    seen.add(String(id));
+    const s = normaliseSong(item.songInfo);
+    if (s) { if (item.recommended) s.reason = '心动推荐'; songs.push(s); }
+    else missing.push(id);
+  }
+  return { songs, missing };
+}

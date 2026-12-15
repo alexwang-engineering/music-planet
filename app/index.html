@@ -1889,6 +1889,10 @@
   #pl-rows::-webkit-scrollbar { width: 8px; }
   #pl-rows::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
   .pl-top { display: flex; align-items: center; gap: 10px; }
+  .pl-round.pl-heart { flex-shrink: 0; margin-left: auto; color: #ff8fab; background: rgba(255,90,130,0.13); }
+  .pl-round.pl-heart:hover { background: rgba(255,90,130,0.22); }
+  .pl-heart:disabled { opacity: 0.6; cursor: progress; }
+  .pl-heart:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
   .pl-round { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.08); color: var(--ink-1); display: grid; place-items: center; cursor: pointer; }
   .pl-round:hover { background: rgba(255,255,255,0.16); }
   .pl-cover { flex: none; width: 52px; height: 52px; border-radius: 11px; overflow: hidden; background: rgba(255,255,255,0.07); color: var(--ink-3); display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,0.4); }
@@ -2698,7 +2702,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, heartbeatQueue } from './discover.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
@@ -7869,7 +7873,40 @@ const PL_ICON = {
   search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
   locate: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
   note: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg>',
+  heart: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.1 5.3 3 1.7-1.9 3.2-3 5.3-3 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>',
 };
+
+// 心动模式: one of your liked songs (the one playing, if it is liked) plus NetEase's mix
+// of liked songs and similar new ones.
+async function startHeartbeat(pid) {
+  const btn = document.getElementById('pl-heart');
+  const pool = plView.all;
+  if (!pool.length) { showToast('先喜欢几首歌，心动模式才有地方出发'); return; }
+  const cur = currentSong();
+  const seed = (cur && pool.find(s => String(s.id) === String(cur.id))) || pool[Math.floor(Math.random() * pool.length)];
+  if (btn) btn.disabled = true;
+  try {
+    const data = await api(`/playmode/intelligence/list?id=${seed.id}&pid=${pid}&timestamp=${Date.now()}`, { timeout: 15000 });
+    let { songs, missing } = heartbeatQueue(data, seed);
+    if (missing.length) {
+      try {
+        const extra = ((await api(`/song/detail?ids=${missing.slice(0, 200).join(',')}`)).songs || []).map(normaliseSong).filter(Boolean);
+        const byId = new Map(extra.map(s => [String(s.id), s]));
+        const order = (data?.data || []).map(d => String(d?.id ?? d?.songInfo?.id));
+        songs = [songs[0], ...order.map(id => songs.find(s => String(s.id) === id) || byId.get(id)).filter(Boolean).filter(s => String(s.id) !== String(seed.id))];
+      } catch (_) { /* play what came with details */ }
+    }
+    if (songs.length < 2) throw new Error('empty');
+    initAudio();
+    playFromBrowse(songs.map(slimSong), 0);
+    showToast('心动模式 · 从你喜欢的歌出发，混入相似的新歌');
+  } catch (e) {
+    // Still play something from the liked songs rather than nothing.
+    initAudio();
+    playFromBrowse(shuffled(pool), 0);
+    showToast(`心动模式暂时用不了（${friendlyNetError(e)}），先随机播放你喜欢的歌`);
+  } finally { if (btn) btn.disabled = false; }
+}
 const PL_BACK_LABEL = { mylist: '返回歌单列表', discover: '返回为你推荐', search: '返回搜索结果' };
 function lastPlaylist() { try { return JSON.parse(localStorage.getItem('mp_pl_last') || 'null'); } catch { return null; } }
 
@@ -8027,6 +8064,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
         <div class="pl-title">${escHtml(playlistName)}</div>
         <div class="pl-sub" id="pl-meta">${pl?.trackCount ?? 0} 首</div>
       </div>
+      ${pl?.specialType === 5 && host === 'mylist' ? `<button type="button" id="pl-heart" class="pl-round pl-heart" aria-label="心动模式" title="心动模式：从你喜欢的歌出发，混入相似的新歌">${PL_ICON.heart}</button>` : ''}
     </div>
     <div class="pl-actions">
       <button type="button" id="pl-play" class="pl-primary">${PL_ICON.play}<span>播放全部</span></button>
@@ -8060,6 +8098,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     if (retry) { const b = document.createElement('button'); b.type = 'button'; b.className = 'retry-btn'; b.textContent = '再试一次'; b.addEventListener('click', () => loadPlaylistTracks(playlistId, playlistName, opts)); status.appendChild(b); }
   };
   head.querySelector('#pl-back').addEventListener('click', () => (host === 'mylist' ? renderPlaylistList() : host === 'search' ? (releaseSearchHost(), showSearchResults()) : renderDiscover()));
+  head.querySelector('#pl-heart')?.addEventListener('click', () => startHeartbeat(playlistId));
   head.querySelector('#pl-play').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(plView.shown, 0); });
   head.querySelector('#pl-shuffle').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(shuffled(plView.shown), 0); });
   head.querySelector('#pl-sort').addEventListener('click', (e) => {
