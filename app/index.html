@@ -1986,7 +1986,7 @@
   .pl-top { display: flex; align-items: center; gap: 10px; }
   .pl-round.pl-heart { flex-shrink: 0; margin-left: auto; color: #ff8fab; background: rgba(255,90,130,0.13); }
   .pl-round.pl-heart:hover { background: rgba(255,90,130,0.22); }
-  .pl-heart:disabled { opacity: 0.6; cursor: progress; }
+  .pl-heart:disabled, .pl-heart[aria-busy="true"] { opacity: 0.6; cursor: progress; }
   .pl-heart:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
   .pl-round { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.08); color: var(--ink-1); display: grid; place-items: center; cursor: pointer; }
   .pl-round:hover { background: rgba(255,255,255,0.16); }
@@ -2321,7 +2321,7 @@
   .fm-actions .fm-play { background: #fff; color: #0c0916; }
   .fm-actions .fm-play:hover { background: #fff; transform: scale(1.06); }
   .fm-actions button[hidden] { display: none; }
-  .fm-actions button:disabled { opacity: 0.5; cursor: progress; }
+  .fm-actions button:disabled, .fm-actions button[aria-busy="true"], #login-hint-btn[aria-busy="true"] { opacity: 0.5; cursor: progress; }
 
   /* 每日推荐: a calendar tile with today's date */
   .cal-tile { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -9091,13 +9091,20 @@ const PL_ICON = {
 
 // 心动模式: one of your liked songs (the one playing, if it is liked) plus NetEase's mix
 // of liked songs and similar new ones.
+// A button that is working: looks it, ignores presses, and keeps keyboard focus
+// (a `disabled` button drops focus to the page).
+function setBusy(btn, on) {
+  if (!btn) return;
+  if (on) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
+}
 async function startHeartbeat(pid) {
   const btn = document.getElementById('pl-heart');
   const pool = plView.all;
   if (!pool.length) { showToast('先喜欢几首歌，心动模式才有地方出发'); return; }
   const cur = currentSong();
   const seed = (cur && pool.find(s => String(s.id) === String(cur.id))) || pool[Math.floor(Math.random() * pool.length)];
-  if (btn) btn.disabled = true;
+  if (btn?.getAttribute('aria-busy') === 'true') return;
+  setBusy(btn, true);
   try {
     const data = await api(`/playmode/intelligence/list?id=${seed.id}&pid=${pid}&timestamp=${Date.now()}`, { timeout: 15000 });
     let { songs, missing } = heartbeatQueue(data, seed);
@@ -9118,7 +9125,7 @@ async function startHeartbeat(pid) {
     initAudio();
     playFromBrowse(shuffled(pool), 0);
     showToast(`心动模式暂时用不了（${friendlyNetError(e)}），先随机播放你喜欢的歌`);
-  } finally { if (btn) btn.disabled = false; }
+  } finally { setBusy(btn, false); }
 }
 const PL_BACK_LABEL = { mylist: '返回歌单列表', discover: '返回为你推荐', search: '返回搜索结果' };
 function lastPlaylist() { try { return JSON.parse(localStorage.getItem('mp_pl_last') || 'null'); } catch { return null; } }
@@ -9530,7 +9537,8 @@ function fmTopUp() {
 async function startFm() {
   initAudio();
   const btn = document.querySelector('.fm-card .fm-play');
-  if (btn) btn.disabled = true;
+  if (btn?.getAttribute('aria-busy') === 'true') return;
+  setBusy(btn, true);
   try {
     let songs = fm.preview.length ? fm.preview : freshFmSongs([], await fmFetch());
     fm.preview = [];
@@ -9543,7 +9551,7 @@ async function startFm() {
     showToast('私人 FM · 按你的口味一直播下去');
   } catch (e) {
     showToast(friendlyNetError(e));
-  } finally { if (btn) btn.disabled = false; }
+  } finally { setBusy(btn, false); }
 }
 async function fmNext() {
   if (state.currentIndex + 1 >= state.playlist.length) await fmTopUp();
@@ -9950,9 +9958,10 @@ async function logout() {
 document.getElementById('login-hint-btn').addEventListener('click', async (e) => {
   if (document.getElementById('login-hint').dataset.state !== 'down') return openLoginModal('qr');
   const btn = e.currentTarget;
-  btn.disabled = true; btn.textContent = '正在重试…';
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  setBusy(btn, true); btn.textContent = '正在重试…';
   const state = await checkLogin({ attempts: 2 });
-  btn.disabled = false;
+  setBusy(btn, false);
   if (state !== 'down') showToast(state === 'in' ? '已连上，欢迎回来' : '已连上网易云音乐');
 });
 document.getElementById('tab-qr').addEventListener('click',    () => switchLoginTab('qr'));
