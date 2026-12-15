@@ -85,6 +85,9 @@ warning. To update later: `git pull && npm run install:mac`.
 - **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with two tabs: 热门 50 首, and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. Arrow keys switch the tabs.
 
   ![歌手 page: 热门 50 首 (left) and 专辑 (right)](docs/media/artist-page.jpg)
+- **心动模式.** The pink heart next to the title of 我喜欢的音乐 starts NetEase's 心动模式: from one of your liked songs (the one playing, if it is liked), a queue that mixes your liked songs with similar new ones, marked 心动推荐. If NetEase can't make one, it shuffles your liked songs instead.
+
+  ![心动模式 button](docs/media/heartbeat-mode.jpg)
 - **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing: the most-liked hot comments with the comment they replied to, or the newest ones when a song has no hot comments yet. It follows the song as it changes. (Screenshot: sample comments from a test server.)
 
   ![热评 panel](docs/media/comments.jpg)

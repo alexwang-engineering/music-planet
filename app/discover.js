@@ -89,6 +89,29 @@ export function mergeLikes(favMap, ids) {
 }
 
 /**
+ * 心动模式 (/playmode/intelligence/list): starting from one liked song, NetEase mixes
+ * your liked songs with similar ones. The queue is the seed first, then the answer in
+ * order without repeats. Items that come without song details are listed in
+ * `missing` (ids) so the caller can fetch them; `recommended` marks the new finds.
+ */
+export function heartbeatQueue(data, seed) {
+  const songs = [];
+  const missing = [];
+  const seen = new Set();
+  const s0 = normaliseSong(seed);
+  if (s0) { songs.push(s0); seen.add(String(s0.id)); }
+  for (const item of data?.data || []) {
+    const id = item?.id ?? item?.songInfo?.id;
+    if (id == null || seen.has(String(id))) continue;
+    seen.add(String(id));
+    const s = normaliseSong(item.songInfo);
+    if (s) { if (item.recommended) s.reason = '心动推荐'; songs.push(s); }
+    else missing.push(id);
+  }
+  return { songs, missing };
+}
+
+/**
  * 听歌排行 (/user/record): your most played songs, most played first. type 1 is the
  * last week (weekData), type 0 all time (allData). NetEase gives a play count for all
  * time only; it becomes the line under the song ("听了 23 次").
