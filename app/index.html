@@ -1252,7 +1252,7 @@
     transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.28s;
     box-shadow: 0 -8px 32px rgba(0,0,0,0.55), 0 4px 24px rgba(0,0,0,0.4);
   }
-  #queue-panel.hidden { transform: translateY(16px); opacity: 0; pointer-events: none; }
+  #queue-panel.hidden { transform: translateY(16px); opacity: 0; pointer-events: none; visibility: hidden; }
   .queue-header {
     display: flex; align-items: center; justify-content: space-between;
     padding: 11px 16px 9px;
@@ -2270,7 +2270,10 @@
     box-shadow: 0 24px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07);
     transition: transform 0.28s var(--ease, ease), opacity 0.28s;
   }
-  #comments-panel.hidden { transform: translateY(16px); opacity: 0; pointer-events: none; }
+  #comments-panel.hidden { transform: translateY(16px); opacity: 0; pointer-events: none; visibility: hidden; }
+  /* visibility: a closed panel's buttons and text must not stay in the Tab order or be read out.
+     Transitioning it with the fade keeps the panel visible until the fade has finished. */
+  #queue-panel, #comments-panel { transition-property: transform, opacity, visibility; }
   #comments-panel .queue-header span { text-transform: none; letter-spacing: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #comments-close { background: none; border: none; color: var(--ink-3); font-size: 20px; cursor: pointer; line-height: 1; padding: 0 2px; }
   #comments-close:hover { color: var(--ink-1); }
@@ -2500,10 +2503,10 @@
     <button class="ctrl-btn" id="btn-visual" title="视觉模式" aria-label="视觉模式">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14c2.5-5.2 5.2-5.2 8 0s5.5 5.2 8 0"/><path d="M4 10c2.5 5.2 5.2 5.2 8 0s5.5-5.2 8 0"/></svg>
     </button>
-    <button class="ctrl-btn" id="btn-comments" title="热评 (C)" aria-label="歌曲评论">
+    <button class="ctrl-btn" id="btn-comments" title="热评 (C)" aria-label="歌曲评论" aria-expanded="false" aria-controls="comments-panel">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 01-8.5 8.3 8.9 8.9 0 01-3.9-.9L3 20.5l1.6-4.7a8 8 0 01-1.1-4.3A8.4 8.4 0 0112.5 3.2 8.4 8.4 0 0121 11.5z"/></svg>
     </button>
-    <button class="ctrl-btn" id="btn-queue" title="播放队列" aria-label="播放队列">
+    <button class="ctrl-btn" id="btn-queue" title="播放队列" aria-label="播放队列" aria-expanded="false" aria-controls="queue-panel">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
     </button>
     <div class="volume-wrap">
@@ -7329,9 +7332,17 @@ function renderQueue() {
   if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
 }
 
+// When a panel closes with keyboard focus inside it, give focus back to the
+// dock button that opens it instead of losing it to the page.
+function returnFocus(panelId, buttonId) {
+  if (document.getElementById(panelId).contains(document.activeElement)) document.getElementById(buttonId).focus();
+}
+
 function toggleQueue(show) {
   _queueOpen = show !== undefined ? show : !_queueOpen;
+  if (!_queueOpen) returnFocus('queue-panel', 'btn-queue');
   document.getElementById('queue-panel').classList.toggle('hidden', !_queueOpen);
+  document.getElementById('btn-queue').setAttribute('aria-expanded', String(_queueOpen));
   if (_queueOpen) renderQueue();
 }
 
@@ -7401,8 +7412,10 @@ async function renderComments() {
 function toggleComments(show) {
   _comments.open = show !== undefined ? show : !_comments.open;
   if (_comments.open && _queueOpen) toggleQueue(false);
+  if (!_comments.open) returnFocus('comments-panel', 'btn-comments');
   document.getElementById('comments-panel').classList.toggle('hidden', !_comments.open);
   document.getElementById('btn-comments').classList.toggle('active', _comments.open);
+  document.getElementById('btn-comments').setAttribute('aria-expanded', String(_comments.open));
   if (_comments.open) renderComments();
 }
 document.getElementById('btn-comments').addEventListener('click', () => toggleComments());
