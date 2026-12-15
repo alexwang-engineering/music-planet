@@ -6301,9 +6301,17 @@ function setFm(on) {
 // player plays through that list).
 function playFromBrowse(songsArray, idx) {
   setFm(false);
-  state.playlist = songsArray.slice();
+  // Grey (无版权) songs stay out of the queue, as in NetEase's own 播放全部, so playing on
+  // does not stall on songs that cannot play. One you picked yourself is still tried.
+  const list = [];
+  let at = 0;
+  songsArray.forEach((s, i) => {
+    if (i === idx) at = list.length;
+    if (i === idx || !isOffShelf(s)) list.push(s);
+  });
+  state.playlist = list;
   state.currentIndex = -1;
-  playIndex(idx);
+  playIndex(at);
 }
 
 // Insert a single song right after the currently-playing one, without
