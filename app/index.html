@@ -919,6 +919,17 @@
   }
 
   #progress-bar-wrap:hover #progress-fill::after { transform: translateY(-50%) scale(1); }
+  /* Buffering: a soft light runs along the track, so a stalled stream doesn't look frozen. */
+  #progress-bar-wrap.buffering .progress-track { overflow: hidden; }
+  #progress-bar-wrap.buffering .progress-track::after {
+    content: ''; position: absolute; inset: 0; width: 40%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+    animation: buffer-sweep 1.1s linear infinite;
+  }
+  @keyframes buffer-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) {
+    #progress-bar-wrap.buffering .progress-track::after { animation: none; width: 100%; opacity: 0.35; }
+  }
 
   #progress-tooltip {
     position: absolute;
@@ -6882,6 +6893,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     const wasPlaying = !outgoing.paused && !outgoing.ended && outgoing.currentTime > 0;
     audio = incoming; audioStandby = outgoing;
     outgoing.id = 'audio-b'; incoming.id = 'audio';
+    setBuffering(false);   // the old song's wait, if any, is over
     started = true;
     _startInFlight = 0;
     _corsRetriedSrc = '';
@@ -6957,6 +6969,23 @@ onDeck('play', () => {
   syncPlayUI();
   if (audioCtx?.state === 'suspended') audioCtx.resume();
 });
+
+// Buffering: the stream ran dry (slow or lost network). Shown after 0.6 s, so the
+// short waits at a song's start or after a seek do not flicker.
+let _bufferTimer = 0;
+function setBuffering(on) {
+  clearTimeout(_bufferTimer);
+  const bar = document.getElementById('progress-bar-wrap');
+  if (!on) { bar.classList.remove('buffering'); bar.removeAttribute('aria-busy'); return; }
+  _bufferTimer = setTimeout(() => {
+    if (audio.paused || audio.readyState >= 3) return;
+    bar.classList.add('buffering');
+    bar.setAttribute('aria-busy', 'true');
+    bar.setAttribute('aria-valuetext', `${formatTime(audio.currentTime)}，缓冲中`);
+  }, 600);
+}
+onDeck('waiting', () => setBuffering(true));
+for (const type of ['playing', 'canplay', 'pause', 'emptied', 'ended', 'error']) onDeck(type, () => setBuffering(false));
 
 onDeck('pause', () => {
   syncPlayUI();
