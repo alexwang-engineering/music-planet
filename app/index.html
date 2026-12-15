@@ -1922,6 +1922,9 @@
   .my-playlist-item .pl-icon { width: 46px; height: 46px; border-radius: 10px; background: rgba(255,255,255,0.07); color: var(--ink-3); box-shadow: 0 3px 10px rgba(0,0,0,0.35); }
   .my-playlist-item .pl-name { font-size: 13.5px; font-weight: 500; color: var(--ink-1); }
   .my-playlist-item .pl-count { font-size: 12px; color: var(--ink-2); margin-top: 3px; }
+  /* A row with a second button (每日推荐, an artist): the open button fills the row beside it. */
+  .my-playlist-item .row-open { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; border-radius: 10px; }
+  .my-playlist-item .row-open:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
   .my-playlist-item.resume { background: rgba(255,255,255,0.075); margin-bottom: 6px; }
   .my-playlist-item.resume .pl-count { color: var(--accent2, #b070ff); }
 
@@ -8199,15 +8202,16 @@ function showSearchResults() {
     const pic = artist.img1v1Url || artist.picUrl || '';
     const card = document.createElement('div');
     card.className = 'my-playlist-item artist-hit';
-    card.setAttribute('role', 'button'); card.tabIndex = 0;
+    // The row holds two buttons side by side (open, play), never a button inside a button.
     card.innerHTML = `
-      <div class="pl-icon">${pic ? `<img src="${escHtml(pic)}?param=120y120" alt="" loading="lazy">` : PL_ICON.note}</div>
-      <div class="pl-info"><div class="pl-name">${escHtml(artist.name)}</div>
-        <div class="pl-count">歌手${artist.musicSize ? ` · ${artist.musicSize} 首` : ''}${artist.albumSize ? ` · ${artist.albumSize} 张专辑` : ''}</div></div>
+      <button type="button" class="row-open">
+        <div class="pl-icon">${pic ? `<img src="${escHtml(pic)}?param=120y120" alt="" loading="lazy">` : PL_ICON.note}</div>
+        <div class="pl-info"><div class="pl-name">${escHtml(artist.name)}</div>
+          <div class="pl-count">歌手${artist.musicSize ? ` · ${artist.musicSize} 首` : ''}${artist.albumSize ? ` · ${artist.albumSize} 张专辑` : ''}</div></div>
+      </button>
       <button type="button" class="pl-round artist-play" aria-label="播放${escHtml(artist.name)}的热门歌曲" title="播放热门 50 首">${PL_ICON.play}</button>`;
     const open = (playNow) => openArtist(artist.id, artist.name, pic).then(() => { if (playNow && plView.id === 'artist-' + artist.id && plView.shown.length) playFromBrowse(plView.shown, 0); });
     card.addEventListener('click', (e) => open(!!e.target.closest('.artist-play')));
-    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(false); } });
     top.appendChild(card);
   }
   if (playlists.length) {
@@ -8478,7 +8482,9 @@ function markLoggedIn(uid) {
   const btn = document.getElementById('login-btn');
   btn.textContent = '已登录';
   btn.classList.add('logged-in');
-  btn.title = btn.ariaLabel = '网易云账号（点此可退出登录）';
+  // The spoken name starts with the words on the button, so "click 已登录" works by voice (WCAG 2.5.3).
+  btn.ariaLabel = '已登录，打开网易云账号菜单';
+  btn.title = '网易云账号（点此可退出登录）';
   if (uid) userUid = uid;
   // Show panel tabs and load playlists
   document.getElementById('panel-tabs').classList.remove('hidden');
@@ -8742,7 +8748,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     <div class="pl-actions">
       <button type="button" id="pl-play" class="pl-primary">${PL_ICON.play}<span>播放全部</span></button>
       <button type="button" id="pl-shuffle" class="pl-ghost">${PL_ICON.shuffle}<span>随机播放</span></button>
-      <button type="button" id="pl-sort" class="pl-ghost pl-sort" aria-label="排序方式" title="换一种排序"><span>默认顺序</span></button>
+      <button type="button" id="pl-sort" class="pl-ghost pl-sort" aria-label="默认顺序，换一种排序" title="换一种排序"><span>默认顺序</span></button>
     </div>
     <label class="pl-filter">${PL_ICON.search}<input type="text" id="pl-filter" placeholder="在这个歌单里找歌" aria-label="在这个歌单里找歌" autocomplete="off" spellcheck="false"></label>
     <div id="pl-status" class="pl-status hidden" role="status"></div>
@@ -8778,6 +8784,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     const k = (SORTS.findIndex(s => s.id === plView.sort) + 1) % SORTS.length;
     plView.sort = SORTS[k].id;
     e.currentTarget.querySelector('span').textContent = SORTS[k].label;
+    e.currentTarget.setAttribute('aria-label', `${SORTS[k].label}，换一种排序`);   // name starts with what it shows
     renderPlaylistRows();
   });
   let filterTimer = 0;
@@ -9034,13 +9041,13 @@ function renderDiscover() {
   }).then(() => { if (playNow && plView.id === 'daily' && plView.shown.length) playFromBrowse(plView.shown, 0); });
   const daily = document.createElement('div');
   daily.className = 'my-playlist-item daily-row';
-  daily.setAttribute('role', 'button'); daily.tabIndex = 0;
   daily.innerHTML = `
-    <div class="pl-icon">${calHtml}</div>
-    <div class="pl-info"><div class="pl-name">每日推荐</div><div class="pl-count">30 首 · 每天 6:00 更新</div></div>
+    <button type="button" class="row-open">
+      <div class="pl-icon">${calHtml}</div>
+      <div class="pl-info"><div class="pl-name">每日推荐</div><div class="pl-count">30 首 · 每天 6:00 更新</div></div>
+    </button>
     <button type="button" class="pl-round daily-play" aria-label="播放每日推荐" title="播放每日推荐">${PL_ICON.play}</button>`;
   daily.addEventListener('click', (e) => openDaily(!!e.target.closest('.daily-play')));
-  daily.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); openDaily(false); } });
   wrap.appendChild(daily);
 
   // 推荐歌单
