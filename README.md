@@ -66,6 +66,9 @@ warning. To update later: `git pull && npm run install:mac`.
 - **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), the song's album, its artists' top songs, and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.)
 
   ![The song menu, and 收藏到歌单](docs/media/song-menu.jpg)
+- **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with two tabs: 热门 50 首, and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. Arrow keys switch the tabs.
+
+  ![歌手 page: 热门 50 首 (left) and 专辑 (right)](docs/media/artist-page.jpg)
 - **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing: the most-liked hot comments with the comment they replied to, or the newest ones when a song has no hot comments yet. It follows the song as it changes. (Screenshot: sample comments from a test server.)
 
   ![热评 panel](docs/media/comments.jpg)
