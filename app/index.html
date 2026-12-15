@@ -2591,7 +2591,7 @@
       <button type="button" class="vol-icon" id="btn-mute" title="静音 (M)" aria-label="静音" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M2 5h2.5L8 2v10L4.5 9H2V5zm9-2.5a6 6 0 010 9M8.5 5a3 3 0 010 4"/></svg></button>
       <input type="range" id="volume-slider" aria-label="音量" min="0" max="100" value="80">
     </div>
-    <button class="ctrl-btn" id="btn-like" title="喜欢" aria-label="喜欢">
+    <button class="ctrl-btn" id="btn-like" title="喜欢 (L)" aria-label="喜欢" aria-pressed="false">
       <svg id="icon-heart" width="15" height="14" viewBox="0 0 15 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>
       <svg id="icon-heart-filled" width="15" height="14" viewBox="0 0 15 14" fill="currentColor" style="display:none"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>
     </button>
@@ -8133,7 +8133,11 @@ function currentSong() {
 function updateLikeUI() {
   const song = currentSong();
   const liked = !!(song && favMap[song.id]);
-  document.getElementById('btn-like').classList.toggle('liked', liked);
+  const btn = document.getElementById('btn-like');
+  btn.classList.toggle('liked', liked);
+  // A toggle button: screen readers hear 「喜欢，已按下」 for a liked song, not just 「喜欢」.
+  btn.setAttribute('aria-pressed', String(liked));
+  btn.title = liked ? '取消喜欢 (L)' : '喜欢 (L)';
   document.getElementById('icon-heart').style.display = liked ? 'none' : '';
   document.getElementById('icon-heart-filled').style.display = liked ? '' : 'none';
 }
