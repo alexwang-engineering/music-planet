@@ -7898,6 +7898,25 @@ function renderHistory() {
     const idx = parseInt(el.dataset.histIdx);
     bindSongItem(el, playHistory[idx], () => playFromBrowse(playHistory, idx));
   });
+  appendRecsBelowHistory();
+}
+
+// Under the history the chart stays on show, so playing one song does not
+// leave the home list with a single row. Quietly skipped if it can't load.
+async function appendRecsBelowHistory() {
+  const wrap = document.getElementById('playlist-wrap');
+  const stillHistory = () => !searchShowing() && plView.host !== 'search' &&
+    wrap.querySelector('.history-header') && !wrap.querySelector('.rec-header');
+  if (!_recCache) {
+    try {
+      const songs = ((await api('/top/song?type=0')).data || []).slice(0, 30);
+      if (songs.length) _recCache = songs;
+    } catch (_) { return; }
+  }
+  if (!_recCache || !stillHistory()) return;
+  const played = new Set(playHistory.map(s => s.id));
+  const fresh = _recCache.filter(s => !played.has(s.id));
+  if (fresh.length) _renderRecList(fresh, { append: true });
 }
 
 // ===================================================================
@@ -7947,11 +7966,11 @@ async function renderRecommendations() {
 }
 let _recAttempts = 0;
 
-function _renderRecList(songs) {
+function _renderRecList(songs, { append = false } = {}) {
   const wrap = document.getElementById('playlist-wrap');
-  wrap.innerHTML = '';
+  if (!append) wrap.innerHTML = '';
   const label = document.createElement('div');
-  label.className = 'history-header';
+  label.className = 'history-header rec-header';
   label.textContent = '🔥 热门推荐';
   wrap.appendChild(label);
   songs.forEach((song, i) => {
