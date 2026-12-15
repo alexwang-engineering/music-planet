@@ -2759,6 +2759,7 @@ import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
 import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists } from './discover.js';
+import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
@@ -6860,18 +6861,43 @@ if ('mediaSession' in navigator) {
   ms.setActionHandler('previoustrack', () => document.getElementById('btn-prev').click());
   ms.setActionHandler('nexttrack',     () => document.getElementById('btn-next').click());
   ms.setActionHandler('seekto', d => {
-    if (typeof d.seekTime === 'number' && isFinite(audio.duration)) audio.currentTime = d.seekTime;
+    if (typeof d.seekTime !== 'number' || !isFinite(audio.duration)) return;
+    if (d.fastSeek && typeof audio.fastSeek === 'function') audio.fastSeek(d.seekTime);
+    else audio.currentTime = d.seekTime;
+    reportPosition();
   });
-  // Keep the system progress bar in sync (throttled)
+  // ⏪ / ⏩ on AirPods, Touch Bar, Control Center and the Windows media overlay.
+  const seekBy = (delta) => {
+    const t = seekTarget(audio.currentTime, audio.duration, delta);
+    if (t == null) return;
+    audio.currentTime = t;
+    reportPosition();
+  };
+  try {
+    ms.setActionHandler('seekbackward', d => seekBy(-(d?.seekOffset || SYSTEM_SEEK_STEP)));
+    ms.setActionHandler('seekforward',  d => seekBy(d?.seekOffset || SYSTEM_SEEK_STEP));
+  } catch (_) { /* an older engine without these actions */ }
+  try { ms.setActionHandler('stop', () => { audio.pause(); }); } catch (_) {}
+
+  // Keep the system progress bar in step. The system extrapolates from the last report,
+  // so it only needs a fresh one when something jumps: a seek, a speed change, a new song,
+  // pause/play. A slow heartbeat on timeupdate corrects any drift.
+  function reportPosition() {
+    // The deck that starts a song may only become `audio` after its play event, so the
+    // state is read from the live deck on every report rather than trusted from events.
+    ms.playbackState = audio.paused ? 'paused' : 'playing';
+    const st = positionState(audio.duration, audio.currentTime, audio.playbackRate);
+    try { if (st) ms.setPositionState(st); } catch (_) {}
+  }
   let _msLast = 0;
   onDeck('timeupdate', () => {
     const now = performance.now();
-    if (now - _msLast < 1000 || !isFinite(audio.duration) || !audio.duration) return;
+    if (now - _msLast < 5000) return;
     _msLast = now;
-    try {
-      ms.setPositionState({ duration: audio.duration, playbackRate: audio.playbackRate, position: audio.currentTime });
-    } catch (_) {}
+    reportPosition();
   });
+  for (const type of ['seeked', 'ratechange', 'durationchange', 'loadedmetadata']) onDeck(type, reportPosition);
+  for (const type of ['play', 'playing', 'pause']) onDeck(type, reportPosition);
 }
 
 // ── 桌面歌词 (desktop app only) ──────────────────────────────────────
