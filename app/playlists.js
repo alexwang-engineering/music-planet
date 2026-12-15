@@ -131,3 +131,35 @@ export async function fetchAllTracks(fetchPage, { total = 0, pageSize = 1000, ma
   }
   return out;
 }
+
+/**
+ * Whether a NetEase playlist can be followed (收藏) by this user, from the user's
+ * own list (/user/playlist): 'own' (theirs, incl. 我喜欢的音乐), 'subscribed'
+ * (already followed), 'none' (can follow), or null when the id is not a NetEase
+ * playlist id (每日推荐, an album, an artist…).
+ */
+export function subscriptionOf(playlists, id, uid) {
+  if (!/^\d+$/.test(String(id ?? ''))) return null;
+  const pl = (playlists || []).find(p => String(p.id) === String(id));
+  if (pl && !pl.subscribed && (pl.specialType === 5 || uid == null || String(pl.creator?.userId ?? pl.userId) === String(uid))) return 'own';
+  return pl?.subscribed ? 'subscribed' : 'none';
+}
+
+/**
+ * The user's playlists after following (subscribe true) or unfollowing a playlist.
+ * A followed one goes at the end, after the user's own, as NetEase lists them.
+ */
+export function withSubscription(playlists, entry, subscribe) {
+  const rest = (playlists || []).filter(p => String(p.id) !== String(entry.id));
+  return subscribe ? [...rest, { ...entry, subscribed: true }] : rest;
+}
+
+/** Reads NetEase's answer to /playlist/subscribe. Returns { ok, message }. */
+export function subscribeResult(body, subscribe, name) {
+  const b = body?.body ?? body;
+  const where = name ? `「${name}」` : '歌单';
+  if (b?.code === 200) return { ok: true, message: subscribe ? `已收藏${where}` : `已取消收藏${where}` };
+  const reason = b?.message || b?.msg || '';
+  const what = subscribe ? '收藏' : '取消收藏';
+  return { ok: false, message: reason ? `没能${what}：${reason}` : `没能${what}歌单` };
+}

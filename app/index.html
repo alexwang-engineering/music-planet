@@ -1947,13 +1947,24 @@
   .pl-cover img { width: 100%; height: 100%; object-fit: cover; }
   .pl-titles { min-width: 0; }
   .pl-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pl-sub { font-size: 12px; color: var(--ink-2); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .pl-sub { font-size: 12px; color: var(--ink-2); margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pl-actions { display: flex; gap: 6px; margin-top: 12px; }
   .pl-actions button { height: 30px; border-radius: 999px; padding: 0 12px; font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .pl-primary { border: 0; background: #fff; color: #0c0916; font-weight: 600; }
   .pl-primary:hover { transform: scale(1.03); }
   .pl-ghost { border: 1px solid var(--hair); background: rgba(255,255,255,0.06); color: var(--ink-1); }
   .pl-ghost:hover { background: rgba(255,255,255,0.12); }
+  .pl-follow { flex: none; margin-left: auto; height: 28px; padding: 0 11px 0 9px; border-radius: 999px; border: 1px solid var(--hair); background: rgba(255,255,255,0.06); color: var(--ink-1); font: inherit; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+  .pl-follow:hover { background: rgba(255,255,255,0.12); }
+  .pl-follow.on { color: var(--ink-2); background: none; }
+  .pl-follow:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
+  .pl-follow:disabled { opacity: 0.6; cursor: progress; }
+  /* A narrow library (window under 1180 px): 随机播放 and 收藏 keep their icon and their
+     spoken name but drop the visible word, so 默认顺序 and the song count are not cut. */
+  @media (max-width: 1180px) {
+    #pl-shuffle, .pl-follow { padding: 0 9px !important; }
+    #pl-shuffle span, .pl-follow span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
   .pl-sort { margin-left: auto; color: var(--ink-2); padding: 0 10px !important; }
   .pl-filter { display: flex; align-items: center; gap: 8px; height: 32px; margin-top: 10px; padding: 0 10px; border-radius: 9px; background: rgba(255,255,255,0.07); color: var(--ink-3); border: 1px solid transparent; }
   .pl-filter:focus-within { border-color: rgba(255,255,255,0.18); background: rgba(255,255,255,0.1); }
@@ -2799,7 +2810,7 @@ import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.j
 import { ownPlaylists, songLink, songMenuItems, collectResult } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent } from './queue-ops.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks } from './playlists.js';
+import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
@@ -8690,6 +8701,8 @@ const PL_ICON = {
   search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
   locate: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
   note: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg>',
+  plus: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   heart: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.1 5.3 3 1.7-1.9 3.2-3 5.3-3 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>',
 };
 
@@ -8902,6 +8915,28 @@ function locatePlayingInPlaylist(smooth = true) {
 // opts (for lists that are not one of your own playlists, shown under 为你推荐):
 //   host 'discover', info { coverImgUrl, trackCount }, stamp (cache key), load() → songs,
 //   coverHtml (instead of a cover picture), back() (what the back arrow does).
+// 收藏歌单: follow or unfollow someone else's playlist; 我的歌单 lists it at once.
+function showFollow(btn, on) {
+  btn.classList.toggle('on', on);
+  btn.innerHTML = on ? `${PL_ICON.check}<span>已收藏</span>` : `${PL_ICON.plus}<span>收藏</span>`;
+  btn.setAttribute('aria-label', on ? '已收藏，点按取消收藏' : '收藏这个歌单');
+  btn.title = on ? '取消收藏' : '收藏到我的歌单';
+}
+async function toggleFollow(btn, entry) {
+  const subscribe = !btn.classList.contains('on');
+  btn.disabled = true;
+  let body;
+  try { body = await api(`/playlist/subscribe?t=${subscribe ? 1 : 2}&id=${entry.id}&timestamp=${Date.now()}`); }
+  catch (e) { body = e.body; }
+  btn.disabled = false;
+  const result = subscribeResult(body, subscribe, entry.name);
+  showToast(result.message);
+  if (!result.ok) return;
+  if (btn.isConnected) { showFollow(btn, subscribe); btn.focus({ preventScroll: true }); }
+  userPlaylists = withSubscription(userPlaylists, { ...entry, creator: { userId: null } }, subscribe);
+  try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime, subscribed: p.subscribed })))); } catch (_) {}
+  if (plView.id == null || plView.host !== 'mylist') renderPlaylistList();
+}
 async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const host = opts.host || 'mylist';
   // Only one playlist is open at a time: close one open in the other tab first (the ids are shared).
@@ -8922,6 +8957,8 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   if (host === 'mylist') wrap.appendChild(back);
   const coverUrl = pl?.coverImgUrl || '';
   const backLabel = host === 'search' && !searchShowing() ? '返回' : PL_BACK_LABEL[host];
+  // 收藏 / 已收藏: someone else's NetEase playlist, when signed in.
+  const follow = !DEMO && sessionCookie && userUid != null ? subscriptionOf(userPlaylists, playlistId, userUid) : null;
   const head = document.createElement('div');
   head.id = 'pl-head';
   head.innerHTML = `
@@ -8932,6 +8969,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
         <div class="pl-title">${escHtml(playlistName)}</div>
         <div class="pl-sub" id="pl-meta">${pl?.trackCount ?? 0} 首</div>
       </div>
+      ${follow === 'none' || follow === 'subscribed' ? `<button type="button" id="pl-follow" class="pl-follow"></button>` : ''}
       ${pl?.specialType === 5 && host === 'mylist' ? `<button type="button" id="pl-heart" class="pl-round pl-heart" aria-label="心动模式" title="心动模式：从你喜欢的歌出发，混入相似的新歌">${PL_ICON.heart}</button>` : ''}
     </div>
     ${opts.artist ? `<div class="pl-seg" role="tablist" aria-label="歌手">
@@ -8972,6 +9010,11 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   if (opts.artist) setupArtistTabs(head, rows, opts.artist);
   head.querySelector('#pl-back').addEventListener('click', () => opts.back ? opts.back() : (host === 'mylist' ? renderPlaylistList() : host === 'search' ? leaveSearchHost() : renderDiscover()));
   head.querySelector('#pl-heart')?.addEventListener('click', () => startHeartbeat(playlistId));
+  const followBtn = head.querySelector('#pl-follow');
+  if (followBtn) {
+    showFollow(followBtn, follow === 'subscribed');
+    followBtn.addEventListener('click', () => toggleFollow(followBtn, { id: playlistId, name: playlistName, coverImgUrl: coverUrl, trackCount: pl?.trackCount ?? 0 }));
+  }
   head.querySelector('#pl-play').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(plView.shown, 0); });
   head.querySelector('#pl-shuffle').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(shuffled(plView.shown), 0); });
   head.querySelector('#pl-sort').addEventListener('click', (e) => {
