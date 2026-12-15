@@ -6337,7 +6337,8 @@ function bindSongItem(el, song, onPlay) {
   el._song = song;   // for hover prefetch
   el.setAttribute('role', 'button');
   el.setAttribute('tabindex', '0');
-  el.addEventListener('click', onPlay);
+  // A double-click (NetEase's own way to play a song) starts it once, not twice.
+  el.addEventListener('click', (e) => { if (e.detail < 2) onPlay(); });
   el.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.code === 'Space') {
       e.preventDefault();
@@ -6777,6 +6778,23 @@ function setMediaSession(song, artistStr, album, artUrl) {
   });
 }
 
+// A start that was overtaken lets go of its deck, unless a newer start is
+// using that same deck: starting the same song twice (a double-click) used to
+// stop it right after it began.
+function releaseDeck(el) {
+  if (el === audioStandby && !_startInFlight) stopDeck(el);
+}
+
+// Resolves once a deck knows its duration (or failed to load; play() reports that).
+function deckMetadata(el) {
+  if (el.readyState >= 1) return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => { el.removeEventListener('loadedmetadata', done); el.removeEventListener('error', done); resolve(); };
+    el.addEventListener('loadedmetadata', done);
+    el.addEventListener('error', done);
+  });
+}
+
 async function playIndex(idx, _skipCount = 0, opts = {}) {
   if (idx < 0 || idx >= state.playlist.length) return;
   const token = ++_playToken;
@@ -6872,9 +6890,16 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     else if (incoming.currentTime > 0) incoming.currentTime = 0;
     incoming.defaultPlaybackRate = incoming.playbackRate = playSpeed.rate;
     incoming.preservesPitch = !playSpeed.pitch;
+    // Reopening the app: start where the song was left, instead of playing the
+    // opening and jumping there once it is heard.
+    if (opts.startAt > 0) {
+      await deckMetadata(incoming);
+      if (!current()) { releaseDeck(incoming); return; }
+      if (opts.startAt < (incoming.duration || Infinity) - 2) incoming.currentTime = opts.startAt;
+    }
     let playErr = null;
     await incoming.play().catch(e => { playErr = e; });
-    if (!current()) { if (incoming === audioStandby) stopDeck(incoming); return; }
+    if (!current()) { releaseDeck(incoming); return; }
     if (playErr) throw playErr;
 
     // Swap: the new song becomes `audio` (and takes the id, so anything that
@@ -7719,12 +7744,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
     if (resume.fm && !DEMO) setFm(true);   // FM carries on where it left off
     const rIdx = Math.min(Math.max(resume.idx ?? 0, 0), rQueue.length - 1);
     const t = resume.time || 0;
-    setTimeout(async () => {
-      await playIndex(rIdx);
-      if (t > 3) {
-        setTimeout(() => { audio.currentTime = t; }, 800);
-      }
-    }, 800);
+    setTimeout(() => playIndex(rIdx, 0, { startAt: t > 3 ? t : 0 }), 800);
   }
 })();
 
