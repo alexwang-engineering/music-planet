@@ -9811,12 +9811,14 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   const add = (n) => {
     if (token !== plView.token) return;
     const frag = document.createDocumentFragment();
+    // Rows that arrive after a song has focus are not Tab stops (the list is one stop).
+    const notStop = !!listEl.querySelector('[data-stop="1"]');
     for (const end = Math.min(plView.shown.length, i + n); i < end; i++) {
       if (i % PL_CHUNK === 0) { chunk = document.createElement('div'); chunk.className = 'pl-chunk'; frag.appendChild(chunk); }
-      chunk.appendChild(playlistSongRow(plView.shown[i], i));
+      const row = playlistSongRow(plView.shown[i], i);
+      if (notStop) row.tabIndex = -1;
+      chunk.appendChild(row);
     }
-    // Rows that arrive after a song has focus are not Tab stops (the list is one stop).
-    if (listEl.querySelector('[data-stop="1"]')) for (const r of frag.querySelectorAll('.song-item')) r.tabIndex = -1;
     listEl.appendChild(frag);
     updatePlaylistActive(state.currentIndex);
     updatePlaylistLocate();
