@@ -1077,7 +1077,7 @@
   }
   #shortcut-help.hidden { display: none; }
   #shortcut-help .sheet {
-    width: 360px; padding: 20px 22px; border-radius: 14px;
+    width: 360px; padding: 20px 22px; border-radius: 14px; max-height: calc(100vh - 48px); overflow-y: auto;
     background: rgba(8,3,16,0.96); border: 1px solid rgba(255,255,255,0.10);
     box-shadow: 0 20px 50px rgba(0,0,0,0.6);
   }
@@ -2576,9 +2576,9 @@
   </div>
 </div>
 
-<div id="shortcut-help" class="hidden" role="dialog" aria-label="键盘快捷键">
+<div id="shortcut-help" class="hidden" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-title">
   <div class="sheet">
-    <h3>键盘快捷键</h3>
+    <h3 id="shortcut-help-title">键盘快捷键</h3>
     <div class="row">播放 / 暂停<span><kbd>空格</kbd></span></div>
     <div class="row">快退 / 快进 5 秒<span><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
@@ -2592,7 +2592,8 @@
     <div class="row" id="desk-lyrics-key" style="display:none">桌面歌词<span><kbd>D</kbd></span></div>
     <div class="row">歌词音译（罗马音）开 / 关<span><kbd>R</kbd></span></div>
     <div class="row">歌词对不上：推后 / 提前 0.25 秒<span><kbd>,</kbd><kbd>.</kbd></span></div>
-    <div class="row">搜索<span><kbd>⌘</kbd><kbd>F</kbd></span></div>
+    <div class="row">搜索<span><kbd class="mod-key">⌘</kbd><kbd>F</kbd></span></div>
+    <div class="row">歌曲菜单（在选中的歌上）<span><kbd>⇧</kbd><kbd>F10</kbd></span></div>
     <div class="row">显示这张表<span><kbd>?</kbd></span></div>
     <button class="close">知道了</button>
   </div>
@@ -5967,12 +5968,26 @@ window.addEventListener('resize', () => layoutLyrics(true));
 // ===================================================================
 // KEYBOARD SHORTCUT SHEET (?) and first-run hint
 // ===================================================================
+// A modal sheet: focus goes to its button while it is open (Tab stays there) and
+// back to where it was when it closes.
+let _helpReturn = null;
 function toggleShortcutHelp(force) {
   const el = document.getElementById('shortcut-help');
   if (!el) return;
-  const show = force ?? el.classList.contains('hidden');
+  const wasOpen = !el.classList.contains('hidden');
+  const show = force ?? !wasOpen;
+  if (show === wasOpen) return;
   el.classList.toggle('hidden', !show);
+  if (show) { _helpReturn = document.activeElement; el.querySelector('.close')?.focus(); }
+  else if (_helpReturn?.isConnected && el.contains(document.activeElement) || document.activeElement === document.body) { _helpReturn?.focus?.(); _helpReturn = null; }
 }
+// ⌘ on a Mac, Ctrl elsewhere.
+if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) document.querySelectorAll('#shortcut-help .mod-key').forEach(k => { k.textContent = 'Ctrl'; });
+document.getElementById('shortcut-help')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') { e.preventDefault(); document.querySelector('#shortcut-help .close')?.focus(); }
+  // The player's shortcuts wait while the sheet is open (Esc and ? still close it).
+  if (e.key !== 'Escape' && e.key !== '?' && !(e.key === '/' && e.shiftKey)) e.stopPropagation();
+});
 document.getElementById('shortcut-help')?.addEventListener('click', (e) => {
   if (e.target.id === 'shortcut-help' || e.target.classList.contains('close')) toggleShortcutHelp(false);
 });
