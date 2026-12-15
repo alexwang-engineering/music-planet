@@ -2344,6 +2344,7 @@
   #comments-close { background: none; border: none; color: var(--ink-3); font-size: 20px; cursor: pointer; line-height: 1; padding: 0 2px; }
   #comments-close:hover { color: var(--ink-1); }
   #comments-list { overflow-y: auto; flex: 1; padding: 4px 6px 10px; }
+  #comments-list:focus-visible { outline: 2px solid var(--accent2, #b070ff); outline-offset: -2px; border-radius: 8px; }
   #comments-list::-webkit-scrollbar { width: 8px; }
   #comments-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
   .cm-note { padding: 26px 16px; text-align: center; font-size: 12.5px; color: var(--ink-2); }
@@ -2689,7 +2690,8 @@
     <span id="comments-title">热门评论</span>
     <button id="comments-close" aria-label="关闭评论">×</button>
   </div>
-  <div id="comments-list"></div>
+  <!-- Focusable so the keyboard can scroll it (↑ ↓ Page Up/Down); the comments themselves are text. -->
+  <div id="comments-list" tabindex="0" role="region" aria-labelledby="comments-title"></div>
 </div>
 
 <!-- PLAY QUEUE PANEL -->
@@ -7773,6 +7775,8 @@ window.addEventListener('keydown', (e) => {
       && e.target.closest('button, a[href], select, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"]')) return;
   // Cmd+M (minimise), Cmd+L, Ctrl+Space… belong to the system or the app menu, not to the player.
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  // In a focused scrolling list (热门评论), ↑ ↓ scroll it rather than change the volume.
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target.closest?.('#comments-list')) return;
   if (e.key.toLowerCase() === 'm') { toggleMute(); return; }
   if (e.key.toLowerCase() === 'l') { toggleLike(); return; }
   if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) { toggleComments(); return; }
