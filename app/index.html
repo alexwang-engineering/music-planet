@@ -955,7 +955,10 @@
     transition: transform 0.15s;
   }
 
-  #progress-bar-wrap:hover #progress-fill::after { transform: translateY(-50%) scale(1); }
+  #progress-bar-wrap:hover #progress-fill::after,
+  #progress-bar-wrap.scrubbing #progress-fill::after { transform: translateY(-50%) scale(1); }
+  #progress-bar-wrap { touch-action: none; }   /* a finger drags the bar instead of scrolling */
+  #progress-bar-wrap.scrubbing #progress-fill { transition: none; }
 
   #progress-tooltip {
     position: absolute;
@@ -7282,12 +7285,15 @@ document.addEventListener('mouseover', (e) => {
 // ===================================================================
 // AUDIO EVENTS
 // ===================================================================
+let _scrub = null;   // { id, frac } while the progress bar is being dragged
 onDeck('timeupdate', () => {
   syncLyrics();
   const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
   const pct = dur > 0 ? (audio.currentTime / dur) * 100 : 0;
-  document.getElementById('progress-fill').style.width = pct + '%';
-  document.getElementById('time-current').textContent = formatTime(audio.currentTime);
+  if (!_scrub) {   // while dragging, the bar shows where the finger or pointer is
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('time-current').textContent = formatTime(audio.currentTime);
+  }
   document.getElementById('time-total').textContent = dur > 0 ? formatTime(dur) : '--:--';
   // The bar is a slider for screen readers (← → seek 5 s): its value moves once a second.
   const now = Math.floor(audio.currentTime), bar = document.getElementById('progress-bar-wrap');
@@ -8115,26 +8121,48 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
   }
 })();
 
-// Progress bar seek (click + drag)
-let _draggingProgress = false;
-function _seekToProgress(clientX) {
-  if (!audio.duration) return;
-  const rect = document.getElementById('progress-bar-wrap').getBoundingClientRect();
-  audio.currentTime = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * audio.duration;
-}
-document.getElementById('progress-bar-wrap').addEventListener('mousedown', (e) => {
-  _draggingProgress = true;
-  _seekToProgress(e.clientX);
-  e.preventDefault();
-});
-document.addEventListener('mousemove', (e) => { if (_draggingProgress) _seekToProgress(e.clientX); });
-document.addEventListener('mouseup', () => { _draggingProgress = false; });
-
-// Progress tooltip
+// Progress bar: click or drag with a mouse, finger or pen. Dragging previews the
+// time and seeks once on release (seeking on every move made streamed songs stutter).
 const _progressWrap = document.getElementById('progress-bar-wrap');
 const _progressTooltip = document.getElementById('progress-tooltip');
+function _progressFrac(clientX) {
+  const rect = _progressWrap.getBoundingClientRect();
+  return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+}
+function _showScrub(frac) {
+  const t = frac * audio.duration;
+  document.getElementById('progress-fill').style.width = frac * 100 + '%';
+  document.getElementById('time-current').textContent = formatTime(t);
+  _progressTooltip.textContent = formatTime(t);
+  _progressTooltip.style.left = frac * _progressWrap.getBoundingClientRect().width + 'px';
+  _progressTooltip.classList.remove('hidden');
+}
+function _endScrub(seek) {
+  if (!_scrub) return;
+  const { frac } = _scrub;
+  _scrub = null;
+  _progressWrap.classList.remove('scrubbing');
+  if (seek && isFinite(audio.duration) && audio.duration > 0) audio.currentTime = frac * audio.duration;
+  if (!_progressWrap.matches(':hover')) _progressTooltip.classList.add('hidden');
+}
+_progressWrap.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !(isFinite(audio.duration) && audio.duration > 0)) return;
+  e.preventDefault();
+  _progressWrap.setPointerCapture(e.pointerId);
+  _scrub = { id: e.pointerId, frac: _progressFrac(e.clientX) };
+  _progressWrap.classList.add('scrubbing');
+  _showScrub(_scrub.frac);
+});
+_progressWrap.addEventListener('pointermove', (e) => {
+  if (!_scrub || e.pointerId !== _scrub.id) return;
+  _scrub.frac = _progressFrac(e.clientX);
+  _showScrub(_scrub.frac);
+});
+_progressWrap.addEventListener('pointerup', (e) => { if (_scrub && e.pointerId === _scrub.id) _endScrub(true); });
+_progressWrap.addEventListener('pointercancel', () => _endScrub(false));
+_progressWrap.addEventListener('lostpointercapture', () => _endScrub(true));
 _progressWrap.addEventListener('mousemove', (e) => {
-  if (!audio.duration) return;
+  if (!audio.duration || _scrub) return;
   const rect = _progressWrap.getBoundingClientRect();
   const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
   _progressTooltip.textContent = formatTime(pct * audio.duration);
@@ -8142,7 +8170,7 @@ _progressWrap.addEventListener('mousemove', (e) => {
   _progressTooltip.classList.remove('hidden');
 });
 _progressWrap.addEventListener('mouseleave', () => {
-  _progressTooltip.classList.add('hidden');
+  if (!_scrub) _progressTooltip.classList.add('hidden');
 });
 
 // Keyboard shortcuts: Space=play/pause, ←→=seek ±5s, ↑↓=volume ±5%, M=静音, L=喜欢, Cmd/Ctrl+F=搜索
