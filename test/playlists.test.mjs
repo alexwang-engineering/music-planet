@@ -108,3 +108,19 @@ test('fetchAllTracks stops at total, dedupes and respects maxPages', async () =>
   const capped = await fetchAllTracks(async (o, l) => Array.from({ length: l }, (_, i) => ({ id: o + i })), { pageSize: 10, maxPages: 3 });
   assert.equal(capped.length, 30);
 });
+
+test('fetchUserPlaylists follows `more` past the first page and keeps each playlist once', async () => {
+  const { fetchUserPlaylists } = await import('../app/playlists.js');
+  const all = Array.from({ length: 134 }, (_, i) => ({ id: i + 1 }));
+  const calls = [];
+  const got = await fetchUserPlaylists(async (offset, limit) => {
+    calls.push(offset);
+    return { more: offset + limit < all.length, playlist: all.slice(Math.max(0, offset - 1), offset + limit) };   // overlaps by one
+  }, { pageSize: 50 });
+  assert.equal(got.length, 134);
+  assert.deepEqual(calls, [0, 50, 100]);
+  // A later page failing keeps what came; the first failing is an error.
+  const partial = await fetchUserPlaylists(async (offset) => { if (offset) throw new Error('x'); return { more: true, playlist: [{ id: 1 }] }; });
+  assert.deepEqual(partial, [{ id: 1 }]);
+  await assert.rejects(fetchUserPlaylists(async () => { throw new Error('down'); }));
+});

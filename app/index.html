@@ -2799,7 +2799,7 @@ import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.j
 import { ownPlaylists, songLink, songMenuItems, collectResult } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent } from './queue-ops.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks } from './playlists.js';
+import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, fetchUserPlaylists } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
@@ -8665,8 +8665,8 @@ async function loadUserPlaylists(uid) {
   const wrap = document.getElementById('mylist-wrap');
   const back = document.getElementById('back-to-playlists');
   try {
-    const data = await api(`/user/playlist?uid=${uid}&limit=50&timestamp=${Date.now()}`);
-    userPlaylists = data.playlist || [];
+    // All of them: a library can hold far more than one page (NetEase pages by `more`).
+    userPlaylists = await fetchUserPlaylists((offset, limit) => api(`/user/playlist?uid=${uid}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 15000 }));
     // Remember the list (names, covers, counts) so the tab still has content when NetEase is unreachable.
     try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime })))); } catch (_) {}
     if (plView.id == null) renderPlaylistList();
