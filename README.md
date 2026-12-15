@@ -66,6 +66,15 @@ warning. To update later: `git pull && npm run install:mac`.
 - **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), the song's album, its artists' top songs, and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.)
 
   ![The song menu, and 收藏到歌单](docs/media/song-menu.jpg)
+- **桌面歌词** (desktop app). The screen-and-note button in the dock, or `D`, floats the sung line over whatever else is on screen, filling word by word in the cover's colours, with the translation (or the next line) under it. Hover it for A-/A+ (text size), 🔒 and ✕. Unlocked it can be dragged anywhere; locked, clicks go through it to the app underneath (the 🔒 still answers). It stays above full-screen apps, and its place, size, lock and whether it was open are remembered. The player keeps it in time from a timer rather than the drawing loop, so it carries on while Nebula is behind other windows. (Screenshot: as it looks over a wallpaper, and while hovered.)
+
+  ![桌面歌词](docs/media/desktop-lyrics.jpg)
+- **Search box.** Clicking into the empty box lists your last ten searches (清除 forgets them) and NetEase's 热搜榜; while you type it suggests keywords. ↑/↓ and Enter work as in any search box, and Escape closes the list. (Screenshot: a test server's lists.)
+
+  ![热搜榜 and suggestions](docs/media/search-suggest.jpg)
+- **Edit the queue.** The queue (dock list button) shows how many songs it holds. Hover a song for × to remove it, drag songs to reorder them, or 清空 to keep only the song that is playing. From the keyboard: Alt+↑/↓ moves the focused song, Delete removes it. The song that is playing keeps playing whatever moves.
+
+  ![The play queue](docs/media/queue-edit.jpg)
 
 - **排行榜** under the recommended playlists in 为你推荐: NetEase's official charts (飙升榜, 新歌榜, 热歌榜, 原创榜) with each chart's top three and when it was last updated; click (or Enter) to open the whole chart. Play-count badges only show when there is a real count.
 
