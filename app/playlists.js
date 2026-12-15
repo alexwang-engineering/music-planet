@@ -108,3 +108,26 @@ export class PlaylistStore {
   }
   isFresh(id, stamp) { const r = this.peek(id); return !!r && r.stamp === stamp; }
 }
+
+/**
+ * Every song of a playlist, a page at a time. NetEase's /playlist/track/all returns at most
+ * `limit` songs (1000 by default), so a long playlist (我喜欢的音乐 often has thousands)
+ * needs several calls with a growing offset. Stops at a short page, at `total` when known,
+ * or after `maxPages`. Songs seen twice (a page boundary moved while loading) are kept once.
+ * onPage(songsSoFar) runs after each page except the last, so the caller can show progress.
+ */
+export async function fetchAllTracks(fetchPage, { total = 0, pageSize = 1000, maxPages = 30, onPage } = {}) {
+  const out = [];
+  const seen = new Set();
+  for (let page = 0; page < maxPages; page++) {
+    const songs = (await fetchPage(page * pageSize, pageSize)) || [];
+    for (const s of songs) {
+      const k = String(s?.id);
+      if (s && !seen.has(k)) { seen.add(k); out.push(s); }
+    }
+    const done = songs.length < pageSize || (total > 0 && page * pageSize + songs.length >= total);
+    if (done) break;
+    if (onPage) onPage(out.slice());
+  }
+  return out;
+}
