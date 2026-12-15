@@ -1005,11 +1005,12 @@
   }
 
   /* === SLEEP TIMER & QUEUE === */
-  #btn-sleep, #btn-queue, #btn-comments {
+  #btn-sleep, #btn-queue, #btn-comments, #btn-desk-lyrics {
     width: 28px; height: 28px; opacity: 0.50;
     transition: opacity 0.2s, color 0.2s;
   }
-  #btn-sleep:hover, #btn-queue:hover, #btn-comments:hover { opacity: 0.85; }
+  #btn-sleep:hover, #btn-queue:hover, #btn-comments:hover, #btn-desk-lyrics:hover { opacity: 0.85; }
+  #btn-desk-lyrics[aria-pressed="true"] { opacity: 1; color: var(--accent2, #b070ff); }
   #btn-sleep { position: relative; }
   #btn-sleep.active, #btn-queue.active, #btn-comments.active { opacity: 1; color: var(--accent); }
   #btn-sleep.active { color: var(--accent); }
@@ -1693,7 +1694,7 @@
   .ctrl-btn:hover { background: rgba(255,255,255,0.08); color: var(--ink-1); opacity: 1; filter: none; }
   .ctrl-btn:focus-visible { outline: 2px solid rgba(255,255,255,0.4); outline-offset: 1px; }
   .ctrl-btn.active, #btn-sleep.active, #btn-queue.active, #btn-tuner.active, #btn-speed.active, #btn-shuffle.active, #btn-repeat.active { color: var(--accent2, #b070ff); opacity: 1; }
-  #btn-prev, #btn-next, #btn-sleep, #btn-queue, #btn-comments, #btn-tuner, #btn-immersive, #btn-visual, #btn-shuffle, #btn-repeat { width: 32px; height: 32px; opacity: 1; }
+  #btn-prev, #btn-next, #btn-sleep, #btn-queue, #btn-comments, #btn-desk-lyrics, #btn-tuner, #btn-immersive, #btn-visual, #btn-shuffle, #btn-repeat { width: 32px; height: 32px; opacity: 1; }
   #btn-prev, #btn-next { color: var(--ink-1); }
   #btn-prev svg, #btn-next svg { width: 18px; height: 18px; }
   .bar-right .ctrl-btn svg { width: 16px; height: 16px; }
@@ -2496,6 +2497,9 @@
     <button class="ctrl-btn" id="btn-visual" aria-expanded="false" aria-controls="visual-panel" title="视觉模式" aria-label="视觉模式">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14c2.5-5.2 5.2-5.2 8 0s5.5 5.2 8 0"/><path d="M4 10c2.5 5.2 5.2 5.2 8 0s5.5-5.2 8 0"/></svg>
     </button>
+    <button class="ctrl-btn" id="btn-desk-lyrics" style="display:none" title="桌面歌词 (D)" aria-label="桌面歌词" aria-pressed="false">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M6.5 10.5h6M6.5 13h4"/><path d="M15 9.5v4.2a1.3 1.3 0 1 1-1.2-1.3"/></svg>
+    </button>
     <button class="ctrl-btn" id="btn-comments" title="热评 (C)" aria-label="歌曲评论" aria-expanded="false" aria-controls="comments-panel">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 01-8.5 8.3 8.9 8.9 0 01-3.9-.9L3 20.5l1.6-4.7a8 8 0 01-1.1-4.3A8.4 8.4 0 0112.5 3.2 8.4 8.4 0 0121 11.5z"/></svg>
     </button>
@@ -2585,6 +2589,7 @@
     <div class="row">静音<span><kbd>M</kbd></span></div>
     <div class="row">喜欢当前歌曲<span><kbd>L</kbd></span></div>
     <div class="row">这首歌的热评<span><kbd>C</kbd></span></div>
+    <div class="row" id="desk-lyrics-key" style="display:none">桌面歌词<span><kbd>D</kbd></span></div>
     <div class="row">歌词音译（罗马音）开 / 关<span><kbd>R</kbd></span></div>
     <div class="row">歌词对不上：推后 / 提前 0.25 秒<span><kbd>,</kbd><kbd>.</kbd></span></div>
     <div class="row">搜索<span><kbd>⌘</kbd><kbd>F</kbd></span></div>
@@ -6810,6 +6815,64 @@ if ('mediaSession' in navigator) {
   });
 }
 
+// ── 桌面歌词 (desktop app only) ──────────────────────────────────────
+// A floating lyric line over other apps (app/desktop-lyrics.html, opened by
+// main.js). Its own clock runs the karaoke fill; from here it gets the sung
+// line, the next one or the translation, the lyric clock, the speed and the
+// cover's colours. A timer drives it, not the drawing loop, because the drawing
+// loop stops while this window is hidden behind other apps; a page that is
+// playing sound keeps its timers running.
+const deskLyrics = (() => {
+  const bridge = window.nebulaDesktop?.lyrics;
+  const btn = document.getElementById('btn-desk-lyrics');
+  if (!bridge || !btn) return null;
+  btn.style.display = '';
+  document.getElementById('desk-lyrics-key').style.display = '';
+  let open = false, timer = 0, lastKey = '', lastSent = 0;
+  const colour = name => {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return /^#[0-9a-f]{6}$/i.test(v) ? v : null;
+  };
+  const payload = () => {
+    const song = currentSong();
+    const t = lyricTime();
+    const base = { t, rate: audio.playbackRate || 1, playing: !audio.paused, colours: [colour('--accent'), colour('--accent2')].filter(Boolean) };
+    const hint = song ? `${song.name || ''}${(song.ar || song.artists || [])[0]?.name ? ' - ' + (song.ar || song.artists)[0].name : ''}` : 'Nebula';
+    if (!state.lyrics.length) return { ...base, text: '', sub: '', words: [], hint, key: `none|${song?.id}|${base.playing}|${base.rate}` };
+    const idx = activeLineIndex(state.lyrics, t);
+    if (idx < 0) {
+      // Before the first line: the title, and the first line coming up.
+      return { ...base, text: '', sub: state.lyrics[0]?.text || '', words: [], hint, key: `pre|${song?.id}|${base.playing}|${base.rate}` };
+    }
+    const line = state.lyrics[idx];
+    const trans = lyricView.els[idx]?.querySelector('.lyric-trans')?.textContent?.trim();
+    const sub = trans || state.lyrics[idx + 1]?.text || '';
+    return { ...base, text: line.text, sub, words: line.words, hint, key: `${song?.id}|${idx}|${sub}|${base.playing}|${base.rate}` };
+  };
+  const tick = () => {
+    const p = payload();
+    const now = performance.now();
+    // A new line, pause/play or speed change goes at once; otherwise the clock is
+    // re-sent every couple of seconds so a seek or drift is corrected.
+    if (p.key === lastKey && now - lastSent < 2000) return;
+    lastKey = p.key; lastSent = now;
+    const { key: _key, ...update } = p;
+    bridge.update(update);
+  };
+  const setUi = on => {
+    open = on;
+    btn.setAttribute('aria-pressed', String(on));
+    clearInterval(timer);
+    if (on) { lastKey = ''; tick(); timer = setInterval(tick, 100); }
+  };
+  bridge.onOpenChange(setUi);
+  btn.addEventListener('click', () => bridge.setOpen(!open));
+  onDeck('seeked', () => { lastKey = ''; });
+  return {
+    toggle() { bridge.setOpen(!open); showToast(open ? '桌面歌词 关' : '桌面歌词 开'); },
+  };
+})();
+
 // ===================================================================
 // CONTROLS
 // ===================================================================
@@ -7392,6 +7455,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'm') { toggleMute(); return; }
   if (e.key.toLowerCase() === 'l') { toggleLike(); return; }
   if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) { toggleComments(); return; }
+  if (e.key.toLowerCase() === 'd' && deskLyrics) { deskLyrics.toggle(); return; }
   if ((e.key === ',' || e.key === '.') && state.lyrics.length) {
     // . (>) = lyrics come sooner (they were late), , (<) = later. Remembered for this song.
     // ([ and ] already change the playback speed.)
