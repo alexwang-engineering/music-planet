@@ -2277,6 +2277,21 @@
 
   /* 推荐歌单: two covers per row */
   .rec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; padding: 0 8px; }
+  /* 排行榜: one row per official chart, its cover and its top three */
+  .chart-list { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 16px; }
+  .chart-row { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 12px; cursor: pointer; background: rgba(255,255,255,0.04); transition: background 0.15s; }
+  .chart-row:hover, .chart-row:focus-visible { background: rgba(255,255,255,0.08); outline: none; }
+  .chart-row:focus-visible { box-shadow: 0 0 0 2px rgba(255,255,255,0.35); }
+  .chart-cover { position: relative; width: 64px; height: 64px; border-radius: 9px; overflow: hidden; flex-shrink: 0; background: rgba(255,255,255,0.06); }
+  .chart-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .chart-update { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 4px; font-size: 9.5px; text-align: center; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,0.6)); }
+  .chart-body { min-width: 0; flex: 1; }
+  .chart-name { font-size: 13px; font-weight: 600; color: var(--ink-1, #fff); margin-bottom: 3px; }
+  .chart-top { list-style: none; margin: 0; padding: 0; }
+  .chart-top li { font-size: 11.5px; line-height: 1.55; color: rgba(255,255,255,0.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chart-top b { display: inline-block; width: 14px; font-weight: 600; color: rgba(255,255,255,0.4); }
+  .chart-top li:first-child b { color: var(--accent2, #ff6b9a); }
+  .chart-top i { font-style: normal; color: rgba(255,255,255,0.38); }
   .rec-tile { cursor: pointer; min-width: 0; border-radius: 12px; outline: none; }
   .rec-tile:focus-visible .rec-cover { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
   .rec-cover { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,0.07);
@@ -2743,7 +2758,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists } from './discover.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
@@ -8682,7 +8697,7 @@ const FM_ICON = {
   trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
   radio: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.9 19.1a10 10 0 010-14.2M19.1 4.9a10 10 0 010 14.2M7.8 16.2a6 6 0 010-8.4M16.2 7.8a6 6 0 010 8.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>',
 };
-const _discover = { day: '', playlists: null };
+const _discover = { day: '', playlists: null, charts: null, chartsAt: 0 };
 
 async function fmFetch() {
   const data = await api(`/personal_fm?timestamp=${Date.now()}`);
@@ -8756,6 +8771,46 @@ function renderFmCard() {
   play.innerHTML = playing ? FM_ICON.pause : FM_ICON.play;
   play.setAttribute('aria-label', playing ? '暂停' : (fm.on ? '继续播放私人 FM' : '开始播放私人 FM'));
   card.querySelectorAll('.fm-more').forEach(b => { b.hidden = !fm.on; });
+}
+
+// 排行榜 at the end of 为你推荐: the official charts with their top three.
+// Kept for an hour; a failure leaves the section out rather than showing an error.
+function renderCharts(wrap) {
+  const label = document.createElement('div');
+  label.className = 'section-label';
+  label.textContent = '排行榜';
+  const box = document.createElement('div');
+  box.className = 'chart-list';
+  box.setAttribute('role', 'list');
+  box.setAttribute('aria-label', '排行榜');
+  wrap.append(label, box);
+  const draw = charts => {
+    if (!charts.length) { label.remove(); box.remove(); return; }
+    box.replaceChildren(...charts.map(c => {
+      const row = document.createElement('div');
+      row.className = 'chart-row';
+      row.setAttribute('role', 'listitem');
+      row.tabIndex = 0;
+      row.setAttribute('aria-label', `${c.name}${c.update ? '，' + c.update : ''}：${c.top.map((t, i) => `${i + 1} ${t.name}`).join('，')}`);
+      row.innerHTML = `
+        <div class="chart-cover">${c.cover ? `<img src="${escHtml(c.cover)}?param=140y140" alt="" loading="lazy">` : PL_ICON.note}${c.update ? `<span class="chart-update">${escHtml(c.update)}</span>` : ''}</div>
+        <div class="chart-body" aria-hidden="true">
+          <div class="chart-name">${escHtml(c.name)}</div>
+          <ol class="chart-top">${c.top.map((t, i) => `<li><b>${i + 1}</b>${escHtml(t.name)}${t.artist ? ` <i>- ${escHtml(t.artist)}</i>` : ''}</li>`).join('')}</ol>
+        </div>`;
+      const go = () => loadPlaylistTracks(c.id, c.name, { host: 'discover', store: false, info: { coverImgUrl: c.cover } });
+      row.addEventListener('click', go);
+      row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); go(); } });
+      return row;
+    }));
+  };
+  if (_discover.charts && Date.now() - _discover.chartsAt < 60 * 60 * 1000) { draw(_discover.charts); return; }
+  box.innerHTML = Array.from({ length: 2 }, () => '<div class="chart-row skeleton"><div class="chart-cover"></div><div class="chart-body"><div class="sk-line"></div><div class="sk-line"></div></div></div>').join('');
+  api('/toplist/detail').then(data => {
+    _discover.charts = shapeToplists(data);
+    _discover.chartsAt = Date.now();
+    if (box.isConnected) draw(_discover.charts);
+  }).catch(() => { if (box.isConnected) draw([]); });
 }
 
 function renderDiscover() {
@@ -8836,7 +8891,7 @@ function renderDiscover() {
       tile.title = pl.copywriter || pl.name;
       tile.innerHTML = `
         <div class="rec-cover">${pl.picUrl ? `<img src="${escHtml(pl.picUrl)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}
-          <span class="rec-count">${PL_ICON.play}${formatPlayCount(pl.playcount)}</span></div>
+          ${pl.playcount > 0 ? `<span class="rec-count">${PL_ICON.play}${formatPlayCount(pl.playcount)}</span>` : ''}</div>
         <div class="rec-name">${escHtml(pl.name)}</div>`;
       const open = () => loadPlaylistTracks(pl.id, pl.name, {
         host: 'discover', store: false, info: { coverImgUrl: pl.picUrl, trackCount: pl.trackCount },
@@ -8846,6 +8901,7 @@ function renderDiscover() {
       grid.appendChild(tile);
     }
   };
+  renderCharts(wrap);
   if (_discover.playlists && _discover.day === dayStamp()) { drawGrid(_discover.playlists); return; }
   grid.innerHTML = Array.from({ length: 4 }, () => '<div class="rec-tile skeleton"><div class="rec-cover"></div><div class="sk-line"></div></div>').join('');
   api(`/recommend/resource?timestamp=${Date.now()}`).then(data => {
