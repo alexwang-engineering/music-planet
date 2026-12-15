@@ -96,10 +96,14 @@ for (const width of [1100, 1280]) {
   await page.keyboard.press('Space')
   await page.waitForTimeout(300)
   expect(await open('visual-panel') && await page.evaluate(() => window.__plays) === 0, 'Space presses the focused 视觉模式 button (and does not start the music)')
+  // Close it again, whether or not Escape closes this popover in this version.
   await page.keyboard.press('Escape')
-  await page.focus('#btn-visual')
-  await page.keyboard.press('Space')
-  await page.waitForTimeout(200)
+  await page.waitForTimeout(150)
+  if (await open('visual-panel')) {
+    await page.focus('#btn-visual')
+    await page.keyboard.press('Space')
+    await page.waitForTimeout(200)
+  }
   })
 
   await step('mute button', async () => {
@@ -121,8 +125,10 @@ for (const width of [1100, 1280]) {
   const before = await page.textContent('#bar-title')
   await second.focus()
   await page.keyboard.press('Enter')
-  await page.waitForTimeout(500)
-  expect(await second.evaluate(e => e.tagName) === 'BUTTON' && (await page.textContent('#bar-title')) !== before, 'Tab to a queue item and Enter plays it')
+  // The title changes once the song has loaded, which is slower on a CI runner.
+  const changed = await page.waitForFunction(b => document.getElementById('bar-title').textContent !== b, before, { timeout: 4000 })
+    .then(() => true, () => false)
+  expect(await second.evaluate(e => e.tagName) === 'BUTTON' && changed, 'Tab to a queue item and Enter plays it')
   })
   await context.close()
 }
