@@ -23,7 +23,7 @@ const albumOf = song => song?.al || song?.album || null;
  * Items that need NetEase data the song does not carry (an album or artist id,
  * a real song id) are left out rather than shown and failing.
  */
-export function songMenuItems(song, { liked = false, loggedIn = false, playlists = [], demo = false } = {}) {
+export function songMenuItems(song, { liked = false, loggedIn = false, playlists = [], demo = false, removeFrom = null } = {}) {
   if (!song) return [];
   const items = [
     { act: 'playnext', label: '下一首播放' },
@@ -32,6 +32,8 @@ export function songMenuItems(song, { liked = false, loggedIn = false, playlists
     { act: 'like', label: liked ? '取消喜欢' : '喜欢', pressed: liked },
   ];
   if (loggedIn && !demo && playlists.length) items.push({ act: 'collect', label: '收藏到歌单…' });
+  // Browsing one of your own playlists: the song can leave it.
+  if (loggedIn && !demo && removeFrom?.id != null && song.id != null) items.push({ act: 'remove', label: `从「${removeFrom.name}」删除`, id: removeFrom.id });
   const album = albumOf(song);
   const artists = artistsOf(song).slice(0, 3);
   if ((album?.id && album.name) || artists.length) items.push({ sep: true });
@@ -45,6 +47,14 @@ export function songMenuItems(song, { liked = false, loggedIn = false, playlists
  * NetEase answers /playlist/tracks with an HTTP error *and* a body for refusals,
  * and sometimes with HTTP 200 and an inner code. Returns { ok, message }.
  */
+/** Same for removing a song (op=del): { ok, message }. */
+export function removeResult(body, playlistName) {
+  const code = body?.body?.code ?? body?.code;
+  if (code === 200) return { ok: true, message: `已从「${playlistName}」删除` };
+  const reason = body?.body?.message || body?.message || body?.msg || '';
+  return { ok: false, message: reason ? `没能删除：${reason}` : '没能从歌单删除' };
+}
+
 export function collectResult(body, playlistName) {
   const code = body?.body?.code ?? body?.code;
   const where = `「${playlistName}」`;
