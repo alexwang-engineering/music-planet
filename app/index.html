@@ -1336,8 +1336,9 @@
   .queue-item .q-dur { font-size: 11px; color: rgba(255,255,255,0.18); flex-shrink: 0; width: 34px; text-align: right; }
   .queue-header .queue-actions { display: flex; align-items: center; gap: 8px; }
   #queue-title .q-count { font-weight: 400; color: rgba(255,255,255,0.4); letter-spacing: 0; text-transform: none; }
-  #queue-clear { border: 0; background: none; color: rgba(255,255,255,0.45); font: inherit; font-size: 11.5px; cursor: pointer; padding: 3px 7px; border-radius: 6px; }
-  #queue-clear:hover, #queue-clear:focus-visible { color: #fff; background: rgba(255,255,255,0.08); outline: none; }
+  #queue-save.hidden { display: none; }
+  #queue-save, #queue-clear { border: 0; background: none; color: rgba(255,255,255,0.45); font: inherit; font-size: 11.5px; cursor: pointer; padding: 3px 7px; border-radius: 6px; }
+  #queue-save:hover, #queue-save:focus-visible, #queue-clear:hover, #queue-clear:focus-visible { color: #fff; background: rgba(255,255,255,0.08); outline: none; }
   #queue-clear[disabled] { opacity: 0.35; pointer-events: none; }
   /* A row: the song (a button) and, for songs not playing, a remove button that shows on hover or focus. */
   .queue-row { display: flex; align-items: center; position: relative; }
@@ -2828,6 +2829,7 @@
   <div class="queue-header">
     <span id="queue-title">播放队列</span>
     <span class="queue-actions">
+      <button type="button" id="queue-save" class="hidden" title="把队列里的歌存成一个新歌单" aria-haspopup="dialog">存为歌单</button>
       <button type="button" id="queue-clear" title="只留下正在播放的歌">清空</button>
       <button id="queue-close" aria-label="关闭播放队列">×</button>
     </span>
@@ -2927,7 +2929,7 @@ import { shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PA
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.js';
-import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist } from './song-menu.js';
+import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from './queue-ops.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast } from './sleep-timer.js';
@@ -6793,23 +6795,28 @@ function showCollectMenu() {
 }
 // 新建歌单: a small form in place of the menu. Creates the playlist on NetEase,
 // lists it in 我的歌单 at once, and puts the song in it.
-function showNewPlaylistForm() {
+// From the queue (存为歌单) the same form saves every queued song: opts { queue: true, x, y }.
+function showNewPlaylistForm(opts = {}) {
   const menu = document.getElementById('ctx-menu');
-  const { left, top } = menu.getBoundingClientRect();
+  const { left, top } = opts.queue ? { left: opts.x, top: opts.y } : menu.getBoundingClientRect();
+  const title = opts.queue ? '把队列存为歌单' : '新建歌单';
+  const submitLabel = opts.queue ? '创建并存入' : '创建并收藏';
   menu.replaceChildren();
+  menu.classList.remove('hidden');
   menu.setAttribute('role', 'dialog');
-  menu.setAttribute('aria-label', '新建歌单');
+  menu.setAttribute('aria-label', title);
   const form = document.createElement('form');
   form.className = 'ctx-form';
   form.noValidate = true;
-  form.innerHTML = `<div class="ctx-head" aria-hidden="true">新建歌单</div>
+  form.innerHTML = `<div class="ctx-head" aria-hidden="true">${title}</div>
     <input class="ctx-input" name="name" type="text" autocomplete="off" spellcheck="false" placeholder="歌单名称" aria-label="歌单名称" aria-describedby="ctx-form-msg">
     <label class="ctx-check"><input type="checkbox" name="private"> 设为隐私歌单</label>
     <div id="ctx-form-msg" class="ctx-form-msg" aria-live="polite"></div>
-    <div class="ctx-form-row"><button type="button" class="ctx-btn" data-act="cancel">取消</button><button type="submit" class="ctx-btn primary">创建并收藏</button></div>`;
+    <div class="ctx-form-row"><button type="button" class="ctx-btn" data-act="cancel">取消</button><button type="submit" class="ctx-btn primary">${submitLabel}</button></div>`;
   menu.appendChild(form);
   placeContextMenu(left, top);
   const input = form.elements.name, msg = form.querySelector('.ctx-form-msg');
+  if (opts.queue) { input.value = queuePlaylistName(); input.select(); }
   input.focus();
   input.addEventListener('input', () => { msg.textContent = ''; input.removeAttribute('aria-invalid'); });
   form.querySelector('[data-act=cancel]').addEventListener('click', () => hideContextMenu({ restoreFocus: true }));
@@ -6820,6 +6827,7 @@ function showNewPlaylistForm() {
     const checked = checkPlaylistName(input.value);
     if (checked.error) { msg.textContent = checked.error; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
     const song = ctx.song;
+    const queued = opts.queue ? state.playlist.slice() : null;
     const submit = form.querySelector('[type=submit]');
     // aria-busy, not disabled: a disabled button drops keyboard focus to <body>.
     if (submit.getAttribute('aria-busy') === 'true') return;
@@ -6830,7 +6838,7 @@ function showNewPlaylistForm() {
     catch (err) { body = err.body; }
     const result = createdPlaylist(body, { name: checked.name, uid: userUid });
     if (!result.ok) {
-      submit.removeAttribute('aria-busy'); submit.textContent = '创建并收藏';
+      submit.removeAttribute('aria-busy'); submit.textContent = submitLabel;
       msg.textContent = result.message; input.focus();
       return;
     }
@@ -6840,7 +6848,8 @@ function showNewPlaylistForm() {
     userPlaylists.splice(at, 0, result.playlist);
     try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime })))); } catch (_) {}
     if (plView.id == null) renderPlaylistList();
-    if (song) await collectToPlaylist(song, result.playlist.id);
+    if (queued) await saveQueueTo(result.playlist, queued);
+    else if (song) await collectToPlaylist(song, result.playlist.id);
     else showToast(result.message);
   });
 }
@@ -6859,6 +6868,31 @@ async function collectToPlaylist(song, pid) {
     pl.trackUpdateTime = Date.now();
     if (plView.id == null) renderPlaylistList();
   }
+}
+// 存为歌单: put the queued songs into a playlist that was just made. NetEase takes
+// them a batch at a time and lists songs added later first, so the last batch goes
+// in first. Then, for up to 1000 songs (longer lists would not fit in one request),
+// the playlist is put in queue order in one call.
+async function saveQueueTo(pl, songs) {
+  const { batches, ids } = queueBatches(songs);
+  let added = 0, failed = 0;
+  for (const batch of batches.slice().reverse()) {
+    if (batches.length > 1) showToast(`正在存入「${pl.name}」… ${added} / ${ids.length}`);
+    let body;
+    try { body = await api(`/playlist/tracks?op=add&pid=${pl.id}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
+    catch (e) { body = e.body; }
+    if (collectResult(body, pl.name).ok) added += batch.length; else failed++;
+  }
+  if (added && !failed && ids.length > 1 && ids.length <= 1000) {
+    try { await api(`/song/order/update?pid=${pl.id}&ids=[${ids.join(',')}]&timestamp=${Date.now()}`, { timeout: 20000 }); }
+    catch (_) { /* the songs are in; only their order may differ */ }
+  }
+  if (added) {
+    const p = userPlaylists.find(x => String(x.id) === String(pl.id));
+    if (p) { p.trackCount = added; p.trackUpdateTime = Date.now(); }
+    if (plView.id == null) renderPlaylistList();
+  }
+  showToast(savedQueueMessage({ name: pl.name, added, total: ids.length, failed }));
 }
 function openAlbum(id, name, song, { back } = {}) {
   const pic = song?.al?.picUrl || song?.album?.picUrl || '';
@@ -8419,6 +8453,8 @@ function renderQueue() {
   const n = state.playlist.length;
   document.getElementById('queue-title').innerHTML = `播放队列${n ? ` <span class="q-count">· ${n} 首</span>` : ''}`;
   document.getElementById('queue-clear').disabled = n <= (state.currentIndex >= 0 ? 1 : 0);
+  // 存为歌单 needs a NetEase login (the demo has none) and a song with a NetEase id.
+  document.getElementById('queue-save').classList.toggle('hidden', DEMO || !sessionCookie || userUid == null || !queueBatches(state.playlist).ids.length);
   if (!n) {
     list.innerHTML = '<div style="padding:22px 16px;color:rgba(255,255,255,0.22);font-size:12px;text-align:center">队列为空</div>';
     return;
@@ -8518,6 +8554,12 @@ document.getElementById('queue-clear').addEventListener('click', () => {
   showToast(`已清空队列（${removed} 首）`);
   document.getElementById('queue-clear').blur();
   document.getElementById('queue-close').focus();
+});
+document.getElementById('queue-save').addEventListener('click', (e) => {
+  e.stopPropagation();   // the page-wide click that closes menus would close the form at once
+  const r = e.currentTarget.getBoundingClientRect();
+  ctx.song = null; ctx.returnTo = e.currentTarget;
+  showNewPlaylistForm({ queue: true, x: r.right - 248, y: r.bottom + 6 });
 });
 // Drag a row to move it; a line shows where it will land.
 (function queueDrag() {
