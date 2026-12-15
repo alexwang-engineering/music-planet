@@ -2891,8 +2891,9 @@ import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.j
 import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from './queue-ops.js';
-import { ShuffleOrder } from './shuffle.js';
+import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast } from './sleep-timer.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult } from './playlists.js';
+import { ShuffleOrder } from './shuffle.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
@@ -7263,7 +7264,7 @@ onDeck('pause', () => {
 // Start the next song a little before this one ends, so the two overlap
 // (or, with 歌曲衔接 at 0, so there is no silence between them).
 function maybeAutoAdvance() {
-  if (!audio.src || _autoAdvancedFor === audio.src || _startInFlight) return;
+  if (!audio.src || _autoAdvancedFor === audio.src || _startInFlight || sleepAtSongEnd()) return;
   const hasNext = state.playlist.length > 0 && (state.shuffle || state.repeat === 1 || state.currentIndex < state.playlist.length - 1);
   const overlap = autoAdvanceNow({
     paused: audio.paused, duration: audio.duration, currentTime: audio.currentTime, rate: audio.playbackRate,
@@ -7294,6 +7295,7 @@ function maybeAutoAdvance() {
 onDeck('timeupdate', maybeAutoAdvance);   // also runs each frame in animate()
 
 onDeck('ended', () => {
+  if (sleepAtSongEnd()) { sleepAfterSong(); return; }
   if (state.repeat === 2) {
     audio.currentTime = 0;
     audio.play().catch(() => {});
@@ -8158,39 +8160,51 @@ window.addEventListener('keydown', (e) => {
 // ===================================================================
 // SLEEP TIMER
 // ===================================================================
-const SLEEP_STEPS = [0, 15, 30, 45, 60];
-let _sleepStep = 0, _sleepTimer = null, _sleepRemaining = 0;
+// 睡眠定时 (app/sleep-timer.js). Minutes count down from a deadline, so a
+// throttled timer cannot stretch them; 本曲 stops when the playing song ends.
+let _sleepStep = 0, _sleepTimer = null, _sleepEnd = 0;
+const sleepAtSongEnd = () => _sleepStep === 'song';
 
 function updateSleepUI() {
   const btn = document.getElementById('btn-sleep');
-  const ind = document.getElementById('sleep-indicator');
-  if (_sleepStep === 0) { btn.classList.remove('active'); ind.textContent = ''; return; }
-  btn.classList.add('active');
-  const m = Math.floor(_sleepRemaining / 60);
-  const s = Math.floor(_sleepRemaining % 60);
-  ind.textContent = m > 0 ? `${m}m` : `${s}s`;
+  const secs = typeof _sleepStep === 'number' && _sleepStep ? secondsLeft(_sleepEnd, Date.now()) : 0;
+  btn.classList.toggle('active', _sleepStep !== 0);
+  document.getElementById('sleep-indicator').textContent = sleepIndicator(_sleepStep, secs);
+  // The label changes at most once a minute (every second in the last minute).
+  const label = sleepLabel(_sleepStep, secs);
+  if (btn.getAttribute('aria-label') !== label) btn.setAttribute('aria-label', label);
+}
+
+function setSleep(step) {
+  clearInterval(_sleepTimer);
+  _sleepStep = step;
+  if (typeof step === 'number' && step > 0) {
+    _sleepEnd = Date.now() + step * 60_000;
+    let warned = false;
+    _sleepTimer = setInterval(() => {
+      const left = secondsLeft(_sleepEnd, Date.now());
+      updateSleepUI();
+      if (!warned && left <= 60 && left > 0) { warned = true; showToast('即将停止播放 (1分钟)'); }
+      if (left <= 0) {
+        setSleep(0);
+        fadeTo(0, 2500).then(() => { audio.pause(); applyVolume(); });
+        showToast('已停止播放 · 晚安');
+      }
+    }, 1000);
+  }
+  updateSleepUI();
+}
+
+// 本曲: the song ended (or would now blend into the next one), so stop here.
+function sleepAfterSong() {
+  setSleep(0);
+  showToast('已停止播放 · 晚安');
 }
 
 document.getElementById('btn-sleep').addEventListener('click', () => {
-  clearInterval(_sleepTimer);
-  _sleepStep = (_sleepStep + 1) % SLEEP_STEPS.length;
-  const mins = SLEEP_STEPS[_sleepStep];
-  if (mins === 0) { _sleepRemaining = 0; updateSleepUI(); showToast('睡眠定时 关'); return; }
-  _sleepRemaining = mins * 60;
-  updateSleepUI();
-  showToast(`${mins} 分钟后停止播放`);
-  _sleepTimer = setInterval(() => {
-    _sleepRemaining--;
-    updateSleepUI();
-    if (_sleepRemaining === 60) showToast('即将停止播放 (1分钟)');
-    if (_sleepRemaining <= 0) {
-      clearInterval(_sleepTimer);
-      _sleepStep = 0;
-      updateSleepUI();
-      fadeTo(0, 2500).then(() => { audio.pause(); applyVolume(); });
-      showToast('已停止播放 · 晚安');
-    }
-  }, 1000);
+  const step = SLEEP_STEPS[(SLEEP_STEPS.indexOf(_sleepStep) + 1) % SLEEP_STEPS.length];
+  setSleep(step);
+  showToast(sleepToast(step));
 });
 
 // ===================================================================
