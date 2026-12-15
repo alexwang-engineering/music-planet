@@ -85,6 +85,8 @@ warning. To update later: `git pull && npm run install:mac`.
 - **听歌排行** at the top of 我的歌单: the songs you played most in the last week or of all time, opened like a playlist (play all, shuffle, search, sort), with how many times you played each. If the ranking is private in NetEase's settings, it says so.
 
   ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
+- **听歌打卡.** Songs you really listen to in Nebula count on NetEase too: 听歌排行, 每日推荐 and 私人FM learn from them as they do from the official app. A song counts once at least half of it has been heard (30 s minimum, 4 min at most); seeking past the middle or skipping early adds nothing, and replaying a part counts as heard. Logged-in only; 同步听歌记录 in the account menu turns it off (`app/scrobble.js`).
+
 - **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with two tabs: 热门 50 首, and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. Arrow keys switch the tabs.
 
   ![歌手 page: 热门 50 首 (left) and 专辑 (right)](docs/media/artist-page.jpg)
