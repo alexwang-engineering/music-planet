@@ -569,7 +569,7 @@
   .lyric-line {
     --dist: 3;
     padding: 9px 22px;
-    font-size: 17px;
+    font-size: calc(17px * var(--lyr-scale, 1));
     font-weight: 700;
     line-height: 1.45;
     letter-spacing: 0.01em;
@@ -607,7 +607,7 @@
 
   .lyric-trans {
     display: block;
-    font-size: 12px;
+    font-size: calc(12px * var(--lyr-scale, 1));
     font-weight: 500;
     color: rgba(255,255,255,0.42);
     padding-top: 3px;
@@ -615,7 +615,7 @@
   }
   .lyric-line.active .lyric-trans { color: rgba(255,255,255,0.7); }
   /* Pronunciation (romaji etc.) from NetEase, under the original line. R toggles it. */
-  .lyric-roma { display: block; font-size: 11px; line-height: 1.35; margin-top: 2px; color: rgba(255,255,255,0.3); letter-spacing: 0.02em; font-weight: 500; }
+  .lyric-roma { display: block; font-size: calc(11px * var(--lyr-scale, 1)); line-height: 1.35; margin-top: 2px; color: rgba(255,255,255,0.3); letter-spacing: 0.02em; font-weight: 500; }
   .lyric-line.active .lyric-roma { color: rgba(255,255,255,0.62); }
   body.no-roma .lyric-roma { display: none; }
 
@@ -1168,6 +1168,21 @@
     gap: 2px;
   }
   #visual-panel.hidden { display: none; }
+  #visual-panel { flex-wrap: wrap; max-width: 460px; }
+  /* 歌词: size, translation and romanisation, on a row of their own under the modes. */
+  #lyric-opts { flex-basis: 100%; display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 6px 4px 2px; border-top: 1px solid rgba(255,255,255,0.07); }
+  .lyr-head { font-size: 11.5px; font-weight: 600; color: var(--ink-1); margin-right: 2px; }
+  .lyr-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.05); }
+  #lyric-opts button { height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  #lyric-opts button:hover { background: rgba(255,255,255,0.08); color: var(--ink-1); }
+  #lyric-opts button[aria-pressed="true"] { background: rgba(255,255,255,0.16); color: var(--ink-1); font-weight: 600; }
+  #lyric-opts .lyr-toggle { border: 1px solid var(--hair); }
+  #lyric-opts .lyr-toggle[aria-pressed="false"] { text-decoration: line-through; text-decoration-color: rgba(255,255,255,0.35); }
+  #lyric-opts button:focus-visible { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 1px; }
+  :root { --lyr-scale: 1; }
+  body.lyr-s { --lyr-scale: 0.86; }
+  body.lyr-l { --lyr-scale: 1.2; }
+  body.no-trans .lyric-trans { display: none; }
   /* Speed: a text button (shows the current speed) and a small panel above it. */
   #btn-speed {
     width: auto; min-width: 28px; height: 28px; padding: 0 5px; opacity: 0.5;
@@ -1338,7 +1353,7 @@
     #right-song-title { font-size: 17px; padding-top: 12px; }
     #right-song-artist { font-size: 9px; }
     #right-metrics { padding: 8px 16px 10px; }
-    .lyric-line { padding-left: 16px; padding-right: 16px; font-size: 15px; }
+    .lyric-line { padding-left: 16px; padding-right: 16px; font-size: calc(15px * var(--lyr-scale, 1)); }
 
     #bottom-bar {
       left: 12px;
@@ -1821,12 +1836,12 @@
   #right-panel::before { inset: -40px -32px -40px -72px; }
   #right-orbit-card { display: none; }
   #lyrics-wrap { margin-top: 0; }
-  .lyric-line { font-size: 19px; line-height: 1.4; padding-top: 10px; padding-bottom: 10px; }
+  .lyric-line { font-size: calc(19px * var(--lyr-scale, 1)); line-height: 1.4; padding-top: 10px; padding-bottom: 10px; }
 
   #bottom-bar { left: 16px; right: 16px; bottom: 16px; padding: 0 16px 0 12px; }
   #bar-art-wrap { width: 52px !important; height: 52px !important; border-radius: 10px !important; }
   #bar-title { font-size: 14px; }
-  @media (max-width: 1100px) and (min-width: 761px) { :root { --left-w: 272px; --right-w: 288px; } .lyric-line { font-size: 17px; } }
+  @media (max-width: 1100px) and (min-width: 761px) { :root { --left-w: 272px; --right-w: 288px; } .lyric-line { font-size: calc(17px * var(--lyr-scale, 1)); } }
 
   /* Both sides alike (user: "把两边都弄的差不多"): the lyrics get the same glass sheet as the
      library — same width, same top and bottom, same inset — so the scene sits exactly between them. */
@@ -1841,8 +1856,8 @@
   }
   #right-panel::before { display: none; }
   #lyrics-wrap { padding: 0 16px; }
-  .lyric-line { font-size: 17px; padding-right: 0; }
-  @media (max-width: 1100px) and (min-width: 761px) { :root { --right-w: var(--left-w); } .lyric-line { font-size: 16px; } }
+  .lyric-line { font-size: calc(17px * var(--lyr-scale, 1)); padding-right: 0; }
+  @media (max-width: 1100px) and (min-width: 761px) { :root { --right-w: var(--left-w); } .lyric-line { font-size: calc(16px * var(--lyr-scale, 1)); } }
 
   /* No side blocks (user: "我不想要那个左右的那两个block"): the library and the lyrics sit
      directly on the scene. Each side keeps only a soft edge-to-centre shade behind it so the
@@ -2107,7 +2122,7 @@
   }
   body.mode-liquid .lyric-line {
     text-align: center; transform-origin: center center;
-    font-size: clamp(22px, 2.5vw, 36px); line-height: 1.32; letter-spacing: -0.012em; font-weight: 700;
+    font-size: calc(clamp(22px, 2.5vw, 36px) * var(--lyr-scale, 1)); line-height: 1.32; letter-spacing: -0.012em; font-weight: 700;
     /* Side room for the kick lift (scale 1.035) and the glow, so a full-width line is never clipped */
     padding: 15px 4%;
   }
@@ -2119,9 +2134,9 @@
   body.mode-liquid .lw { background-image: linear-gradient(90deg, #fff calc(var(--p) * 115% - 15%), color-mix(in srgb, var(--accent2, #b070ff) 46%, rgba(255,255,255,0.42)) calc(var(--p) * 115%)); }
   body.mode-liquid .lyric-line:not(.active) .lw { background-image: none; color: color-mix(in srgb, var(--accent2, #b070ff) 38%, rgba(255,255,255,0.4)); }
   body.mode-liquid .lyric-line.sung:not(.active) .lw { color: color-mix(in srgb, var(--accent2, #b070ff) 30%, rgba(255,255,255,0.55)); }
-  body.mode-liquid .lyric-trans { font-size: clamp(13px, 1.15vw, 17px); padding-top: 6px; color: rgba(255,255,255,0.5); }
+  body.mode-liquid .lyric-trans { font-size: calc(clamp(13px, 1.15vw, 17px) * var(--lyr-scale, 1)); padding-top: 6px; color: rgba(255,255,255,0.5); }
   body.mode-liquid .lyric-line.active .lyric-trans { color: rgba(255,255,255,0.82); }
-  body.mode-liquid .lyric-roma { font-size: clamp(11px, 0.95vw, 14px); margin-top: 4px; }
+  body.mode-liquid .lyric-roma { font-size: calc(clamp(11px, 0.95vw, 14px) * var(--lyr-scale, 1)); margin-top: 4px; }
   body.mode-liquid .lyric-interlude { justify-content: center; padding-left: 0; padding-right: 0; }
   @media (max-width: 760px) { body.mode-liquid #right-panel { left: 16px; right: 16px; } }
   /* ── Full screen keeps the whole lyric column (user: "全屏的时候也是这样的 不要只展现出两行歌词").
@@ -2134,14 +2149,14 @@
     top: 12vh; bottom: max(10vh, calc(var(--bar-h) + 56px));
   }
   body.immersive #right-panel::before { inset: -12vh -4vw -12vh -10vw; width: auto; }
-  body.immersive .lyric-line { font-size: clamp(22px, 1.75vw, 34px); line-height: 1.38; padding-top: 14px; padding-bottom: 14px; }
+  body.immersive .lyric-line { font-size: calc(clamp(22px, 1.75vw, 34px) * var(--lyr-scale, 1)); line-height: 1.38; padding-top: 14px; padding-bottom: 14px; }
   body.immersive .lyric-trans { font-size: 0.66em; }
   body.immersive .lyric-roma { font-size: 0.58em; }
   body.immersive.mode-liquid #right-panel { left: 12vw; right: 12vw; width: auto; animation: none; }
   body.immersive.mode-liquid #right-panel::before { inset: -10vh -12vw; }
-  body.immersive.mode-liquid .lyric-line { font-size: clamp(30px, 3.1vw, 58px); padding-top: 20px; padding-bottom: 20px; }
-  body.immersive.mode-liquid .lyric-trans { font-size: clamp(16px, 1.4vw, 26px); }
-  body.immersive.mode-liquid .lyric-roma { font-size: clamp(13px, 1.1vw, 20px); }
+  body.immersive.mode-liquid .lyric-line { font-size: calc(clamp(30px, 3.1vw, 58px) * var(--lyr-scale, 1)); padding-top: 20px; padding-bottom: 20px; }
+  body.immersive.mode-liquid .lyric-trans { font-size: calc(clamp(16px, 1.4vw, 26px) * var(--lyr-scale, 1)); }
+  body.immersive.mode-liquid .lyric-roma { font-size: calc(clamp(13px, 1.1vw, 20px) * var(--lyr-scale, 1)); }
   @media (max-width: 760px) { body.immersive #right-panel { left: 16px; right: 16px; width: auto; } }
   /* The centre-piece moves into the room left of the column (the 3D scene by a shifted
      camera view, see measureImmersiveShift; the 动漫 picture here). */
@@ -2624,6 +2639,16 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>
     <span>换图</span>
   </button>
+  <div id="lyric-opts" role="group" aria-labelledby="lyric-opts-head">
+    <span id="lyric-opts-head" class="lyr-head">歌词</span>
+    <div class="lyr-seg" role="group" aria-label="歌词字号">
+      <button type="button" data-lyr-size="s" aria-pressed="false" title="小字">小</button>
+      <button type="button" data-lyr-size="m" aria-pressed="true" title="标准字号">标准</button>
+      <button type="button" data-lyr-size="l" aria-pressed="false" title="大字">大</button>
+    </div>
+    <button type="button" class="lyr-toggle" data-lyr-show="trans" aria-pressed="true" title="显示翻译 (T)">翻译</button>
+    <button type="button" class="lyr-toggle" data-lyr-show="roma" aria-pressed="true" title="显示音译 (R)">音译</button>
+  </div>
 </div>
 
 <!-- SPEED PANEL (speed buttons are built from SPEEDS) -->
@@ -2675,6 +2700,7 @@
     <div class="row">喜欢当前歌曲<span><kbd>L</kbd></span></div>
     <div class="row">这首歌的热评<span><kbd>C</kbd></span></div>
     <div class="row" id="desk-lyrics-key" style="display:none">桌面歌词<span><kbd>D</kbd></span></div>
+    <div class="row">歌词翻译 开 / 关<span><kbd>T</kbd></span></div>
     <div class="row">歌词音译（罗马音）开 / 关<span><kbd>R</kbd></span></div>
     <div class="row">歌词对不上：推后 / 提前 0.25 秒<span><kbd>,</kbd><kbd>.</kbd></span></div>
     <div class="row">搜索<span><kbd>⌘</kbd><kbd>F</kbd></span></div>
@@ -4597,6 +4623,8 @@ for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'resize'])
   window.addEventListener(type, () => { const t = performance.now(); scenePacer.poke(t); liquidPacer.poke(t); }, { passive: true });
 }
 if (localStorage.getItem('mp_roma') === '0') document.body.classList.add('no-roma');
+if (localStorage.getItem('mp_trans') === '0') document.body.classList.add('no-trans');
+{ const z = localStorage.getItem('mp_lyr_size'); if (z === 's' || z === 'l') document.body.classList.add('lyr-' + z); }
 // Count-in: target set by tickImmersiveCountIn, eased in animate().
 const countIn = { target: 0, blend: 0, flash: 0, n: 0, on: false, focusOp: -1, step: 0.6 };
 const clock = new THREE.Clock();
@@ -7318,6 +7346,36 @@ const VISUAL_MODE_LABELS = {
   aurora:     '极光',
 };
 
+// 歌词 options (视觉模式 popover): size 小 / 标准 / 大, translation (T) and romanisation (R).
+const LYR_SHOW = { trans: { cls: 'no-trans', key: 'mp_trans', name: '翻译' }, roma: { cls: 'no-roma', key: 'mp_roma', name: '音译' } };
+function syncLyricOpts() {
+  const size = document.body.classList.contains('lyr-s') ? 's' : document.body.classList.contains('lyr-l') ? 'l' : 'm';
+  document.querySelectorAll('#lyric-opts [data-lyr-size]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lyrSize === size)));
+  document.querySelectorAll('#lyric-opts [data-lyr-show]').forEach(b => b.setAttribute('aria-pressed', String(!document.body.classList.contains(LYR_SHOW[b.dataset.lyrShow].cls))));
+}
+function setLyricSize(size) {
+  document.body.classList.toggle('lyr-s', size === 's');
+  document.body.classList.toggle('lyr-l', size === 'l');
+  try { localStorage.setItem('mp_lyr_size', size); } catch (_) {}
+  syncLyricOpts();
+  requestAnimationFrame(() => layoutLyrics(true));
+}
+function setLyricShow(which, { toast = true } = {}) {
+  const o = LYR_SHOW[which];
+  const off = document.body.classList.toggle(o.cls);
+  try { localStorage.setItem(o.key, off ? '0' : '1'); } catch (_) {}
+  if (toast) showToast(`${o.name}：${off ? '关' : '开'}`);
+  syncLyricOpts();
+  requestAnimationFrame(() => layoutLyrics(true));
+}
+document.getElementById('lyric-opts')?.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.lyrSize) setLyricSize(b.dataset.lyrSize);
+  else if (b.dataset.lyrShow) setLyricShow(b.dataset.lyrShow, { toast: false });
+});
+syncLyricOpts();
+
 function applyVisualMode(mode, silent = false) {
   // wave and bars removed from UI — silently map to planet
   if (mode === 'wave' || mode === 'bars') mode = 'planet';
@@ -7786,13 +7844,8 @@ window.addEventListener('keydown', (e) => {
     state.currentLyricIndex = -2;   // re-pick the sung line at once
     return;
   }
-  if (e.key.toLowerCase() === 'r') {
-    const off = document.body.classList.toggle('no-roma');
-    localStorage.setItem('mp_roma', off ? '0' : '1');
-    showToast(off ? '音译：关' : '音译：开');
-    layoutLyrics();
-    return;
-  }
+  if (e.key.toLowerCase() === 'r') { setLyricShow('roma'); return; }
+  if (e.key.toLowerCase() === 't') { setLyricShow('trans'); return; }
   if (e.code === 'Space') {
     e.preventDefault();
     initAudio();
