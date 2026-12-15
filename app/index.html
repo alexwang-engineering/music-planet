@@ -1183,6 +1183,8 @@
     backdrop-filter: blur(12px) saturate(140%); -webkit-backdrop-filter: blur(12px) saturate(140%);
   }
   #speed-panel.hidden { display: none; }
+  /* With 输出 listing several devices, the popover can outgrow a short window: scroll inside it. */
+  #speed-panel { max-height: calc(100vh - var(--bar-h) - 40px); overflow-y: auto; overscroll-behavior: contain; }
   #speed-panel .speeds { display: flex; gap: 2px; }
   #speed-panel .visual-option { padding: 0 10px; font-variant-numeric: tabular-nums; }
   #speed-pitch {
@@ -2386,6 +2388,17 @@
     background: rgba(255,255,255,0.05); color: var(--ink-2); transition: background 0.15s, color 0.15s; }
   .quality-options button:hover { background: rgba(255,255,255,0.1); color: var(--ink-1); }
   .quality-options button[aria-pressed=true] { background: rgba(255,255,255,0.16); color: var(--ink-1); font-weight: 600; }
+  /* 输出 (in the speed popover): one row per device, names can be long. */
+  #output-block { margin: 6px 4px 3px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.07); }
+  #output-hint { font-style: normal; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .output-options { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+  .output-options button { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 9px; border: 0; border-radius: 8px; font: inherit; font-size: 12px; cursor: pointer; text-align: left;
+    background: transparent; color: var(--ink-2); transition: background 0.15s, color 0.15s; }
+  .output-options button span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .output-options button::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+  .output-options button:hover { background: rgba(255,255,255,0.08); color: var(--ink-1); }
+  .output-options button[aria-pressed=true] { color: var(--ink-1); font-weight: 600; }
+  .output-options button[aria-pressed=true]::before { background: var(--accent2, #b070ff); }
   /* A dot on the 1× button says an EQ preset is on. */
   #btn-speed { position: relative; }
   #btn-speed.eq-on::after { content: ''; position: absolute; top: 4px; right: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent2, #b070ff); }
@@ -2645,6 +2658,10 @@
     <div class="eq-axis" aria-hidden="true"><span>低音</span><span>人声</span><span>高音</span></div>
     <div class="eq-presets"></div>
   </div>
+  <div id="output-block" role="group" aria-labelledby="output-head" hidden>
+    <div class="eq-head"><span id="output-head">输出</span><em id="output-hint"></em></div>
+    <div class="output-options"></div>
+  </div>
 </div>
 
 <!-- VIZ TUNER PANEL (rows are built by buildTunerPanel()) -->
@@ -2794,6 +2811,7 @@ import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js'
 import { drawLyricCard } from './lyric-card.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
+import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult } from './song-menu.js';
@@ -4467,11 +4485,14 @@ const lyricOffset = {
 function lyricTime() { return Math.max(0, heardTime() + lyricOffset.s); }
 let compressor = null;
 let audioConnected = false;
+let audioInitFailed = false;   // playback then goes straight from the decks to the speakers
 
 function initAudio() {
   if (audioConnected) return;
   try {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // Built on the chosen output (输出) when there is one: switching a context that is
+    // just starting can leave it silent.
+    audioCtx = outputDevice.sink ? new AudioContext({ sinkId: outputDevice.sink }) : new (window.AudioContext || window.webkitAudioContext)();
     // deck → fade gain → mix; fades are scheduled on the gains (sample-accurate),
     // while each element's own volume stays at the listener's volume setting.
     sourceNode = audioCtx.createGain();
@@ -4519,8 +4540,11 @@ function initAudio() {
     onsetArray = new Uint8Array(onsetAnalyser.frequencyBinCount);
     audioFeatures = new AudioFeatures(audioCtx.sampleRate, analyser.fftSize);
     audioConnected = true;
+    if (outputDevice.sink && audioCtx.sinkId !== outputDevice.sink) applySink(outputDevice.sink, { force: true });
   } catch (e) {
     // Visualization is optional — never let Web Audio failures break playback.
+    audioInitFailed = true;
+    if (outputDevice.sink) applySink(outputDevice.sink, { force: true });
     console.warn('[audio] analyser init failed, playback continues without viz:', e);
     analyser = null;
   }
@@ -7657,6 +7681,90 @@ function applyQuality(id, { silent = false } = {}) {
     row.appendChild(b);
   }
   applyQuality(audioQuality, { silent: true });
+})();
+
+// ── 输出设备 ───────────────────────────────────────────────────────
+// Plays through the chosen speakers or headphones without changing the system's
+// setting. The choice is kept: unplugged, the music follows the system; plugged
+// back in, it goes back to the device.
+const outputDevice = { saved: localStorage.getItem('mp_output') || '', savedName: localStorage.getItem('mp_output_name') || '', sink: '', devices: [] };
+const canPickOutput = (typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype) || 'setSinkId' in HTMLMediaElement.prototype;
+async function applySink(id, { force = false } = {}) {
+  if (!force && outputDevice.sink === id) return true;
+  try {
+    // Once the decks feed the Web Audio graph, the context is what reaches the speakers.
+    // Before the first song there is no graph yet: initAudio applies the choice when it
+    // builds one. (A deck given its own sink before that plays silence through the graph.)
+    if (audioConnected && audioCtx?.setSinkId) await audioCtx.setSinkId(id);
+    else if (audioInitFailed) { for (const el of DECKS) if (el.setSinkId) await el.setSinkId(id); }
+    outputDevice.sink = id;
+    return true;
+  } catch (e) {
+    console.warn('[output] could not switch:', e);
+    return false;
+  }
+}
+function renderOutputs() {
+  const block = document.getElementById('output-block');
+  const devices = outputDevice.devices;
+  block.hidden = !canPickOutput || !hasChoice(devices);
+  if (block.hidden) return;
+  const rows = outputChoices(devices, outputDevice.saved);
+  const list = block.querySelector('.output-options');
+  // Same devices as shown: update the rows in place. (Rebuilding under a click would
+  // take the clicked button out of the page, and the popover would read it as a click outside.)
+  const shown = [...list.children];
+  const same = shown.length === rows.length && rows.every((r, i) => shown[i].dataset.out === r.id && shown[i].textContent === r.name);
+  if (!same) {
+    const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.out : null;
+    list.replaceChildren(...rows.map(r => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.out = r.id;
+      const name = document.createElement('span');
+      name.textContent = r.name;
+      b.append(name);
+      return b;
+    }));
+    if (focusedId != null) list.querySelector(`button[data-out="${CSS.escape(focusedId)}"]`)?.focus();
+  }
+  rows.forEach((r, i) => {
+    const b = list.children[i];
+    b.setAttribute('aria-pressed', String(r.active));
+    b.title = r.id === '' && r.hint ? `跟随系统（现在是 ${r.hint}）` : r.name;
+  });
+  const active = rows.find(r => r.active);
+  document.getElementById('output-hint').textContent = active.id === '' ? (active.hint || '') : active.name;
+}
+async function refreshOutputs({ announce = false } = {}) {
+  if (!canPickOutput || !navigator.mediaDevices?.enumerateDevices) return;
+  try { outputDevice.devices = await navigator.mediaDevices.enumerateDevices(); } catch { return; }
+  renderOutputs();
+  const want = sinkFor(outputDevice.devices, outputDevice.saved);
+  if (want === outputDevice.sink) return;
+  if (await applySink(want) && announce && outputDevice.saved) {
+    const name = outputDevice.savedName || '所选设备';
+    showToast(want ? `已切回 ${name}` : `${name} 已断开，改用系统输出`);
+  }
+}
+(function buildOutputPanel() {
+  const list = document.querySelector('#output-block .output-options');
+  list.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-out]');
+    if (!b) return;
+    const id = b.dataset.out, name = b.textContent;
+    outputDevice.saved = id; outputDevice.savedName = id ? name : '';
+    try {
+      if (id) { localStorage.setItem('mp_output', id); localStorage.setItem('mp_output_name', name); }
+      else { localStorage.removeItem('mp_output'); localStorage.removeItem('mp_output_name'); }
+    } catch (_) { /* storage blocked: the choice still holds for now */ }
+    renderOutputs();
+    if (await applySink(sinkFor(outputDevice.devices, id))) showToast(id ? `输出：${name}` : '输出：跟随系统');
+    else showToast('没能切换到这个设备');
+  });
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => refreshOutputs({ announce: true }));
+  // Names can change (a device renamed, the system default moved): read them again on open.
+  document.getElementById('btn-speed').addEventListener('click', () => refreshOutputs());
+  refreshOutputs();
 })();
 
 const RESUME_QUEUE_CAP = 500;   // keep localStorage well under quota (~100KB at 500 songs)
