@@ -92,3 +92,14 @@ export function createdPlaylist(body, { name, uid } = {}) {
   const reason = b?.message || b?.msg || '';
   return { ok: false, message: reason ? `没能新建歌单：${reason}` : '没能新建歌单' };
 }
+
+/**
+ * Reads NetEase's answer to /playlist/name/update or /playlist/delete.
+ * Returns { ok, message }: `done` on success, otherwise `failed` plus NetEase's reason.
+ */
+export function playlistOpResult(body, { done, failed }) {
+  const b = body?.body ?? body;
+  if (b?.code === 200) return { ok: true, message: done };
+  const reason = b?.message || b?.msg || '';
+  return { ok: false, message: reason ? `${failed}：${reason}` : failed };
+}

@@ -66,6 +66,8 @@ warning. To update later: `git pull && npm run install:mac`.
 - **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), 相似的歌 (NetEase's songs like it, opened like a playlist), the song's album, its artists' top songs, and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.)
 
   ![The song menu, and 收藏到歌单](docs/media/song-menu.jpg)
+
+- **Your own playlists** have a **⋯** on their page: 重命名… (a small form, NetEase's refusal shown as it comes) and 删除歌单…, which asks first, with 取消 focused so a stray Enter deletes nothing. 我喜欢的音乐 and playlists you follow don't get it.
 - **Right-click a lyric line** to copy it (with its translation), copy it as a picture card in the song's colours with its cover (ready to paste into a chat), copy all the lyrics, or play from that line.
 
   ![The lyric menu, and a 歌词卡片](docs/media/lyric-card.jpg)

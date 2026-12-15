@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPlaylistName, createdPlaylist, ownPlaylists, songLink, songMenuItems, collectResult } from '../app/song-menu.js';
+import { checkPlaylistName, createdPlaylist, ownPlaylists, songLink, songMenuItems, collectResult, playlistOpResult } from '../app/song-menu.js';
 
 const song = { id: 186016, name: '晴天', ar: [{ id: 6452, name: '周杰伦' }], al: { id: 18905, name: '叶惠美', picUrl: 'x.jpg' } };
 const acts = items => items.map(i => i.sep ? '|' : i.act);
@@ -72,4 +72,12 @@ test('createdPlaylist reads /playlist/create and shapes the new list like /user/
   assert.equal(createdPlaylist({ status: 200, body: { code: 200, id: 5 } }, { name: 'x', uid: 1 }).playlist.name, 'x');
   assert.deepEqual(createdPlaylist({ code: 400, message: '歌单名称重复' }, { name: 'x' }), { ok: false, message: '没能新建歌单：歌单名称重复' });
   assert.equal(createdPlaylist(undefined).ok, false);
+});
+
+test('rename / delete answers: success, NetEase\'s reason, or a plain failure', () => {
+  const m = { done: '已删除', failed: '没能删除歌单' };
+  assert.deepEqual(playlistOpResult({ code: 200 }, m), { ok: true, message: '已删除' });
+  assert.deepEqual(playlistOpResult({ body: { code: 200 } }, m), { ok: true, message: '已删除' });
+  assert.deepEqual(playlistOpResult({ code: 400, message: '歌单名包含敏感词' }, m), { ok: false, message: '没能删除歌单：歌单名包含敏感词' });
+  assert.deepEqual(playlistOpResult(undefined, m), { ok: false, message: '没能删除歌单' });
 });
