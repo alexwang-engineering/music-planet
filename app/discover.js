@@ -145,3 +145,17 @@ export function shapeToplists(data, limit = 4) {
       top: c.tracks.slice(0, 3).map(t => ({ name: String(t?.first ?? ''), artist: String(t?.second ?? '') })).filter(t => t.name),
     }));
 }
+
+/**
+ * Likes made while NetEase could not be reached wait in `pending` ({ id: true|false })
+ * until they are sent. Until then they win over the account's list, so a heart taken
+ * off offline does not come back on the next sync (and one added stays).
+ */
+export function applyPendingLikes(favMap, pending) {
+  const out = { ...(favMap || {}) };
+  for (const [id, like] of Object.entries(pending || {})) {
+    if (like) out[id] = out[id] ? { ...out[id], remote: false } : { id: Number(id), remote: false };
+    else delete out[id];
+  }
+  return out;
+}

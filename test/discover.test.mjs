@@ -111,3 +111,16 @@ test('shapeToplists keeps the official charts with a song preview', async () => 
   assert.deepEqual(shapeToplists({}), []);
   assert.equal(shapeToplists({ list: Array(9).fill({ id: 1, name: 'a', tracks: [{ first: 'b' }] }) }).length, 4);
 });
+
+test('applyPendingLikes keeps offline hearts over the account list until they are sent', async () => {
+  const { applyPendingLikes, mergeLikes } = await import('../app/discover.js');
+  const fav = { 1: { id: 1, name: 'a', remote: true }, 2: { id: 2, remote: true } };
+  // Song 3 liked offline, song 2 unliked offline; the account still lists 1 and 2.
+  const merged = applyPendingLikes(mergeLikes(fav, [1, 2]), { 3: true, 2: false });
+  assert.deepEqual(Object.keys(merged).sort(), ['1', '3']);
+  assert.equal(merged[3].remote, false);
+  assert.equal(merged[1].name, 'a');
+  // An offline like of a song that already had a local entry keeps its details.
+  assert.equal(applyPendingLikes({ 5: { id: 5, name: 'x', remote: true } }, { 5: true })[5].name, 'x');
+  assert.deepEqual(applyPendingLikes(null, null), {});
+});

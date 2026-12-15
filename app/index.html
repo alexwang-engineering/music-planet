@@ -2780,7 +2780,7 @@ import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
 import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes, countdownAt } from './lyrics.js';
 import { extractPalette } from './palette.js';
 import { mixScene } from './colour-mixer.js';
-import { bestOf, UrlCache, QUALITY_PREFS, levelsFor, qualityOf } from './song-loader.js';
+import { bestOf, UrlCache, QUALITY_PREFS, levelsFor, qualityOf, isUnreachable } from './song-loader.js';
 import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP } from './crossfade.js';
 import { createGalaxy, createAurora, easePresence } from './visual-modes.js';
 import { FluidSpin } from './fluid-drag.js';
@@ -2789,7 +2789,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, applyPendingLikes, shapeToplists, recordSongs, heartbeatQueue } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
@@ -6652,9 +6652,10 @@ function toggleLikeFor(song) {
   updateLikeUI();
   showToast(liked ? '已加入喜欢 ♥' : '已取消喜欢');
   if (sessionCookie) {
-    api(`/like?id=${song.id}&like=${liked}&timestamp=${Date.now()}`)
-      .then(() => { if (liked && favMap[song.id]) { favMap[song.id].remote = true; saveFavs(); } })
-      .catch(() => {});
+    pushLike(song.id, liked).then(r => {
+      if (r === 'waiting') showToast(`${liked ? '已加入喜欢 ♥' : '已取消喜欢'}，网络恢复后同步到网易云`);
+      else if (r === 'refused') showToast(liked ? '网易云没有接受这次「喜欢」，只记在了本机' : '网易云没有接受这次「取消喜欢」');
+    });
   }
 }
 document.getElementById('ctx-menu').addEventListener('click', (e) => {
@@ -8123,12 +8124,39 @@ document.getElementById('btn-mute').addEventListener('click', toggleMute);
 let favMap = JSON.parse(localStorage.getItem('mp_favs') || '{}');
 
 function saveFavs() { try { localStorage.setItem('mp_favs', JSON.stringify(favMap)); } catch (_) {} }
+// Hearts changed while NetEase could not be reached: { songId: true (like) | false (unlike) },
+// sent when the network is back (on the next sync, or when the system says it is online).
+let likePending = (() => { try { return JSON.parse(localStorage.getItem('mp_like_pending') || '{}'); } catch { return {}; } })();
+function savePending() { try { localStorage.setItem('mp_like_pending', JSON.stringify(likePending)); } catch (_) {} }
+// Sends one heart to NetEase. Returns 'sent', 'waiting' (no network: kept for later) or 'refused'.
+async function pushLike(id, like) {
+  try {
+    await api(`/like?id=${id}&like=${like}&timestamp=${Date.now()}`);
+    delete likePending[id]; savePending();
+    if (like && favMap[id]) { favMap[id].remote = true; saveFavs(); }
+    return 'sent';
+  } catch (e) {
+    if (isUnreachable(e)) { likePending[id] = like; savePending(); return 'waiting'; }
+    delete likePending[id]; savePending();
+    console.warn('like refused', id, e);
+    return 'refused';
+  }
+}
+let _flushingLikes = null;
+function flushLikes() {
+  if (!sessionCookie || !Object.keys(likePending).length) return Promise.resolve();
+  return _flushingLikes ||= (async () => {
+    for (const [id, like] of Object.entries(likePending)) if (await pushLike(id, like) === 'waiting') break;
+  })().finally(() => { _flushingLikes = null; });
+}
+window.addEventListener('online', () => { flushLikes(); });
 // The hearts match the account: songs liked on the phone show as liked here too.
 async function syncLikes(uid) {
   try {
+    await flushLikes();
     const data = await api(`/likelist?uid=${uid}&timestamp=${Date.now()}`);
     if (!Array.isArray(data?.ids)) return;
-    favMap = mergeLikes(favMap, data.ids);
+    favMap = applyPendingLikes(mergeLikes(favMap, data.ids), likePending);
     saveFavs();
     updateLikeUI();
   } catch (_) { /* offline: keep the hearts we have */ }
@@ -9508,7 +9536,8 @@ async function logout() {
   sessionCookie = '';
   userUid = null; userProfile = null; userPlaylists = [];
   clearInterval(refreshTimer);
-  for (const k of ['netease_cookie', 'mp_playlists', 'mp_pl_last']) localStorage.removeItem(k);
+  for (const k of ['netease_cookie', 'mp_playlists', 'mp_pl_last', 'mp_like_pending']) localStorage.removeItem(k);
+  likePending = {};   // hearts waiting to be sent belong to the account that made them
   if (fm.on) setFm(false);
   const btn = document.getElementById('login-btn');
   btn.textContent = '登录';
