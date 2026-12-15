@@ -6824,6 +6824,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   lyricOffset.load(songId);
   renderLyrics([], undefined, undefined, '');   // loading: say nothing yet
 
+  setBuffering(true, { loading: true });   // shows after 0.6 s if the song has not started by then
   const urlP = getSongUrl(songId).catch(() => null);
   const detailP = cachedOnce(_detailCache, songId, getSongDetail).catch(() => null);
   const lyricP = cachedOnce(_lyricCache, songId, getLyric).catch(() => ({ lrc: '', tlyric: '', yrc: '' }));
@@ -6926,6 +6927,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     } else showToast('这首歌没能加载出来，请稍后再试');
   } finally {
     if (_startInFlight === token) _startInFlight = 0;
+    // This start ended without the song playing (no link, offline, an error): stop showing it loading.
+    if (current() && !started) setBuffering(false);
   }
 }
 
@@ -6954,7 +6957,8 @@ onDeck('timeupdate', () => {
   if (bar.getAttribute('aria-valuenow') !== String(now) || bar.getAttribute('aria-valuemax') !== String(Math.floor(dur))) {
     bar.setAttribute('aria-valuemax', String(Math.floor(dur)));
     bar.setAttribute('aria-valuenow', String(now));
-    bar.setAttribute('aria-valuetext', dur > 0 ? `${formatTime(audio.currentTime)} / ${formatTime(dur)}` : formatTime(audio.currentTime));
+    if (!bar.hasAttribute('aria-busy'))   // while buffering or loading, the value says so
+      bar.setAttribute('aria-valuetext', dur > 0 ? `${formatTime(audio.currentTime)} / ${formatTime(dur)}` : formatTime(audio.currentTime));
   }
 });
 
@@ -6973,15 +6977,24 @@ onDeck('play', () => {
 // Buffering: the stream ran dry (slow or lost network). Shown after 0.6 s, so the
 // short waits at a song's start or after a seek do not flicker.
 let _bufferTimer = 0;
-function setBuffering(on) {
+// loading: a chosen song is still fetching its link or first audio (the deck playing it
+// is not `audio` yet, so the paused/readyState check does not apply).
+function setBuffering(on, { loading = false } = {}) {
   clearTimeout(_bufferTimer);
   const bar = document.getElementById('progress-bar-wrap');
-  if (!on) { bar.classList.remove('buffering'); bar.removeAttribute('aria-busy'); return; }
+  if (!on) {
+    if (!bar.hasAttribute('aria-busy')) return;
+    bar.classList.remove('buffering');
+    bar.removeAttribute('aria-busy');
+    const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+    bar.setAttribute('aria-valuetext', dur > 0 ? `${formatTime(audio.currentTime)} / ${formatTime(dur)}` : formatTime(audio.currentTime));
+    return;
+  }
   _bufferTimer = setTimeout(() => {
-    if (audio.paused || audio.readyState >= 3) return;
+    if (!loading && (audio.paused || audio.readyState >= 3)) return;
     bar.classList.add('buffering');
     bar.setAttribute('aria-busy', 'true');
-    bar.setAttribute('aria-valuetext', `${formatTime(audio.currentTime)}，缓冲中`);
+    bar.setAttribute('aria-valuetext', loading ? '正在加载这首歌' : `${formatTime(audio.currentTime)}，缓冲中`);
   }, 600);
 }
 onDeck('waiting', () => setBuffering(true));
