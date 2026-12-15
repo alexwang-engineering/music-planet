@@ -2291,6 +2291,10 @@
   #pl-head.albums-mode .pl-actions, #pl-head.albums-mode .pl-filter { display: none; }
   .artist-albums { padding-top: 12px; }
   .album-meta { margin-top: 2px; font-size: 11px; color: var(--ink-3); }
+  .song-item.lyric-hit { height: auto; min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
+  .lyric-hit .song-info { min-width: 0; }
+  .lyric-hit .lyric-snippet { margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--ink-2, rgba(255,255,255,0.7)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lyric-hit .lyric-snippet span { color: var(--accent2, #b070ff); }
   .song-reason { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: 10.5px; line-height: 15px;
     color: var(--accent2, #b070ff); background: rgba(255,255,255,0.07); vertical-align: 1px; }
 
@@ -2795,7 +2799,7 @@ import { drawLyricCard } from './lyric-card.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
-import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.js';
+import { pickArtist, shapePlaylists, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent } from './queue-ops.js';
@@ -8331,15 +8335,35 @@ function releaseSearchHost() {
   document.getElementById('playlist-wrap').classList.remove('pl-open');
 }
 
+// Plays a song found by its lyrics, from the line that was searched: once the
+// song's timed lyrics are in, jump to that line (a short wait; otherwise it plays from the start).
+let _lyricStart = 0;
+function playFromLyricLine(songs, i, line) {
+  const song = songs[i], my = ++_lyricStart, until = Date.now() + 8000;
+  playFromBrowse(songs, i);
+  const tick = () => {
+    if (my !== _lyricStart || Date.now() > until) return;
+    const cur = currentSong();
+    if (String(cur?.id) !== String(song.id)) { if (cur && Date.now() > until - 6000) return; setTimeout(tick, 150); return; }
+    if (!state.lyrics.length || !lyricView.els.length || audio.readyState < 1) { setTimeout(tick, 150); return; }
+    const at = lyricLineIndex(state.lyrics, line);
+    if (at >= 0 && lyricView.els[at]) lyricView.els[at].click();
+  };
+  setTimeout(tick, 150);
+}
+
 async function searchExtras(q) {
   const kw = encodeURIComponent(q);
-  const [ar, pl] = await Promise.allSettled([
+  const [ar, pl, ly] = await Promise.allSettled([
     api(`/cloudsearch?keywords=${kw}&limit=3&type=100`),
     api(`/cloudsearch?keywords=${kw}&limit=6&type=1000`),
+    // A phrase may be a line you remember: ask which songs sing it.
+    looksLikeLyric(q) ? api(`/cloudsearch?keywords=${kw}&limit=10&type=1006`) : Promise.resolve(null),
   ]);
   return {
     artist: ar.status === 'fulfilled' ? pickArtist(q, ar.value?.result?.artists) : null,
     playlists: pl.status === 'fulfilled' ? shapePlaylists(pl.value?.result?.playlists) : [],
+    lyrics: ly.status === 'fulfilled' ? lyricHits(ly.value, q) : [],
   };
 }
 
@@ -8347,12 +8371,12 @@ function showSearchResults() {
   const wrap = document.getElementById('playlist-wrap');
   const r = _lastSearch;
   if (!r) return;
-  const { artist, playlists = [] } = r.extras || {};
-  if (!r.songs.length && !artist && !playlists.length) {
+  const { artist, playlists = [], lyrics = [] } = r.extras || {};
+  if (!r.songs.length && !artist && !playlists.length && !lyrics.length) {
     wrap.innerHTML = `<div id="empty-state"><span style="color:rgba(255,255,255,0.35);font-size:13px">没有找到 "${escHtml(r.q)}"</span></div>`;
     return;
   }
-  if (r.songs.length) renderPlaylist(r.songs, artist || playlists.length ? '单曲' : '搜索结果');
+  if (r.songs.length) renderPlaylist(r.songs, artist || playlists.length || lyrics.length ? '单曲' : '搜索结果');
   else wrap.innerHTML = '';
   const top = document.createDocumentFragment();
   if (artist) {
@@ -8370,6 +8394,32 @@ function showSearchResults() {
     const open = (playNow) => openArtist(artist.id, artist.name, pic).then(() => { if (playNow && plView.id === 'artist-' + artist.id && plView.shown.length) playFromBrowse(plView.shown, 0); });
     card.addEventListener('click', (e) => open(!!e.target.closest('.artist-play')));
     top.appendChild(card);
+  }
+  if (lyrics.length) {
+    // 歌词里有…: the line that matched under each song; playing one starts at that line.
+    const label = document.createElement('div');
+    label.className = 'section-label';
+    const said = r.q.length > 14 ? r.q.slice(0, 13) + '…' : r.q;
+    label.textContent = `歌词里有「${said}」`;
+    top.appendChild(label);
+    const songs = lyrics.map(h => h.song);
+    lyrics.forEach((hit, i) => {
+      const song = hit.song;
+      const pic = song.al?.picUrl || song.album?.picUrl || '';
+      const div = document.createElement('div');
+      div.className = 'song-item lyric-hit';
+      div.dataset.songId = song.id;
+      div.innerHTML = `
+        ${pic ? `<img class="song-thumb" src="${escHtml(pic)}?param=80y80" alt="" loading="lazy">` : '<div class="song-thumb-placeholder"></div>'}
+        <div class="song-info">
+          <div class="song-name">${escHtml(song.name || '')}</div>
+          <div class="song-artist">${escHtml((song.ar || song.artists || []).map(a => a.name).join(' / '))}</div>
+          <div class="lyric-snippet"><span aria-hidden="true">♪ </span>${escHtml(hit.line)}</div>
+        </div>`;
+      div.title = '从这句开始播放';
+      bindSongItem(div, song, () => playFromLyricLine(songs, i, hit.line));
+      top.appendChild(div);
+    });
   }
   if (playlists.length) {
     const label = document.createElement('div');

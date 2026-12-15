@@ -45,3 +45,53 @@ export function shapeArtistAlbums(data) {
     more: !!data?.more,
   };
 }
+
+// 歌词里有…: songs found by a line of their lyrics (/cloudsearch type=1006).
+// Punctuation and spacing are ignored when matching, so 「你说 把爱渐渐放下会走更远」
+// finds 「你说把爱渐渐 放下会走更远」.
+const loose = t => String(t || '').toLowerCase().normalize('NFKC').replace(/<\/?b>/g, '').replace(/[\s\p{P}\p{S}]/gu, '');
+
+/** Worth asking for lyric hits: a phrase, not a name (4+ CJK characters, or 3+ words). */
+export function looksLikeLyric(q) {
+  const s = String(q || '').trim();
+  const cjk = (s.match(/[぀-ヿ㐀-鿿가-힯]/g) || []).length;
+  return cjk >= 4 || s.split(/\s+/).filter(w => /[a-z0-9]/i.test(w)).length >= 3;
+}
+
+// The lyrics' lines, from any shape NetEase answers with: { txt }, a string, or an array of lines.
+function lyricLines(lyrics) {
+  const raw = Array.isArray(lyrics) ? lyrics.join('\n') : typeof lyrics === 'string' ? lyrics : lyrics?.txt || '';
+  return raw.replace(/<\/?b>/g, '').replace(/\[[^\]]*\]/g, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+}
+
+/** The line (or two lines, joined by " / ") that holds the query, or ''. */
+export function matchedLine(lyrics, q) {
+  const want = loose(q);
+  if (!want) return '';
+  const lines = lyricLines(lyrics);
+  const i = lines.findIndex(l => loose(l).includes(want));
+  if (i >= 0) return lines[i];
+  for (let k = 0; k + 1 < lines.length; k++) if (loose(lines[k] + lines[k + 1]).includes(want)) return `${lines[k]} / ${lines[k + 1]}`;
+  return '';
+}
+
+/** /cloudsearch type=1006 → [{ song, line }] for songs whose lyrics really hold the query. */
+export function lyricHits(data, q, limit = 5) {
+  const seen = new Set(), out = [];
+  for (const s of data?.result?.songs || []) {
+    if (!s || s.id == null || seen.has(String(s.id))) continue;
+    const line = matchedLine(s.lyrics, q);
+    if (!line) continue;
+    seen.add(String(s.id));
+    out.push({ song: s, line });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** Where to start playing: the first timed lyric line that matches `line` (its first half if two). */
+export function lyricLineIndex(timed, line) {
+  const want = loose(String(line || '').split(' / ')[0]);
+  if (!want) return -1;
+  return (timed || []).findIndex(l => l && l.text && (loose(l.text) === want || loose(l.text).includes(want)));
+}
