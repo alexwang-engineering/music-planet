@@ -2456,7 +2456,7 @@
       <button type="button" id="login-hint-btn">扫码登录</button>
     </div>
     <div id="panel-tabs" class="hidden">
-    <button class="panel-tab active" id="tab-search">搜索结果</button>
+    <button class="panel-tab active" id="tab-search" aria-current="true">搜索结果</button>
     <button class="panel-tab" id="tab-discover">为你推荐</button>
     <button class="panel-tab" id="tab-mylist">我的歌单</button>
   </div>
@@ -2600,23 +2600,23 @@
 
 <!-- VISUAL MODE PANEL -->
 <div id="visual-panel" class="hidden" role="region" aria-label="视觉模式">
-  <button class="visual-option active" data-visual="planet">
+  <button class="visual-option active" data-visual="planet" aria-pressed="true">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4.5"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-20 12 12)"/></svg>
     <span>星球</span>
   </button>
-  <button class="visual-option" data-visual="liquidAura">
+  <button class="visual-option" data-visual="liquidAura" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3c0 5-8 8-8 12a8 8 0 0016 0c0-4-8-7-8-12z"/></svg>
     <span>流光</span>
   </button>
-  <button class="visual-option" data-visual="galaxy">
+  <button class="visual-option" data-visual="galaxy" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 7.5c3 0 5.5 1.6 6.5 4"/><path d="M12 16.5c-3 0-5.5-1.6-6.5-4"/><path d="M16.5 12c0 3-1.6 5.5-4 6.5"/><path d="M7.5 12c0-3 1.6-5.5 4-6.5"/></svg>
     <span>星系</span>
   </button>
-  <button class="visual-option" data-visual="aurora">
+  <button class="visual-option" data-visual="aurora" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c3-3 6 3 9 0s6-3 9 0"/><path d="M5 10v7M9 11.5v6.5M13 10.5v8M17 9v8"/></svg>
     <span>极光</span>
   </button>
-  <button class="visual-option" data-visual="anime">
+  <button class="visual-option" data-visual="anime" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4c1.4 2.6 1.4 4.6 0 6.2C10.6 8.6 10.6 6.6 12 4z"/><path d="M19.6 9.5c-1.7 2.4-3.5 3.3-5.6 2.7 1-1.9 2.8-2.9 5.6-2.7z"/><path d="M4.4 9.5c2.8-.2 4.6.8 5.6 2.7-2.1.6-3.9-.3-5.6-2.7z"/><path d="M8 18.6c.4-2.9 1.7-4.4 3.8-4.6-.2 2.2-1.5 3.8-3.8 4.6z"/><path d="M16 18.6c-2.3-.8-3.6-2.4-3.8-4.6 2.1.2 3.4 1.7 3.8 4.6z"/></svg>
     <span>动漫</span>
   </button>
@@ -6266,7 +6266,10 @@ function updatePlaylistActive(idx) {
   // if it happens to be visible", regardless of order.
   const curId = state.playlist[idx]?.id;
   document.querySelectorAll('.song-item').forEach((el) => {
-    el.classList.toggle('active', curId != null && String(el.dataset.songId) === String(curId));
+    const on = curId != null && String(el.dataset.songId) === String(curId);
+    el.classList.toggle('active', on);
+    // The playing song's row says so to screen readers too.
+    if (on) el.setAttribute('aria-current', 'true'); else if (el.hasAttribute('aria-current')) el.removeAttribute('aria-current');
   });
   if (typeof updatePlaylistLocate === 'function' && document.getElementById('pl-locate')) updatePlaylistLocate();
 }
@@ -7323,8 +7326,9 @@ function applyVisualMode(mode, silent = false) {
   if (mode === 'wave' || mode === 'bars') mode = 'planet';
   if (!VISUAL_MODE_LABELS[mode]) mode = 'planet';
   state.visualMode = mode;
-  document.querySelectorAll('.visual-option').forEach(btn => {
+  document.querySelectorAll('.visual-option[data-visual]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.visual === mode);
+    btn.setAttribute('aria-pressed', String(btn.dataset.visual === mode));
   });
   const visualBtn = document.getElementById('btn-visual');
   if (visualBtn) {
@@ -7567,7 +7571,10 @@ function applySpeed(rate, { silent = false, pitch = playSpeed.pitch } = {}) {
   // what they see ("1.25×") as well as what it is (WCAG 2.5.3).
   btn.setAttribute('aria-label', `${speedLabel(playSpeed.rate)} 速度与音效`);
   btn.classList.toggle('active', playSpeed.rate !== 1);
-  document.querySelectorAll('#speed-panel .speeds .visual-option').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === playSpeed.rate));
+  document.querySelectorAll('#speed-panel .speeds .visual-option').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.speed) === playSpeed.rate);
+    b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === playSpeed.rate));
+  });
   document.getElementById('speed-pitch-box').checked = playSpeed.pitch;
   if (!silent) showToast(playSpeed.rate === 1 ? '原速' : `${playSpeed.rate < 1 ? '放慢' : '加快'} ${speedLabel(playSpeed.rate)}`);
 }
@@ -9034,7 +9041,10 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
 const TABS = { search: 'playlist-wrap', discover: 'discover-wrap', mylist: 'mylist-wrap' };
 function showTab(name) {
   for (const [k, wrapId] of Object.entries(TABS)) {
-    document.getElementById('tab-' + k).classList.toggle('active', k === name);
+    const tab = document.getElementById('tab-' + k);
+    tab.classList.toggle('active', k === name);
+    // Which list is on show, for screen readers too (the pill behind it is only visual).
+    if (k === name) tab.setAttribute('aria-current', 'true'); else tab.removeAttribute('aria-current');
     document.getElementById(wrapId).style.display = k === name ? 'block' : 'none';
   }
   document.getElementById('panel-tabs').dataset.tab = name;
