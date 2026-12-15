@@ -30,3 +30,17 @@ export function clearExceptCurrent(list, current) {
   if (current < 0 || current >= list.length) return { list: [], current: -1 };
   return { list: [list[current]], current: 0 };
 }
+
+/**
+ * Which part of a long queue to save for the next launch, when only `cap` songs
+ * fit. The window always holds the playing song: a fifth of the room goes to
+ * songs already played (so 上一首 still works), the rest to what comes next.
+ * Returns the slice bounds and the playing song's index inside the slice.
+ */
+export function resumeWindow(length, current, cap) {
+  if (length <= 0 || cap <= 0) return { start: 0, end: 0, current: -1 };
+  const cur = Math.max(0, Math.min(length - 1, current));
+  if (length <= cap) return { start: 0, end: length, current: cur };
+  const start = Math.max(0, Math.min(cur - Math.floor(cap / 5), length - cap));
+  return { start, end: start + cap, current: cur - start };
+}

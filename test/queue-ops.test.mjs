@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { removeAt, moveItem, clearExceptCurrent } from '../app/queue-ops.js';
+import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from '../app/queue-ops.js';
 
 const q = ['a', 'b', 'c', 'd', 'e'];
 const playing = r => r.list[r.current];
@@ -31,4 +31,27 @@ test('moveItem reorders and the playing song stays the playing song', () => {
 test('clearExceptCurrent keeps only the playing song', () => {
   assert.deepEqual(clearExceptCurrent(q, 3), { list: ['d'], current: 0 });
   assert.deepEqual(clearExceptCurrent(q, -1), { list: [], current: -1 });
+});
+
+test('resumeWindow keeps a short queue whole', () => {
+  assert.deepEqual(resumeWindow(30, 12, 500), { start: 0, end: 30, current: 12 });
+});
+
+test('resumeWindow keeps the playing song when it is past the cap', () => {
+  // Song 800 of a 2350-song playlist: the old code saved songs 0-499 and
+  // reopened on song 499.
+  const w = resumeWindow(2350, 800, 500);
+  assert.equal(w.end - w.start, 500);
+  assert.equal(w.start + w.current, 800);
+  assert.equal(w.current, 100);   // a fifth of the room is history
+});
+
+test('resumeWindow near either end of a long queue', () => {
+  assert.deepEqual(resumeWindow(2350, 20, 500), { start: 0, end: 500, current: 20 });
+  const tail = resumeWindow(2350, 2349, 500);
+  assert.deepEqual(tail, { start: 1850, end: 2350, current: 499 });
+});
+
+test('resumeWindow with nothing to save', () => {
+  assert.equal(resumeWindow(0, 0, 500).current, -1);
 });
