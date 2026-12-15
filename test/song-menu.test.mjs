@@ -21,7 +21,7 @@ test('ownPlaylists keeps the playlists the user made, not followed ones or 我�
 
 test('a logged-in song menu offers queue, like, collect, album, artist and link', () => {
   const items = songMenuItems(song, { loggedIn: true, playlists: [{ id: 1 }] });
-  assert.deepEqual(acts(items), ['playnext', 'addqueue', '|', 'like', 'collect', '|', 'album', 'artist', '|', 'copylink']);
+  assert.deepEqual(acts(items), ['playnext', 'addqueue', '|', 'like', 'collect', '|', 'similar', 'album', 'artist', '|', 'copylink']);
   assert.equal(items.find(i => i.act === 'album').label, '专辑：叶惠美');
   assert.equal(items.find(i => i.act === 'artist').label, '歌手：周杰伦');
   assert.equal(items.find(i => i.act === 'like').label, '喜欢');
