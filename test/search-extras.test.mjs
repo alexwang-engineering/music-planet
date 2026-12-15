@@ -61,3 +61,12 @@ test('albumFacts: Beijing release date, label, kind, one paragraph per line', as
   assert.equal(albumFacts({ type: 'EP/Single' }).facts, 'EP/Single');
   assert.deepEqual(albumFacts(null), { year: '', facts: '', desc: '' });
 });
+
+test('artistIntro: brief first, then titled sections, no repeat of the brief', async () => {
+  const { artistIntro } = await import('../app/search-extras.js');
+  assert.deepEqual(artistIntro({ briefDesc: '台湾歌手。\r\n\r\n', introduction: [{ ti: '个人经历', txt: '2000年发行首张专辑。\n\n\n之后……' }, { ti: '空', txt: '' }] }),
+    { desc: '台湾歌手。\n个人经历：2000年发行首张专辑。\n之后……' });
+  assert.deepEqual(artistIntro({ briefDesc: '一句话。', introduction: [{ ti: '', txt: '一句话。' }] }), { desc: '一句话。' });
+  assert.deepEqual(artistIntro({ introduction: [{ ti: '简介', txt: 'x' }] }), { desc: '简介：x' });
+  assert.deepEqual(artistIntro(null), { desc: '' });
+});
