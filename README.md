@@ -85,6 +85,8 @@ warning. To update later: `git pull && npm run install:mac`.
 - **听歌排行** at the top of 我的歌单: the songs you played most in the last week or of all time, opened like a playlist (play all, shuffle, search, sort), with how many times you played each. If the ranking is private in NetEase's settings, it says so.
 
   ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
+- **本地音乐.** Drop songs from the computer onto the window (or 本地文件… in the queue) and they play next, with the visuals, crossfades and everything else. Title, artist, album and cover come from the file's own tags (ID3 in MP3, Vorbis comments in FLAC; old GBK-encoded Chinese tags read correctly), or from a name like `周杰伦 - 晴天.mp3`. A `.lrc` with the same name dropped along with it (UTF-8 or GBK), or timed lyrics inside the tags, scroll like NetEase lyrics. Files are not copied: they stay for this session only, so they are left out of 最近播放 and the queue restored at the next start. ♥, comments and the NetEase song menu items don't apply to them (`app/local-files.js`).
+
 - **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with two tabs: 热门 50 首, and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. Arrow keys switch the tabs.
 
   ![歌手 page: 热门 50 首 (left) and 专辑 (right)](docs/media/artist-page.jpg)
