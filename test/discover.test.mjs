@@ -61,3 +61,19 @@ test('mergeLikes adds hearts from the account and removes ones taken back there'
   assert.equal(out[3].remote, undefined);
   assert.deepEqual(mergeLikes(null, null), {});
 });
+
+test('recordSongs reads the week or all-time ranking in order', async () => {
+  const { recordSongs } = await import('../app/discover.js');
+  const song = (id) => ({ id, name: 'S' + id, ar: [{ id: 1, name: 'A' }], al: { id: 2, name: 'Al', picUrl: 'p' }, dt: 1000 });
+  const data = {
+    weekData: [{ playCount: 0, score: 100, song: song(3) }, { playCount: 0, score: 80, song: song(1) }],
+    allData: [{ playCount: 23, score: 100, song: song(1) }, { playCount: 5, song: song(2) }, { playCount: 5, song: song(2) }, { song: null }],
+  };
+  const week = recordSongs(data, true);
+  assert.deepEqual(week.map(s => s.id), [3, 1]);
+  assert.equal(week[0].reason, undefined, 'no count for the week');
+  const all = recordSongs(data, false);
+  assert.deepEqual(all.map(s => s.id), [1, 2], 'duplicates and empty items dropped');
+  assert.equal(all[0].reason, '听了 23 次');
+  assert.deepEqual(recordSongs({ code: -2 }, true), []);
+});

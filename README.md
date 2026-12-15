@@ -63,6 +63,9 @@ warning. To update later: `git pull && npm run install:mac`.
 - **为你推荐** (a tab next to 我的歌单, once logged in): 私人 FM that plays on and on in your taste, with 不喜欢 to skip a song and steer it (FM picks up again after a restart); 每日推荐 in the same browser as your playlists (search, sort, shuffle, and NetEase's reason for each pick); and today's recommended playlists. Hearts now match your account, so songs liked on your phone show as liked here too.
 
   ![为你推荐: 私人 FM (left) and 每日推荐 (right)](docs/media/for-you.jpg)
+- **听歌排行** at the top of 我的歌单: the songs you played most in the last week or of all time, opened like a playlist (play all, shuffle, search, sort), with how many times you played each. If the ranking is private in NetEase's settings, it says so.
+
+  ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
 - **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing: the most-liked hot comments with the comment they replied to, or the newest ones when a song has no hot comments yet. It follows the song as it changes. (Screenshot: sample comments from a test server.)
 
   ![热评 panel](docs/media/comments.jpg)

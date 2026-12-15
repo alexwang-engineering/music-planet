@@ -87,3 +87,20 @@ export function mergeLikes(favMap, ids) {
   for (const id of remote) if (!out[id]) out[id] = { id: Number(id), remote: true };
   return out;
 }
+
+/**
+ * 听歌排行 (/user/record): your most played songs, most played first. type 1 is the
+ * last week (weekData), type 0 all time (allData). NetEase gives a play count for all
+ * time only; it becomes the line under the song ("听了 23 次").
+ */
+export function recordSongs(data, week) {
+  const list = (week ? data?.weekData : data?.allData) || [];
+  const seen = new Set();
+  return list.map(item => {
+    const s = normaliseSong(item?.song);
+    if (!s || seen.has(String(s.id))) return null;
+    seen.add(String(s.id));
+    if (item.playCount > 0) s.reason = `听了 ${item.playCount} 次`;
+    return s;
+  }).filter(Boolean);
+}
