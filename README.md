@@ -63,6 +63,9 @@ warning. To update later: `git pull && npm run install:mac`.
 - **为你推荐** (a tab next to 我的歌单, once logged in): 私人 FM that plays on and on in your taste, with 不喜欢 to skip a song and steer it (FM picks up again after a restart); 每日推荐 in the same browser as your playlists (search, sort, shuffle, and NetEase's reason for each pick); and today's recommended playlists. Hearts now match your account, so songs liked on your phone show as liked here too.
 
   ![为你推荐: 私人 FM (left) and 每日推荐 (right)](docs/media/for-you.jpg)
+- **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), the song's album, its artists' top songs, and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.)
+
+  ![The song menu, and 收藏到歌单](docs/media/song-menu.jpg)
 - **Edit the queue.** The queue (dock list button) shows how many songs it holds. Hover a song for × to remove it, drag songs to reorder them, or 清空 to keep only the song that is playing. From the keyboard: Alt+↑/↓ moves the focused song, Delete removes it. The song that is playing keeps playing whatever moves.
 
   ![The play queue](docs/media/queue-edit.jpg)
