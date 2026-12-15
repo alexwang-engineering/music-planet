@@ -2,7 +2,9 @@
 // NetEase service) in Chromium at the desktop app's narrowest window (1100 px,
 // main.js minWidth) and at 1280 px, with each
 // panel people open: visual modes, speed and sound, the tempo tuner and the
-// queue. Fails on any WCAG 2.x A/AA finding and on Label in Name
+// queue; then keyboard journeys at 1280 px (Space on a focused button,
+// mute, the progress slider, playing from the queue). Fails on any WCAG 2.x
+// A/AA finding and on Label in Name
 // (WCAG 2.5.3), which axe leaves off by default.
 //
 //   npm ci --prefix tools/a11y && (cd tools/a11y && npx playwright install chromium)
@@ -71,6 +73,57 @@ for (const width of [1100, 1280]) {
     found.push(...v)
     if (button) { await page.click(button); await page.waitForTimeout(200) }
   }
+  await context.close()
+}
+
+// Keyboard journeys (the demo player at 1280 px): things axe can't see.
+{
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  await context.route(url => !url.href.startsWith(base), route => route.abort())
+  // Count play() calls instead of playing sound.
+  await context.addInitScript(() => { window.__plays = 0; HTMLMediaElement.prototype.play = function () { window.__plays++; return Promise.resolve() } })
+  const page = await context.newPage()
+  await page.goto(base + 'index.html?demo', { waitUntil: 'load' })
+  await page.waitForTimeout(800)
+  const expect = (ok, what) => { console.log(`${ok ? '✓' : '✗'} keyboard: ${what}`); if (!ok) found.push(`keyboard: ${what}`) }
+  const open = id => page.evaluate(id => !document.getElementById(id).classList.contains('hidden'), id)
+  // Each journey reports a failure instead of stopping the rest.
+  const step = async (what, fn) => { try { await fn() } catch (e) { expect(false, `${what} (${e.message.split('\n')[0]})`) } }
+  page.setDefaultTimeout(5000)
+
+  await step('Space on a focused button', async () => {
+  await page.focus('#btn-visual')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(300)
+  expect(await open('visual-panel') && await page.evaluate(() => window.__plays) === 0, 'Space presses the focused 视觉模式 button (and does not start the music)')
+  await page.keyboard.press('Escape')
+  await page.focus('#btn-visual')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(200)
+  })
+
+  await step('mute button', async () => {
+  await page.focus('#btn-mute')
+  await page.keyboard.press('Enter')
+  expect(await page.getAttribute('#btn-mute', 'aria-pressed') === 'true', 'Enter on 静音 mutes')
+  await page.keyboard.press('Enter')
+  })
+
+  expect(await page.getAttribute('#progress-bar-wrap', 'role') === 'slider' && await page.getAttribute('#progress-bar-wrap', 'tabindex') === '0', 'the progress bar is a focusable slider')
+
+  await step('queue from the keyboard', async () => {
+  await page.click('#btn-play-pause')
+  await page.waitForTimeout(500)
+  await page.focus('#btn-queue')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  const second = page.locator('#queue-list .queue-item').nth(1)
+  const before = await page.textContent('#bar-title')
+  await second.focus()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(500)
+  expect(await second.evaluate(e => e.tagName) === 'BUTTON' && (await page.textContent('#bar-title')) !== before, 'Tab to a queue item and Enter plays it')
+  })
   await context.close()
 }
 await browser.close()
