@@ -2338,8 +2338,14 @@
   }
   #comments-panel.hidden { transform: translateY(16px); opacity: 0; pointer-events: none; visibility: hidden; }
   /* visibility: a closed panel's buttons and text must not stay in the Tab order or be read out.
-     Transitioning it with the fade keeps the panel visible until the fade has finished. */
-  #queue-panel, #comments-panel { transition-property: transform, opacity, visibility; }
+     Opening shows it at once (focus can move in on the very next key, even before the first
+     frame of the fade); closing hides it only once the fade has finished. A transitioned
+     visibility would stay "hidden" until the fade's first frame, which on a busy machine
+     swallowed the focus move into the queue. */
+  #queue-panel { transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.28s, visibility 0s linear 0s; }
+  #queue-panel.hidden { transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.28s, visibility 0s linear 0.28s; }
+  #comments-panel { transition: transform 0.28s var(--ease, ease), opacity 0.28s, visibility 0s linear 0s; }
+  #comments-panel.hidden { transition: transform 0.28s var(--ease, ease), opacity 0.28s, visibility 0s linear 0.28s; }
   #comments-panel .queue-header span { text-transform: none; letter-spacing: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #comments-close { background: none; border: none; color: var(--ink-3); font-size: 20px; cursor: pointer; line-height: 1; padding: 0 2px; }
   #comments-close:hover { color: var(--ink-1); }
