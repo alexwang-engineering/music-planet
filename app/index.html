@@ -7162,7 +7162,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       if (opts.startAt < (incoming.duration || Infinity) - 2) incoming.currentTime = opts.startAt;
     }
     let playErr = null;
-    await incoming.play().catch(e => { playErr = e; });
+    // opts.paused: load and show the song, ready on 播放, without playing it.
+    if (!opts.paused) await incoming.play().catch(e => { playErr = e; });
     if (!current()) { releaseDeck(incoming); return; }
     if (playErr) throw playErr;
 
@@ -7998,6 +7999,7 @@ function saveResume() {
       queue,
       idx: win.current,
       time: Math.floor(audio.currentTime),
+      paused: audio.paused || undefined,
       fm: fm.on || undefined,
     }));
   } catch (_) { /* quota exceeded — skip this save */ }
@@ -8041,7 +8043,8 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
     if (resume.fm && !DEMO) setFm(true);   // FM carries on where it left off
     const rIdx = Math.min(Math.max(resume.idx ?? 0, 0), rQueue.length - 1);
     const t = resume.time || 0;
-    setTimeout(() => playIndex(rIdx, 0, { startAt: t > 3 ? t : 0 }), 800);
+    // Paused when the app was closed: reopen paused, as NetEase's own app does.
+    setTimeout(() => playIndex(rIdx, 0, { startAt: t > 3 ? t : 0, paused: !!resume.paused }), 800);
   }
 })();
 
