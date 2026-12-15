@@ -2276,6 +2276,8 @@
   .daily-row .daily-play { margin-left: auto; }
   .record-tile { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff;
     background: linear-gradient(135deg, var(--accent, #7c6cff), var(--accent2, #3fb8ff)); }
+  .my-playlist-item.cloud-row[hidden] { display: none; }
+  .cloud-tile { background: linear-gradient(135deg, #3b82f6, #22d3ee); }
   .pl-icon:has(.record-tile), .pl-cover:has(.record-tile) { overflow: hidden; }
   /* Three buttons and the sort label fit the sheet's width (the sort label used to run past its edge). */
   .pl-actions { gap: 5px; }
@@ -2789,7 +2791,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
@@ -8768,7 +8770,7 @@ function renderPlaylistList() {
     return div;
   };
   if (lastPl) wrap.appendChild(row(lastPl, true));
-  if (userUid) appendRecordRows(wrap);
+  if (userUid) { appendCloudRow(wrap); appendRecordRows(wrap); }
   const label = document.createElement('div');
   label.className = 'section-label';
   label.textContent = `全部歌单 · ${userPlaylists.length}`;
@@ -8800,6 +8802,52 @@ function openRecord(r) {
       return recordSongs(data, r.week).map(slimSong);
     },
   });
+}
+// 我的云盘: songs the listener uploaded to NetEase, opened like a playlist. The row
+// shows once we know the drive has songs (one small request per account).
+const CLOUD_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.1 4.5 4.5 0 0 0 7 18z"/><path d="M12 15V10m-2.5 2.5L12 10l2.5 2.5"/></svg>';
+const _cloud = { uid: null, count: null, asking: null };
+async function cloudPage(offset, limit) {
+  const d = await api(`/user/cloud?limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 15000 });
+  // A refusal (not logged in, NetEase busy) must not read as an empty drive.
+  if (d?.code != null && d.code !== 200) throw Object.assign(new Error(`cloud ${d.code}`), { body: d });
+  return d;
+}
+function openCloud() {
+  return loadPlaylistTracks('cloud', '我的云盘', {
+    host: 'mylist', store: false, info: { trackCount: _cloud.count || 30 },
+    coverHtml: `<div class="record-tile cloud-tile">${CLOUD_ICON}</div>`,
+    empty: '云盘里还没有歌。在网易云音乐的电脑版里可以把自己的音乐传上去。',
+    load: async () => {
+      const { songs, count } = await fetchAllCloud(cloudPage);
+      _cloud.count = count;
+      return songs.map(slimSong);
+    },
+  });
+}
+function appendCloudRow(wrap) {
+  const uid = userUid;
+  if (_cloud.uid !== uid) Object.assign(_cloud, { uid, count: null, asking: null });
+  const div = document.createElement('div');
+  div.className = 'my-playlist-item cloud-row';
+  div.setAttribute('role', 'button'); div.tabIndex = 0;
+  const draw = () => {
+    div.hidden = _cloud.count === 0;
+    div.innerHTML = `
+      <div class="pl-icon"><div class="record-tile cloud-tile">${CLOUD_ICON}</div></div>
+      <div class="pl-info"><div class="pl-name">我的云盘</div><div class="pl-count">${_cloud.count ? `${_cloud.count} 首 · ` : ''}你上传的歌</div></div>`;
+  };
+  draw();
+  div.addEventListener('click', openCloud);
+  div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); openCloud(); } });
+  wrap.appendChild(div);
+  if (_cloud.count == null && !_cloud.asking) {
+    _cloud.asking = cloudPage(0, 1).then(d => {
+      if (_cloud.uid !== uid) return;
+      _cloud.count = typeof d?.count === 'number' ? d.count : (d?.data?.length ? null : 0);
+    }).catch(() => {}).finally(() => { if (_cloud.uid === uid) _cloud.asking = null; });
+  }
+  _cloud.asking?.then(() => { if (div.isConnected && _cloud.uid === uid) draw(); });
 }
 function appendRecordRows(wrap) {
   const label = document.createElement('div');

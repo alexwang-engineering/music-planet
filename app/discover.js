@@ -145,3 +145,36 @@ export function shapeToplists(data, limit = 4) {
       top: c.tracks.slice(0, 3).map(t => ({ name: String(t?.first ?? ''), artist: String(t?.second ?? '') })).filter(t => t.name),
     }));
 }
+
+/**
+ * 我的云盘: the songs the listener uploaded to NetEase (/user/cloud). Each item has
+ * simpleSong (NetEase's match, if it found one) plus the upload's own songName,
+ * artist, album and fileName, which stand in for the parts a match lacks.
+ */
+export function cloudSongs(data) {
+  const seen = new Set();
+  return (data?.data || []).map(item => {
+    const raw = item?.simpleSong || {};
+    const id = raw.id ?? item?.songId;
+    if (id == null || seen.has(String(id))) return null;
+    seen.add(String(id));
+    const s = normaliseSong({ ...raw, id });
+    s.name = s.name || item.songName || String(item.fileName || '').replace(/\.[a-z0-9]{2,5}$/i, '') || '未知歌曲';
+    if (!s.ar.some(a => a.name)) s.ar = item.artist ? [{ id: 0, name: item.artist }] : [];
+    if (!s.al.name && item.album) s.al = { ...s.al, name: item.album };
+    return s;
+  }).filter(Boolean);
+}
+
+/** Every page of the cloud drive, following hasMore (capped, so a huge drive can't loop forever). */
+export async function fetchAllCloud(fetchPage, { pageSize = 200, maxPages = 25 } = {}) {
+  const songs = [], seen = new Set();
+  let count = null;
+  for (let page = 0; page < maxPages; page++) {
+    const data = await fetchPage(page * pageSize, pageSize);
+    if (typeof data?.count === 'number') count = data.count;
+    for (const s of cloudSongs(data)) if (!seen.has(String(s.id))) { seen.add(String(s.id)); songs.push(s); }
+    if (!data?.hasMore || !(data?.data || []).length) break;
+  }
+  return { songs, count: count ?? songs.length };
+}
