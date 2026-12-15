@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ownPlaylists, songLink, songMenuItems, collectResult } from '../app/song-menu.js';
+import { checkPlaylistName, createdPlaylist, ownPlaylists, songLink, songMenuItems, collectResult } from '../app/song-menu.js';
 
 const song = { id: 186016, name: '晴天', ar: [{ id: 6452, name: '周杰伦' }], al: { id: 18905, name: '叶惠美', picUrl: 'x.jpg' } };
 const acts = items => items.map(i => i.sep ? '|' : i.act);
@@ -30,7 +30,9 @@ test('a logged-in song menu offers queue, like, collect, album, artist and link'
 
 test('items the song or session cannot support are left out', () => {
   assert.deepEqual(acts(songMenuItems(song, { loggedIn: false, playlists: [{ id: 1 }] })).includes('collect'), false);
-  assert.deepEqual(acts(songMenuItems(song, { loggedIn: true, playlists: [] })).includes('collect'), false);
+  // With no playlists of their own the submenu still offers 新建歌单.
+  assert.deepEqual(acts(songMenuItems(song, { loggedIn: true, playlists: [] })).includes('collect'), true);
+  assert.deepEqual(acts(songMenuItems(song, { loggedIn: true, demo: true })).includes('collect'), false);
   // The demo tracks have no album id and fake song ids.
   const demo = { id: 900001, name: 'Soft Pink', ar: [{ name: 'Nebula demo track' }], al: { name: 'Nebula demo' } };
   assert.deepEqual(acts(songMenuItems(demo, { demo: true })), ['playnext', 'addqueue', '|', 'like', '|', 'artist']);
@@ -50,4 +52,24 @@ test('collectResult reads every shape /playlist/tracks answers with', () => {
   assert.deepEqual(collectResult({ code: 502, message: '歌曲已存在！' }, '深夜'), { ok: false, message: '「深夜」里已经有这首歌了' });
   assert.equal(collectResult({ code: 401, message: '没有权限' }, '深夜').message, '没能收藏：没有权限');
   assert.equal(collectResult(undefined, '深夜').message, '没能收藏到歌单');
+});
+
+test('checkPlaylistName tidies spaces and refuses a blank name', () => {
+  assert.deepEqual(checkPlaylistName('  深夜   循环 '), { name: '深夜 循环' });
+  assert.ok(checkPlaylistName('   ').error);
+  assert.ok(checkPlaylistName(undefined).error);
+  assert.deepEqual(checkPlaylistName('🎧 夜跑'), { name: '🎧 夜跑' });
+});
+
+test('createdPlaylist reads /playlist/create and shapes the new list like /user/playlist', () => {
+  const r = createdPlaylist({ code: 200, id: 77, playlist: { id: 77, name: '新歌单', trackCount: 0, userId: 9 } }, { name: '新歌单', uid: 9 });
+  assert.equal(r.ok, true);
+  assert.equal(r.playlist.id, 77);
+  assert.equal(r.playlist.subscribed, false);
+  assert.equal(r.playlist.creator.userId, 9);
+  assert.equal(r.message, '已新建歌单「新歌单」');
+  // HTTP error body wrapper, and an id without a playlist object.
+  assert.equal(createdPlaylist({ status: 200, body: { code: 200, id: 5 } }, { name: 'x', uid: 1 }).playlist.name, 'x');
+  assert.deepEqual(createdPlaylist({ code: 400, message: '歌单名称重复' }, { name: 'x' }), { ok: false, message: '没能新建歌单：歌单名称重复' });
+  assert.equal(createdPlaylist(undefined).ok, false);
 });

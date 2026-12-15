@@ -365,6 +365,25 @@
   .ctx-head { padding: 6px 11px 4px; font-size: 11px; color: rgba(255,255,255,0.45); }
   .ctx-item svg { flex-shrink:0; opacity:0.85; }
   .ctx-sep { height:1px; margin:4px 6px; background:rgba(255,255,255,0.08); }
+  .ctx-form { width: 236px; padding: 0 6px 6px; display: flex; flex-direction: column; gap: 8px; }
+  .ctx-form .ctx-head { padding: 6px 2px 0; }
+  .ctx-input {
+    width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px;
+    color: #fff; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); outline: none;
+  }
+  .ctx-input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .ctx-input[aria-invalid="true"] { border-color: #ff7a8a; }
+  .ctx-check { display: flex; align-items: center; gap: 7px; font-size: 12px; color: rgba(255,255,255,0.72); cursor: pointer; }
+  .ctx-check input { accent-color: var(--accent); margin: 0; }
+  .ctx-form-msg { font-size: 11.5px; color: #ff9aa8; min-height: 0; }
+  .ctx-form-msg:empty { display: none; }
+  .ctx-form-row { display: flex; justify-content: flex-end; gap: 6px; }
+  .ctx-btn { font: inherit; font-size: 12px; padding: 6px 11px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.85); cursor: pointer; }
+  .ctx-btn:hover, .ctx-btn:focus-visible { background: rgba(255,255,255,0.14); outline: none; }
+  /* White, not the accent: the accent follows the cover and can be too light for white text. */
+  .ctx-btn.primary { background: rgba(255,255,255,0.92); border-color: transparent; color: #16131f; font-weight: 600; }
+  .ctx-btn.primary:hover, .ctx-btn.primary:focus-visible { background: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .ctx-btn:disabled { opacity: 0.6; cursor: default; }
 
   .song-thumb {
     width: 38px;
@@ -2706,7 +2725,7 @@ import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists } from './search-extras.js';
-import { ownPlaylists, songLink, songMenuItems, collectResult } from './song-menu.js';
+import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist } from './song-menu.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -6293,6 +6312,8 @@ function ctxItems() { return [...document.querySelectorAll('#ctx-menu .ctx-item'
 function fillContextMenu(items, head) {
   const menu = document.getElementById('ctx-menu');
   menu.replaceChildren();
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', '歌曲操作');
   if (head) { const h = document.createElement('div'); h.className = 'ctx-head'; h.textContent = head; h.setAttribute('aria-hidden', 'true'); menu.appendChild(h); }
   for (const item of items) {
     if (item.sep) { const sep = document.createElement('div'); sep.className = 'ctx-sep'; sep.setAttribute('role', 'separator'); menu.appendChild(sep); }
@@ -6337,9 +6358,62 @@ function showCollectMenu() {
   const keyboard = menu.contains(document.activeElement);
   const { left, top } = menu.getBoundingClientRect();
   fillContextMenu([{ act: 'back', label: '返回' }, { sep: true },
-    ...lists.map(p => ({ act: 'collect-to', icon: 'playlist', label: p.name, id: p.id }))], '收藏到歌单');
+    ...lists.map(p => ({ act: 'collect-to', icon: 'playlist', label: p.name, id: p.id })),
+    ...(lists.length ? [{ sep: true }] : []),
+    { act: 'collect-new', icon: 'addqueue', label: '新建歌单…' }], '收藏到歌单');
   placeContextMenu(left, top);
   (keyboard ? ctxItems()[2] || ctxItems()[0] : null)?.focus();
+}
+// 新建歌单: a small form in place of the menu. Creates the playlist on NetEase,
+// lists it in 我的歌单 at once, and puts the song in it.
+function showNewPlaylistForm() {
+  const menu = document.getElementById('ctx-menu');
+  const { left, top } = menu.getBoundingClientRect();
+  menu.replaceChildren();
+  menu.setAttribute('role', 'dialog');
+  menu.setAttribute('aria-label', '新建歌单');
+  const form = document.createElement('form');
+  form.className = 'ctx-form';
+  form.noValidate = true;
+  form.innerHTML = `<div class="ctx-head" aria-hidden="true">新建歌单</div>
+    <input class="ctx-input" name="name" type="text" autocomplete="off" spellcheck="false" placeholder="歌单名称" aria-label="歌单名称" aria-describedby="ctx-form-msg">
+    <label class="ctx-check"><input type="checkbox" name="private"> 设为隐私歌单</label>
+    <div id="ctx-form-msg" class="ctx-form-msg" aria-live="polite"></div>
+    <div class="ctx-form-row"><button type="button" class="ctx-btn" data-act="cancel">取消</button><button type="submit" class="ctx-btn primary">创建并收藏</button></div>`;
+  menu.appendChild(form);
+  placeContextMenu(left, top);
+  const input = form.elements.name, msg = form.querySelector('.ctx-form-msg');
+  input.focus();
+  input.addEventListener('input', () => { msg.textContent = ''; input.removeAttribute('aria-invalid'); });
+  form.querySelector('[data-act=cancel]').addEventListener('click', () => hideContextMenu({ restoreFocus: true }));
+  // Focus leaving the form (Tab out, a click elsewhere) closes it like the menu.
+  form.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) hideContextMenu(); });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const checked = checkPlaylistName(input.value);
+    if (checked.error) { msg.textContent = checked.error; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+    const song = ctx.song;
+    const submit = form.querySelector('[type=submit]');
+    submit.disabled = true; submit.textContent = '正在创建…';
+    let body;
+    const privacy = form.elements.private.checked ? '&privacy=10' : '';
+    try { body = await api(`/playlist/create?name=${encodeURIComponent(checked.name)}${privacy}&timestamp=${Date.now()}`); }
+    catch (err) { body = err.body; }
+    const result = createdPlaylist(body, { name: checked.name, uid: userUid });
+    if (!result.ok) {
+      submit.disabled = false; submit.textContent = '创建并收藏';
+      msg.textContent = result.message; input.focus();
+      return;
+    }
+    hideContextMenu({ restoreFocus: true });
+    // After 我喜欢的音乐, where NetEase itself lists a new playlist.
+    const at = userPlaylists.findIndex(p => p.specialType === 5) + 1;
+    userPlaylists.splice(at, 0, result.playlist);
+    try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime })))); } catch (_) {}
+    if (plView.id == null) renderPlaylistList();
+    if (song) await collectToPlaylist(song, result.playlist.id);
+    else showToast(result.message);
+  });
 }
 async function collectToPlaylist(song, pid) {
   const pl = userPlaylists.find(p => String(p.id) === String(pid));
@@ -6415,6 +6489,7 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   if (!btn || !ctx.song) return;
   const song = ctx.song, item = btn._item;
   if (item.act === 'collect') { showCollectMenu(); return; }
+  if (item.act === 'collect-new') { showNewPlaylistForm(); return; }
   if (item.act === 'back') {
     const keyboard = document.getElementById('ctx-menu').contains(document.activeElement);
     fillContextMenu(songMenuFor(song));
@@ -6431,6 +6506,9 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   else if (item.act === 'copylink') copySongLink(song);
 });
 document.getElementById('ctx-menu').addEventListener('keydown', (e) => {
+  // In the 新建歌单 form keys type and press as usual; none of them reach the
+  // player's shortcuts. (Escape is handled before this, in the capture phase.)
+  if (e.target.closest?.('.ctx-form')) { if (e.key !== 'Escape') e.stopPropagation(); return; }
   const items = ctxItems();
   const i = items.indexOf(document.activeElement);
   // Stop here so the arrows do not also change the volume or seek underneath.
