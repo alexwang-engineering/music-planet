@@ -1304,6 +1304,8 @@
   .queue-item .q-artist { font-size: 11px; color: rgba(255,255,255,0.26); white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
   .queue-item .q-dur { font-size: 11px; color: rgba(255,255,255,0.18); flex-shrink: 0; width: 34px; text-align: right; }
   .queue-header .queue-actions { display: flex; align-items: center; gap: 8px; }
+  #queue-left { padding: 6px 16px 5px; font-size: 11px; color: rgba(255,255,255,0.45); border-bottom: 1px solid rgba(255,255,255,0.05); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  #queue-left.hidden { display: none; }
   #queue-title .q-count { font-weight: 400; color: rgba(255,255,255,0.4); letter-spacing: 0; text-transform: none; }
   #queue-clear { border: 0; background: none; color: rgba(255,255,255,0.45); font: inherit; font-size: 11.5px; cursor: pointer; padding: 3px 7px; border-radius: 6px; }
   #queue-clear:hover, #queue-clear:focus-visible { color: #fff; background: rgba(255,255,255,0.08); outline: none; }
@@ -2771,6 +2773,7 @@
       <button id="queue-close" aria-label="关闭播放队列">×</button>
     </span>
   </div>
+  <div id="queue-left" class="hidden"></div>
   <div id="queue-list"></div>
 </div>
 
@@ -2868,7 +2871,7 @@ import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
-import { removeAt, moveItem, clearExceptCurrent } from './queue-ops.js';
+import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -7120,6 +7123,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     _corsRetriedSrc = '';
     tempoEst.reset();   // new song, new tempo (known again after ~5 s)
     tempo.awaitTempo();
+    if (_queueOpen) updateQueueLeft();   // 还剩… now counts from this song
 
     // Blend: equal-power, the same length both ways.
     const overlap = wasPlaying ? Math.max(0.05, opts.overlap ?? MANUAL_OVERLAP) : 0;
@@ -7452,6 +7456,7 @@ function getNextIndex() {
 
 document.getElementById('btn-shuffle').addEventListener('click', () => {
   state.shuffle = !state.shuffle;
+  if (_queueOpen) updateQueueLeft();
   _shuffleHistory = [];
   document.getElementById('btn-shuffle').classList.toggle('active', state.shuffle);
   showToast(state.shuffle ? '随机播放 开' : '随机播放 关');
@@ -7460,6 +7465,7 @@ document.getElementById('btn-shuffle').addEventListener('click', () => {
 
 document.getElementById('btn-repeat').addEventListener('click', () => {
   state.repeat = (state.repeat + 1) % 3;
+  if (_queueOpen) updateQueueLeft();
   const btn = document.getElementById('btn-repeat');
   const iconAll = document.getElementById('icon-repeat-all');
   const iconOne = document.getElementById('icon-repeat-one');
@@ -8128,6 +8134,7 @@ function renderQueue() {
   const n = state.playlist.length;
   document.getElementById('queue-title').innerHTML = `播放队列${n ? ` <span class="q-count">· ${n} 首</span>` : ''}`;
   document.getElementById('queue-clear').disabled = n <= (state.currentIndex >= 0 ? 1 : 0);
+  updateQueueLeft();
   if (!n) {
     list.innerHTML = '<div style="padding:22px 16px;color:rgba(255,255,255,0.22);font-size:12px;text-align:center">队列为空</div>';
     return;
@@ -8258,12 +8265,25 @@ function returnFocus(panelId, buttonId) {
   if (document.getElementById(panelId).contains(document.activeElement)) document.getElementById(buttonId).focus();
 }
 
+// "还剩 48 分钟 · 约 21:58 播完" under the queue header: in-order play only
+// (repeat never ends; shuffle's order isn't the list's). Refreshed while open.
+let _queueLeftTimer = 0;
+function updateQueueLeft() {
+  const el = document.getElementById('queue-left');
+  const left = audio.duration > 0 ? audio.duration - audio.currentTime : 0;
+  const secs = !state.shuffle && !state.repeat && !fm.on ? queueLeft(state.playlist, state.currentIndex, left, audio.playbackRate || 1) : null;
+  const text = queueLeftLabel(secs);
+  el.textContent = text;
+  el.classList.toggle('hidden', !text);
+}
 function toggleQueue(show) {
   _queueOpen = show !== undefined ? show : !_queueOpen;
   if (!_queueOpen) returnFocus('queue-panel', 'btn-queue');
   document.getElementById('queue-panel').classList.toggle('hidden', !_queueOpen);
   document.getElementById('btn-queue').setAttribute('aria-expanded', String(_queueOpen));
   if (_queueOpen) { _queueScrolled = false; renderQueue(); }
+  clearInterval(_queueLeftTimer);
+  if (_queueOpen) _queueLeftTimer = setInterval(updateQueueLeft, 20000);
 }
 
 document.getElementById('btn-queue').addEventListener('click', () => { toggleComments(false); toggleQueue(); });

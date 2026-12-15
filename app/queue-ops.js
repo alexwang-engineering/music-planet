@@ -30,3 +30,25 @@ export function clearExceptCurrent(list, current) {
   if (current < 0 || current >= list.length) return { list: [], current: -1 };
   return { list: [list[current]], current: 0 };
 }
+
+// Seconds of music left in the queue: the rest of the current song plus every
+// song after it, at the playback rate. Songs without a length count as 0; null
+// when nothing after the current song has a known length.
+export function queueLeft(list, current, leftInCurrent = 0, rate = 1) {
+  const after = list.slice(Math.max(0, current + 1));
+  const known = after.filter(s => s?.dt > 0);
+  if (!known.length) return null;
+  const ms = known.reduce((t, s) => t + s.dt, 0);
+  return (ms / 1000 + Math.max(0, leftInCurrent || 0)) / (rate > 0 ? rate : 1);
+}
+
+// "还剩 1 小时 12 分 · 约 23:40 播完" (minutes rounded; under a minute → "不到 1 分钟").
+export function queueLeftLabel(secs, now = new Date()) {
+  if (secs == null || !(secs >= 0)) return '';
+  const mins = Math.round(secs / 60);
+  const len = mins < 1 ? '不到 1 分钟' : mins >= 60 ? `${Math.floor(mins / 60)} 小时${mins % 60 ? ` ${mins % 60} 分` : ''}` : `${mins} 分钟`;
+  const end = new Date(now.getTime() + secs * 1000);
+  const hh = String(end.getHours()).padStart(2, '0'), mm = String(end.getMinutes()).padStart(2, '0');
+  const nextDay = end.toDateString() !== now.toDateString() ? '明天 ' : '';
+  return `还剩${mins < 1 ? '' : ' '}${len} · 约 ${nextDay}${hh}:${mm} 播完`;
+}

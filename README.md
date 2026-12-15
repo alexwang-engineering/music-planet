@@ -79,7 +79,7 @@ warning. To update later: `git pull && npm run install:mac`.
 - **Search box.** Clicking into the empty box lists your last ten searches (清除 forgets them) and NetEase's 热搜榜; while you type it suggests keywords. ↑/↓ and Enter work as in any search box, and Escape closes the list. (Screenshot: a test server's lists.)
 
   ![热搜榜 and suggestions](docs/media/search-suggest.jpg)
-- **Edit the queue.** The queue (dock list button) shows how many songs it holds. Hover a song for × to remove it, drag songs to reorder them, or 清空 to keep only the song that is playing. From the keyboard: Alt+↑/↓ moves the focused song, Delete removes it. The song that is playing keeps playing whatever moves.
+- **Edit the queue.** The queue (dock list button) shows how many songs it holds. Hover a song for × to remove it, drag songs to reorder them, or 清空 to keep only the song that is playing. From the keyboard: Alt+↑/↓ moves the focused song, Delete removes it. The song that is playing keeps playing whatever moves. Under the header, 「还剩 48 分钟 · 约 21:58 播完」 says how much music is left and when it will end (played in order; hidden on shuffle or repeat).
 
   ![The play queue](docs/media/queue-edit.jpg)
 
