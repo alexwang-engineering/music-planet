@@ -66,12 +66,35 @@ warning. To update later: `git pull && npm run install:mac`.
 - **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), the song's album, its artists' top songs, and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.)
 
   ![The song menu, and 收藏到歌单](docs/media/song-menu.jpg)
+- **桌面歌词** (desktop app). The screen-and-note button in the dock, or `D`, floats the sung line over whatever else is on screen, filling word by word in the cover's colours, with the translation (or the next line) under it. Hover it for A-/A+ (text size), 🔒 and ✕. Unlocked it can be dragged anywhere; locked, clicks go through it to the app underneath (the 🔒 still answers). It stays above full-screen apps, and its place, size, lock and whether it was open are remembered. The player keeps it in time from a timer rather than the drawing loop, so it carries on while Nebula is behind other windows. (Screenshot: as it looks over a wallpaper, and while hovered.)
+
+  ![桌面歌词](docs/media/desktop-lyrics.jpg)
+- **Search box.** Clicking into the empty box lists your last ten searches (清除 forgets them) and NetEase's 热搜榜; while you type it suggests keywords. ↑/↓ and Enter work as in any search box, and Escape closes the list. (Screenshot: a test server's lists.)
+
+  ![热搜榜 and suggestions](docs/media/search-suggest.jpg)
+- **Edit the queue.** The queue (dock list button) shows how many songs it holds. Hover a song for × to remove it, drag songs to reorder them, or 清空 to keep only the song that is playing. From the keyboard: Alt+↑/↓ moves the focused song, Delete removes it. The song that is playing keeps playing whatever moves.
+
+  ![The play queue](docs/media/queue-edit.jpg)
+
+- **排行榜** under the recommended playlists in 为你推荐: NetEase's official charts (飙升榜, 新歌榜, 热歌榜, 原创榜) with each chart's top three and when it was last updated; click (or Enter) to open the whole chart. Play-count badges only show when there is a real count.
+
+  ![排行榜 in 为你推荐](docs/media/charts.jpg)
+- **听歌排行** at the top of 我的歌单: the songs you played most in the last week or of all time, opened like a playlist (play all, shuffle, search, sort), with how many times you played each. If the ranking is private in NetEase's settings, it says so.
+
+  ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
+- **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with two tabs: 热门 50 首, and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. Arrow keys switch the tabs.
+
+  ![歌手 page: 热门 50 首 (left) and 专辑 (right)](docs/media/artist-page.jpg)
+- **心动模式.** The pink heart next to the title of 我喜欢的音乐 starts NetEase's 心动模式: from one of your liked songs (the one playing, if it is liked), a queue that mixes your liked songs with similar new ones, marked 心动推荐. If NetEase can't make one, it shuffles your liked songs instead.
+
+  ![心动模式 button](docs/media/heartbeat-mode.jpg)
 - **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing: the most-liked hot comments with the comment they replied to, or the newest ones when a song has no hot comments yet. It follows the song as it changes. (Screenshot: sample comments from a test server.)
 
   ![热评 panel](docs/media/comments.jpg)
 - **音效.** The `1×` popover also holds a five-band equaliser with eight presets (原声, 低音增强, 人声, 流行, 摇滚, 电子, 原木, 轻柔) and a live curve of what each one does (hover to preview). The bands are Web Audio biquads on the output path, after the analysers, so the visuals keep following the music itself; boosts come with matching headroom so loud songs do not clip, and switching glides instead of clicking. The curve is computed in `app/equalizer.js` with the same formulas Chrome's filters use (checked against `getFrequencyResponse`). A dot on `1×` shows a preset is on; it is remembered.
 
   ![音效](docs/media/equalizer.png)
+- **System media controls.** Media keys, AirPods, macOS Now Playing / Control Center and the Windows media overlay can play, pause, skip, drag the progress bar and jump ⏪ / ⏩ (10 s, or whatever the system asks for). The system progress bar stays in step after seeks, speed changes and pauses.
 - **音质.** The same popover chooses the level asked for first: 极高 (320k, the default), 无损 (FLAC) or Hi-Res. 无损 and Hi-Res need a NetEase 黑胶 VIP; without one NetEase sends 320k instead, and the badge by the time always shows what actually arrived. A change applies from the next song.
 
   ![音质 in the speed popover](docs/media/audio-quality.jpg)
