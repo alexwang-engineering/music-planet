@@ -2336,8 +2336,8 @@
 <!-- hiddenInset title bar: this strip is the window's drag handle -->
 <div id="titlebar-drag"></div>
 
-<canvas id="three-canvas"></canvas>
-<canvas id="liquid-canvas"></canvas>
+<canvas id="three-canvas" aria-hidden="true"></canvas>
+<canvas id="liquid-canvas" aria-hidden="true"></canvas>
 <div id="anime-stage" class="hidden">
   <canvas id="anime-petals"></canvas>
   <div id="anime-glow"></div>
@@ -2358,7 +2358,7 @@
 <div id="film-grain" aria-hidden="true"></div>
 
 <!-- LEFT PANEL -->
-<div class="panel" id="left-panel">
+<div class="panel" id="left-panel" role="region" aria-label="搜索和歌单">
   <div id="search-wrap">
     <div class="search-input-wrap">
       <span class="search-icon">
@@ -2394,7 +2394,7 @@
 </div>
 
 <!-- RIGHT PANEL -->
-<div class="panel" id="right-panel">
+<div class="panel" id="right-panel" role="region" aria-label="歌词">
   <div id="right-orbit-card">
     <div id="right-art-wrap">
       <img id="right-album-art" src="" alt="" style="display:none">
@@ -2436,7 +2436,7 @@
 </div>
 
 <!-- BOTTOM BAR -->
-<div class="panel" id="bottom-bar">
+<div class="panel" id="bottom-bar" role="region" aria-label="播放控制">
   <!-- Song info -->
   <div class="bar-song-info">
     <div id="bar-art-wrap" style="width:52px;height:52px;border-radius:10px;background:rgba(255,255,255,0.07);flex-shrink:0;position:relative;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.5);">
@@ -2518,7 +2518,7 @@
 </div>
 
 <!-- VISUAL MODE PANEL -->
-<div id="visual-panel" class="hidden">
+<div id="visual-panel" class="hidden" role="region" aria-label="视觉模式">
   <button class="visual-option active" data-visual="planet">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4.5"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-20 12 12)"/></svg>
     <span>星球</span>
@@ -2546,7 +2546,7 @@
 </div>
 
 <!-- SPEED PANEL (speed buttons are built from SPEEDS) -->
-<div id="speed-panel" class="hidden">
+<div id="speed-panel" class="hidden" role="region" aria-label="速度与音效">
   <div class="speeds"></div>
   <label id="speed-pitch" title="开：慢放更低沉、快放更明亮（像磁带变速）。关：只变速度，音高不变。">
     <input type="checkbox" id="speed-pitch-box"> 音调跟着速度变
@@ -2563,7 +2563,7 @@
 </div>
 
 <!-- VIZ TUNER PANEL (rows are built by buildTunerPanel()) -->
-<div id="tuner-panel" class="hidden">
+<div id="tuner-panel" class="hidden" role="region" aria-label="节奏调节器">
   <div class="tuner-title">
     <span>节奏调节器 <em id="tuner-bpm" style="font-style:normal;opacity:.55;font-weight:500"></em> <em id="tuner-char" style="font-style:normal;opacity:.55;font-weight:500;margin-left:6px"></em></span>
     <button id="tuner-reset">恢复默认</button>
@@ -2606,7 +2606,7 @@
 </div>
 
 <!-- PLAY QUEUE PANEL -->
-<div id="queue-panel" class="hidden">
+<div id="queue-panel" class="hidden" role="dialog" aria-label="播放队列">
   <div class="queue-header">
     <span>播放队列</span>
     <button id="queue-close" aria-label="关闭播放队列">×</button>
@@ -2614,7 +2614,7 @@
   <div id="queue-list"></div>
 </div>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script>
   // Song title and artist in the dock change softly instead of snapping.
   for (const id of ['bar-title', 'bar-artist']) {
