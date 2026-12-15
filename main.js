@@ -244,7 +244,20 @@ async function checkForUpdate() {
 }
 
 // ── App lifecycle ────────────────────────────────────────────────────
+// One Nebula at a time. Opening it again (a second click on Windows or Linux, a
+// shortcut, `open -n`) brings this window forward instead of starting a second
+// player with its own music service on another port.
+const firstInstance = app.requestSingleInstanceLock()
+if (!firstInstance) app.quit()
+app.on('second-instance', () => {
+  if (!mainWindow) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+})
+
 app.whenReady().then(async () => {
+  if (!firstInstance) return
   try { API_PORT = await pickApiPort(3000) } catch { /* keep 3000 */ }
   if (API_PORT !== 3000) console.warn(`[App] port 3000 is in use by another program; the music service uses ${API_PORT}`)
   startApiServer()
