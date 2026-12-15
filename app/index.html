@@ -2479,14 +2479,14 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
       <span id="sleep-indicator"></span>
     </button>
-    <button class="ctrl-btn" id="btn-speed" title="速度与音效 ([ 慢 · ] 快)" aria-label="1× 速度与音效">1×</button>
-    <button class="ctrl-btn" id="btn-tuner" title="节奏调节器" aria-label="节奏调节器">
+    <button class="ctrl-btn" id="btn-speed" aria-expanded="false" aria-controls="speed-panel" title="速度与音效 ([ 慢 · ] 快)" aria-label="1× 速度与音效">1×</button>
+    <button class="ctrl-btn" id="btn-tuner" aria-expanded="false" aria-controls="tuner-panel" title="节奏调节器" aria-label="节奏调节器">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="7" cy="18" r="2.2" fill="currentColor" stroke="none"/></svg>
     </button>
     <button class="ctrl-btn" id="btn-immersive" title="沉浸模式 (F)" aria-label="沉浸模式">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
     </button>
-    <button class="ctrl-btn" id="btn-visual" title="视觉模式" aria-label="视觉模式">
+    <button class="ctrl-btn" id="btn-visual" aria-expanded="false" aria-controls="visual-panel" title="视觉模式" aria-label="视觉模式">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14c2.5-5.2 5.2-5.2 8 0s5.5 5.2 8 0"/><path d="M4 10c2.5 5.2 5.2 5.2 8 0s5.5-5.2 8 0"/></svg>
     </button>
     <button class="ctrl-btn" id="btn-comments" title="热评 (C)" aria-label="歌曲评论" aria-expanded="false" aria-controls="comments-panel">
@@ -6015,6 +6015,7 @@ function setImmersive(on) {
   requestAnimationFrame(() => { layoutLyrics(true); measureStageFit(); });
   if (!on) setTimeout(measureStageFit, 750);
   if (on) {
+    closeDockPopovers();
     showImmersiveTitle();
     document.documentElement.requestFullscreen?.().catch(() => {});
   } else {
@@ -6948,6 +6949,40 @@ document.querySelectorAll('.visual-option[data-visual]').forEach(btn => {
     savePrefs();
   });
 });
+
+// ── Dock popovers (视觉模式, 节奏调节器, 速度与音效) ─────────────────────
+// Each opens and closes in its own handler; these rules are shared:
+//  - the button says whether its popover is open (aria-expanded),
+//  - Escape closes an open popover first (and nothing else on that press),
+//    returning focus to its button when focus was inside it,
+//  - entering full screen closes them, since the dock they belong to hides.
+const DOCK_POPOVERS = [['visual-panel', 'btn-visual'], ['tuner-panel', 'btn-tuner'], ['speed-panel', 'btn-speed']]
+  .map(([panel, button]) => ({ panel: document.getElementById(panel), button: document.getElementById(button) }))
+  .filter(p => p.panel && p.button);
+DOCK_POPOVERS.forEach(({ panel, button }) => {
+  const sync = () => button.setAttribute('aria-expanded', String(!panel.classList.contains('hidden')));
+  new MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ['class'] });
+  sync();
+});
+function closeDockPopovers() {
+  let closed = null;
+  for (const p of DOCK_POPOVERS) {
+    if (p.panel.classList.contains('hidden')) continue;
+    p.panel.classList.add('hidden');
+    if (p.button.id === 'btn-tuner') p.button.classList.remove('active');   // its 'active' means open; 1×'s means a speed is set
+    closed = closed || p;
+  }
+  return closed;
+}
+// Capture phase, so the press that closes a popover does not also leave full screen.
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const focusInside = DOCK_POPOVERS.find(p => p.panel.contains(document.activeElement));
+  const closed = closeDockPopovers();
+  if (!closed) return;
+  e.stopImmediatePropagation();
+  if (focusInside) focusInside.button.focus();
+}, true);
 
 document.addEventListener('click', (e) => {
   const panel = document.getElementById('visual-panel');
