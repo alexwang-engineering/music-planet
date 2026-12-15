@@ -1336,9 +1336,6 @@
   .queue-item .q-dur { font-size: 11px; color: rgba(255,255,255,0.18); flex-shrink: 0; width: 34px; text-align: right; }
   .queue-header .queue-actions { display: flex; align-items: center; gap: 8px; }
   #queue-title .q-count { font-weight: 400; color: rgba(255,255,255,0.4); letter-spacing: 0; text-transform: none; }
-  #queue-save.hidden { display: none; }
-  #queue-save, #queue-clear { border: 0; background: none; color: rgba(255,255,255,0.45); font: inherit; font-size: 11.5px; cursor: pointer; padding: 3px 7px; border-radius: 6px; }
-  #queue-save:hover, #queue-save:focus-visible, #queue-clear:hover, #queue-clear:focus-visible { color: #fff; background: rgba(255,255,255,0.08); outline: none; }
   .search-more {
     display: block; width: calc(100% - 16px); margin: 8px auto 14px; padding: 9px 12px; border-radius: 10px;
     border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.78);
@@ -1346,6 +1343,9 @@
   }
   .search-more:hover, .search-more:focus-visible { background: rgba(255,255,255,0.11); color: #fff; outline: none; box-shadow: 0 0 0 2px var(--accent); }
   .search-more[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+  #queue-save.hidden { display: none; }
+  #queue-save, #queue-clear { border: 0; background: none; color: rgba(255,255,255,0.45); font: inherit; font-size: 11.5px; cursor: pointer; padding: 3px 7px; border-radius: 6px; }
+  #queue-save:hover, #queue-save:focus-visible, #queue-clear:hover, #queue-clear:focus-visible { color: #fff; background: rgba(255,255,255,0.08); outline: none; }
   #queue-clear[disabled] { opacity: 0.35; pointer-events: none; }
   /* A row: the song (a button) and, for songs not playing, a remove button that shows on hover or focus. */
   .queue-row { display: flex; align-items: center; position: relative; }
