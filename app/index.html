@@ -2214,6 +2214,12 @@
   #btn-speed { font-size: 11px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .vol-icon { color: var(--ink-3); }
   #volume-slider { width: 76px; height: 3px; background: rgba(255,255,255,0.14); }
+  /* The level shows as a filled track, not only as the thumb's position. */
+  #volume-slider { background: linear-gradient(90deg, rgba(255,255,255,0.62) 0 var(--vol, 80%), rgba(255,255,255,0.14) var(--vol, 80%) 100%); }
+  #btn-mute .vol-off { display: none; }
+  #btn-mute[aria-pressed="true"] .vol-on { display: none; }
+  #btn-mute[aria-pressed="true"] .vol-off { display: inline; }
+  #btn-mute[aria-pressed="true"] { color: var(--ink-2); }
   #volume-slider::-webkit-slider-thumb { width: 11px; height: 11px; }
   #btn-like { margin-left: 8px; }
   #btn-like.liked { color: #ff5d7a; }
@@ -2588,7 +2594,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
     </button>
     <div class="volume-wrap">
-      <button type="button" class="vol-icon" id="btn-mute" title="静音 (M)" aria-label="静音" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M2 5h2.5L8 2v10L4.5 9H2V5zm9-2.5a6 6 0 010 9M8.5 5a3 3 0 010 4"/></svg></button>
+      <button type="button" class="vol-icon" id="btn-mute" title="静音 (M)" aria-label="静音" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M2 5h2.5L8 2v10L4.5 9H2V5z"/><path class="vol-on" d="M11 2.5a6 6 0 010 9M8.5 5a3 3 0 010 4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path class="vol-off" d="M9.5 5l3.5 4m0-4l-3.5 4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
       <input type="range" id="volume-slider" aria-label="音量" min="0" max="100" value="80">
     </div>
     <button class="ctrl-btn" id="btn-like" title="喜欢" aria-label="喜欢">
@@ -6739,6 +6745,13 @@ function fadeDeck(el, to, secs) {
 function applyVolume() {
   for (const el of DECKS) el.volume = deckGain.has(el) ? state.volume : state.volume * (el._level ?? 1);
   document.getElementById('btn-mute').setAttribute('aria-pressed', String(state.volume === 0));
+  // Every way of changing the volume (slider, ↑ ↓, M, wheel, restore) keeps the slider in step.
+  const pct = Math.round(state.volume * 100), slider = document.getElementById('volume-slider');
+  if (slider) {
+    if (+slider.value !== pct) slider.value = pct;
+    slider.style.setProperty('--vol', pct + '%');
+    slider.setAttribute('aria-valuetext', pct ? `${pct}%` : '静音');
+  }
 }
 function stopDeck(el) {
   setDeckLevel(el, 0);
@@ -8085,12 +8098,29 @@ document.getElementById('comments-close').addEventListener('click', () => toggle
 
 // Volume
 const volSlider = document.getElementById('volume-slider');
-volSlider.value = state.volume * 100;
+applyVolume();   // the slider's fill and spoken value from the start
 volSlider.addEventListener('input', () => {
   state.volume = volSlider.value / 100;
   applyVolume();
   savePrefs();
 });
+
+// The wheel or a two-finger swipe over the volume area turns it up or down.
+let _wheelVolAcc = 0;
+document.querySelector('.volume-wrap').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  // A mouse notch is ~100 px of deltaY; a trackpad sends many small deltas.
+  _wheelVolAcc += (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? -e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 33 : 1);
+  const steps = Math.trunc(_wheelVolAcc / 50);
+  if (!steps) return;
+  _wheelVolAcc -= steps * 50;
+  const next = Math.max(0, Math.min(1, Math.round((state.volume + steps * 0.05) * 20) / 20));
+  if (next === state.volume) return;
+  state.volume = next;
+  applyVolume();
+  savePrefs();
+  showToast(next === 0 ? '静音 🔇' : `音量 ${Math.round(next * 100)}%`);
+}, { passive: false });
 
 // Mute toggle — click the speaker icon or press M
 let _preMuteVolume = null;
