@@ -2289,6 +2289,9 @@
 
   .progress-area { width: 100%; gap: 12px; font-size: 11px; color: var(--ink-3); }
   #time-current { min-width: 34px; text-align: right; }
+  #time-total { font: inherit; color: inherit; background: none; border: 0; padding: 0 2px; margin: 0 -2px; border-radius: 4px; cursor: pointer; font-variant-numeric: tabular-nums; min-width: 34px; text-align: left; }
+  #time-total:hover { color: var(--ink-1, #fff); }
+  #time-total:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .time-end { min-width: 34px; }
   .progress-track { height: 3px; border-radius: 2px; background: rgba(255,255,255,0.14); }
   #progress-bar-wrap:hover .progress-track { height: 5px; }
@@ -2679,7 +2682,7 @@
         </div>
         <div id="progress-tooltip" class="hidden"></div>
       </div>
-      <span class="time-end" style="white-space:nowrap;display:inline-flex;align-items:center"><span id="time-total">0:00</span><span id="quality-badge" class="hidden"></span></span>
+      <span class="time-end" style="white-space:nowrap;display:inline-flex;align-items:center"><button type="button" id="time-total" title="点一下显示剩余时间" aria-label="总时长 0:00，点按切换为剩余时间">0:00</button><span id="quality-badge" class="hidden"></span></span>
     </div>
   </div>
 
@@ -7439,6 +7442,24 @@ document.addEventListener('mouseover', (e) => {
 // AUDIO EVENTS
 // ===================================================================
 let _scrub = null;   // { id, frac } while the progress bar is being dragged
+// The time at the end of the bar: the song's length, or (click it) the time left, as −1:23.
+let timeLeft = localStorage.getItem('mp_time_left') === '1';
+function showTimeEnd(dur = isFinite(audio?.duration) && audio.duration > 0 ? audio.duration : 0) {
+  const el = document.getElementById('time-total');
+  const text = !(dur > 0) ? '--:--' : timeLeft ? `−${formatTime(Math.max(0, dur - audio.currentTime))}` : formatTime(dur);
+  if (el.textContent === text) return;
+  el.textContent = text;
+  // The name starts with what it shows (WCAG 2.5.3), then says what a press does.
+  el.setAttribute('aria-label', `${timeLeft ? '剩余' : '总时长'} ${text}，点按切换为${timeLeft ? '总时长' : '剩余时间'}`);
+}
+document.getElementById('time-total').addEventListener('click', (e) => {
+  timeLeft = !timeLeft;
+  localStorage.setItem('mp_time_left', timeLeft ? '1' : '0');
+  e.currentTarget.title = timeLeft ? '点一下显示总时长' : '点一下显示剩余时间';
+  e.currentTarget.textContent = '';   // redraw the text and its name now
+  showTimeEnd();
+});
+document.getElementById('time-total').title = timeLeft ? '点一下显示总时长' : '点一下显示剩余时间';
 onDeck('timeupdate', () => {
   syncLyrics();
   const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
@@ -7447,7 +7468,7 @@ onDeck('timeupdate', () => {
     document.getElementById('progress-fill').style.width = pct + '%';
     document.getElementById('time-current').textContent = formatTime(audio.currentTime);
   }
-  document.getElementById('time-total').textContent = dur > 0 ? formatTime(dur) : '--:--';
+  showTimeEnd(dur);
   // The bar is a slider for screen readers (← → seek 5 s): its value moves once a second.
   const now = Math.floor(audio.currentTime), bar = document.getElementById('progress-bar-wrap');
   if (bar.getAttribute('aria-valuenow') !== String(now) || bar.getAttribute('aria-valuemax') !== String(Math.floor(dur))) {
