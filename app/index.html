@@ -589,8 +589,7 @@
   /* Pronunciation (romaji etc.) from NetEase, under the original line. R toggles it. */
   .lyric-roma { display: block; font-size: 11px; line-height: 1.35; margin-top: 2px; color: rgba(255,255,255,0.3); letter-spacing: 0.02em; font-weight: 500; }
   .lyric-line.active .lyric-roma { color: rgba(255,255,255,0.62); }
-  body.no-roma .lyric-roma, body.no-roma #immersive-lyrics .im-roma { display: none; }
-  #immersive-lyrics .im-roma { font-size: clamp(13px, 1.2vw, 19px); color: rgba(255,255,255,0.55); margin-top: 8px; font-weight: 500; letter-spacing: 0.03em; }
+  body.no-roma .lyric-roma { display: none; }
 
   /* Credits (作词 · 作曲) sit quietly above the first line */
   .lyric-credits {
@@ -604,7 +603,7 @@
   .lyric-line.active.ended .lyric-text { opacity: 0.6; filter: none; }
   .lyric-line.active.ended .lyric-trans, .lyric-line.active.ended .lyric-roma { opacity: 0.6; }
   /* Held words glow while they are sung: brightest mid-word, gone when the word is done */
-  .lyric-line.active .lw.held, #immersive-lyrics .im-cur .lw.held {
+  .lyric-line.active .lw.held {
     filter: drop-shadow(0 0 calc(var(--p) * (1 - var(--p)) * 4 * 9px) rgba(255,255,255, calc(var(--p) * (1 - var(--p)) * 4 * 0.55)));
   }
 
@@ -628,56 +627,17 @@
   @keyframes lyricBreathe { 50% { translate: 0 -2px; } }
 
   /* ── Immersive mode ─────────────────────────────────────────────────
-     Panels slide away, the planet takes the screen and the sung line is
-     shown large over it. The bottom bar comes back while the mouse moves. */
+     The library slides away, the planet takes the screen and the lyric column
+     grows (see "Full screen keeps the whole lyric column" further down).
+     The bottom bar comes back while the mouse moves. */
   #left-panel, #right-panel, #bottom-bar {
     transition: opacity 0.6s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
   }
   body.immersive #left-panel  { opacity: 0; transform: translateX(-28px); pointer-events: none; }
-  body.immersive #right-panel { opacity: 0; transform: translateX(28px);  pointer-events: none; }
   body.immersive #bottom-bar  { opacity: 0; transform: translateY(18px);  pointer-events: none; }
   body.immersive.show-ui #bottom-bar { opacity: 1; transform: none; pointer-events: auto; }
   body.immersive:not(.show-ui) { cursor: none; }
   body.immersive:not(.show-ui) #three-canvas { cursor: none !important; }
-
-  #immersive-lyrics {
-    /* Clear of the dock and its scrim (which show on mouse move), at any window height */
-    position: fixed; left: 8vw; right: 8vw; bottom: max(7vh, calc(var(--bar-h) + 56px));
-    text-align: center; pointer-events: none; z-index: 5;
-    opacity: 0; transition: opacity 0.8s ease;
-  }
-  body.immersive #immersive-lyrics { opacity: 1; }
-  /* 流光 has no centre-piece: the words keep the middle of the screen, where the windowed
-     column had them, instead of dropping to the bottom edge when full screen opens. */
-  body.mode-liquid #immersive-lyrics { bottom: auto; top: 38vh; }
-  #immersive-lyrics .im-cur {
-    font-size: clamp(26px, 3.4vw, 52px); font-weight: 800; line-height: 1.25;
-    letter-spacing: 0.01em;
-    filter: drop-shadow(0 2px 24px rgba(0,0,0,0.55)) drop-shadow(0 0 18px var(--accent-glow, rgba(122,44,255,0.35)));
-    animation: imIn 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  /* Long lines step down in size so the line stays within about two rows */
-  #immersive-lyrics .im-cur.long  { font-size: clamp(22px, 2.6vw, 40px); }
-  #immersive-lyrics .im-cur.xlong { font-size: clamp(19px, 2.05vw, 31px); line-height: 1.3; }
-  #immersive-lyrics .im-cur .lw {
-    background-image: linear-gradient(90deg,
-      #fff calc(var(--p) * 115% - 15%), rgba(255,255,255,0.3) calc(var(--p) * 115%));
-  }
-  #immersive-lyrics .im-trans { font-size: clamp(14px, 1.3vw, 20px); color: rgba(255,255,255,0.62); margin-top: 10px; font-weight: 500; }
-  #immersive-lyrics .im-next { font-size: clamp(15px, 1.5vw, 22px); color: rgba(255,255,255,0.34); margin-top: 18px; font-weight: 600; }
-  @keyframes imIn { from { opacity: 0; transform: translateY(14px) scale(0.98); filter: blur(4px); } }
-  #immersive-lyrics .im-cur, #immersive-lyrics .im-trans, #immersive-lyrics .im-roma, #immersive-lyrics .im-next { transition: opacity 0.9s ease; }
-  #immersive-lyrics.resting .im-cur, #immersive-lyrics.resting .im-trans, #immersive-lyrics.resting .im-roma { opacity: 0; }
-  #immersive-lyrics.resting .im-next { opacity: 0.5; }
-  #immersive-lyrics .im-dots { position: absolute; left: 0; right: 0; top: 0.6em; font-size: clamp(26px, 3.4vw, 52px); display: flex; gap: 12px; justify-content: center; opacity: 0; transition: opacity 0.9s ease; }
-  #immersive-lyrics.resting .im-dots { opacity: 1; }
-  #immersive-lyrics .im-dots i {
-    width: 10px; height: 10px; border-radius: 50%;
-    background: rgba(255,255,255,0.7); box-shadow: 0 0 14px var(--accent-glow, rgba(122,44,255,0.5));
-    animation: lyricBreathe 1.6s ease-in-out infinite;
-  }
-  #immersive-lyrics .im-dots i:nth-child(2) { animation-delay: 0.2s; }
-  #immersive-lyrics .im-dots i:nth-child(3) { animation-delay: 0.4s; }
 
   #immersive-title {
     position: fixed; left: 40px; top: 34px; z-index: 5; pointer-events: none;
@@ -704,7 +664,6 @@
     transform: scale(calc(1 + var(--kick, 0) * 0.12));
   }
   body.immersive.counting #im-countdown { opacity: 1; }
-  body.immersive.counting #immersive-lyrics { opacity: 0; }   /* the last line steps aside for the count */
   #im-countdown svg { display: none; }
   #im-countdown .num {
     font-size: 64vh; font-weight: 800; line-height: 1; letter-spacing: -0.04em;
@@ -722,7 +681,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     #im-countdown .num.pop { animation: none; }
-    #immersive-lyrics .im-cur { animation: none; }
     .lyric-line, .lyric-interlude { transition: opacity 0.3s ease; }
     .lyric-interlude i { animation: none; }
   }
@@ -2111,9 +2069,29 @@
   body.mode-liquid .lyric-roma { font-size: clamp(11px, 0.95vw, 14px); margin-top: 4px; }
   body.mode-liquid .lyric-interlude { justify-content: center; padding-left: 0; padding-right: 0; }
   @media (max-width: 760px) { body.mode-liquid #right-panel { left: 16px; right: 16px; } }
-  /* Full screen shows the one large line; the centred column steps aside (its fade-in
-     animation would otherwise hold it visible, and every line would be shown twice). */
-  body.immersive.mode-liquid #right-panel { animation: none; opacity: 0; pointer-events: none; }
+  /* ── Full screen keeps the whole lyric column (user: "全屏的时候也是这样的 不要只展现出两行歌词").
+     The same scrolling column as the window, in the same place for each mode, only larger:
+     beside the centre-piece on the right, or across the middle in 流光, which has none.
+     Top and bottom stay clear of the title and of the dock that comes back on mouse move. */
+  body.immersive #right-panel {
+    opacity: 1; transform: none; pointer-events: auto;
+    left: auto; right: 4vw; width: clamp(340px, 28vw, 600px);
+    top: 12vh; bottom: max(10vh, calc(var(--bar-h) + 56px));
+  }
+  body.immersive #right-panel::before { inset: -12vh -4vw -12vh -10vw; width: auto; }
+  body.immersive .lyric-line { font-size: clamp(22px, 1.75vw, 34px); line-height: 1.38; padding-top: 14px; padding-bottom: 14px; }
+  body.immersive .lyric-trans { font-size: 0.66em; }
+  body.immersive .lyric-roma { font-size: 0.58em; }
+  body.immersive.mode-liquid #right-panel { left: 12vw; right: 12vw; width: auto; animation: none; }
+  body.immersive.mode-liquid #right-panel::before { inset: -10vh -12vw; }
+  body.immersive.mode-liquid .lyric-line { font-size: clamp(30px, 3.1vw, 58px); padding-top: 20px; padding-bottom: 20px; }
+  body.immersive.mode-liquid .lyric-trans { font-size: clamp(16px, 1.4vw, 26px); }
+  body.immersive.mode-liquid .lyric-roma { font-size: clamp(13px, 1.1vw, 20px); }
+  @media (max-width: 760px) { body.immersive #right-panel { left: 16px; right: 16px; width: auto; } }
+  /* The centre-piece moves into the room left of the column (the 3D scene by a shifted
+     camera view, see measureImmersiveShift; the 动漫 picture here). */
+  #anime-frame, #anime-glow, #anime-empty { transition: left 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+  body.immersive:not(.mode-liquid) :is(#anime-frame, #anime-glow, #anime-empty) { left: calc(50% - var(--im-shift, 0px)); }
 
   /* ═══════════════════════════════════════════════════════════════════
      DOCK v3 — the transport sits on the scene like the lyrics and the
@@ -2436,7 +2414,6 @@
   </div>
 </div>
 
-<div id="immersive-lyrics" aria-live="polite"></div>
 <div id="immersive-title"><div class="t"></div><div class="a"></div></div>
 <div id="im-focus"></div>
 <div id="im-countdown" aria-hidden="true">
@@ -2813,7 +2790,11 @@ function measureStageFit() {
   // 流光 has no orb and moves the lyric column to the middle of the stage, so the gap
   // measured there is tiny; keeping it would shrink the planet in the next mode.
   // applyVisualMode measures again once the columns are back in place.
-  if (document.body.classList.contains('mode-liquid')) return;
+  const liquid = document.body.classList.contains('mode-liquid');
+  // Full screen moves the lyric column and ignores the fit (setImmersive(false) measures
+  // again); what it needs is how far to move the centre-piece out of the column's way.
+  if (immersive.on) { if (!liquid) measureImmersiveShift(); return; }
+  if (liquid) return;
   const l = document.getElementById('left-panel')?.getBoundingClientRect();
   const r = document.getElementById('right-panel')?.getBoundingClientRect();
   const W = window.innerWidth, H = window.innerHeight;
@@ -4487,7 +4468,17 @@ function updateAudio(dt) {
 // ===================================================================
 let time = 0;
 // Immersive-mode state lives here so the first animate() frame can read it.
-const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [], resting: false };
+const immersive = { on: false, uiTimer: 0, titleTimer: 0, shift: 0 };
+let _immShift = 0;   // px the scene is moved left in full screen, eased toward immersive.shift
+// How far the centre-piece moves left in full screen: to the middle of the room left of
+// the lyric column. Also handed to CSS (--im-shift) for the 动漫 picture.
+function measureImmersiveShift() {
+  const r = document.getElementById('right-panel')?.getBoundingClientRect();
+  const W = window.innerWidth;
+  const beside = r && r.width > 0 && r.left > W * 0.5;   // not on the stacked phone layout
+  immersive.shift = beside ? Math.max(0, Math.round((W - r.left) / 2)) : 0;
+  document.documentElement.style.setProperty('--im-shift', immersive.shift + 'px');
+}
 let _immBlend = 0;   // 0..1, eased in animate() for the camera move
 const playSpeed = { rate: 1, pitch: false, eased: 1 };
 let _warmFrames = 4;
@@ -4506,7 +4497,7 @@ for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'resize'])
   window.addEventListener(type, () => { const t = performance.now(); scenePacer.poke(t); liquidPacer.poke(t); }, { passive: true });
 }
 if (localStorage.getItem('mp_roma') === '0') document.body.classList.add('no-roma');
-// Count-in: target set by tickImmersiveLyrics, eased in animate().
+// Count-in: target set by tickImmersiveCountIn, eased in animate().
 const countIn = { target: 0, blend: 0, flash: 0, n: 0, on: false, focusOp: -1, step: 0.6 };
 const clock = new THREE.Clock();
 
@@ -4996,6 +4987,7 @@ window.__nebulaDebug = {
   get bass() { return _dbg.bass; }, get kicks() { return _dbg.kicks; },
   get bpm() { return tempo.bpm; },
   get fit() { return _fit; },
+  get viewShift() { return _immShift; },
   get level() { return audioLevel; },
   get tempoEst() { return tempoEst.bpm; },
   get rawOnsets() { const f = audioFeatures; return f ? [f.rawFlux, f.rawKick, f.rawSnare, f.rawHat] : [0, 0, 0, 0]; },
@@ -5497,6 +5489,12 @@ function animate() {
   if (countIn.on) document.getElementById('im-countdown').style.setProperty('--kick', kickSwell.value.toFixed(3));
   // Subtle bass-reactive lookAt — camera tilts very slightly toward sphere on heavy bass
   camera.lookAt(Math.sin(time * 0.17) * 0.03, -0.40, -1.5);
+  // Full screen: the lyric column takes the right-hand side, so the centre-piece moves
+  // into the middle of the room left of it (a shifted view, not a smaller planet).
+  const _shiftTo = immersive.on && !document.body.classList.contains('mode-liquid') ? immersive.shift : 0;
+  _immShift += (_shiftTo - _immShift) * (1 - Math.exp(-delta / 0.45));
+  if (Math.abs(_immShift) > 0.5) camera.setViewOffset(window.innerWidth, window.innerHeight, _immShift, 0, window.innerWidth, window.innerHeight);
+  else if (camera.view?.enabled) { _immShift = 0; camera.clearViewOffset(); }
   // Cinematic beat punch: briefly zoom in on beat, springs back as spherePulse decays
   const _targetFov = 45.0;
   camera.fov += (_targetFov - camera.fov) * 0.12;
@@ -5832,7 +5830,7 @@ function lineResting(i, t, lead = 1.2) {
 // Per-frame: karaoke fill of the sung line and the interlude dots. Cheap —
 // only the active line's words are touched.
 function tickLyrics() {
-  if (immersive.on || countIn.on || countIn.target) tickImmersiveLyrics(lyricTime());
+  if (immersive.on || countIn.on || countIn.target) tickImmersiveCountIn(lyricTime());
   if (!state.lyrics.length || !lyricView.els.length) return;
   const t = lyricTime();
   syncLyrics();
@@ -6003,7 +6001,11 @@ function setImmersive(on) {
   immersive.on = on;
   document.body.classList.toggle('immersive', on);
   document.getElementById('btn-immersive')?.classList.toggle('active', on);
-  immersive.shownLine = -2;
+  // The lyric column changes size: put the sung line back at its reading height now,
+  // and measure the planet's room again once the window columns are back (the library
+  // slides in over 0.7 s, and its rectangle counts the slide).
+  requestAnimationFrame(() => { layoutLyrics(true); measureStageFit(); });
+  if (!on) setTimeout(measureStageFit, 750);
   if (on) {
     showImmersiveTitle();
     document.documentElement.requestFullscreen?.().catch(() => {});
@@ -6059,7 +6061,7 @@ window.addEventListener('mousemove', () => {
   immersive.uiTimer = setTimeout(() => document.body.classList.remove('show-ui'), 2500);
 });
 
-// Large current line (+ translation and next line) over the planet.
+// Count-in before the first line, full screen only.
 const _cdArc = () => document.querySelector('#im-countdown .arc');
 function setCountIn(cd) {
   const on = !!cd;
@@ -6081,75 +6083,13 @@ function setCountIn(cd) {
   }
 }
 
-function tickImmersiveLyrics(t) {
-  const box = document.getElementById('immersive-lyrics');
-  if (!box || !immersive.on) { if (countIn.on || countIn.target) setCountIn(null); return; }
+function tickImmersiveCountIn(t) {
+  if (!immersive.on) { if (countIn.on || countIn.target) setCountIn(null); return; }
   // Three beats of this song (when the tempo is known), kept between 1.2 and
   // 2.4 s; otherwise 0.6 s per number. Lyric time runs at the playback rate.
   const _beat = tempoEst.bpm > 0 && !tempo.awaiting ? Math.min(0.8, Math.max(0.4, tempo.period)) : 0.6;
   countIn.step = _beat;
   setCountIn(!audio.paused && state.lyrics.length ? countdownAt(state.lyrics, t, 3 * _beat * playSpeed.rate, 6 * playSpeed.rate) : null);
-  const i = state.lyrics.length ? activeLineIndex(state.lyrics, t) : -1;
-  if (i !== immersive.shownLine) {
-    immersive.shownLine = i;
-    box.innerHTML = '';
-    box.classList.remove('resting'); immersive.resting = false;
-    immersive.spans = [];
-    if (i >= 0) {
-      const line = state.lyrics[i];
-      const cur = document.createElement('div');
-      cur.className = 'im-cur';
-      // Width in "Latin letters": a CJK character is about two.
-      const len = [...line.text].reduce((n, ch) => n + (/[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch) ? 2 : 1), 0);
-      if (len > 100) cur.classList.add('xlong'); else if (len > 56) cur.classList.add('long');
-      immersive.spans = line.words.map(w => {
-        const sp = document.createElement('span');
-        sp.className = 'lw';
-        if (line.words.length > 1 && w.end - w.time >= HELD_WORD) sp.classList.add('held');
-        sp.textContent = w.text;
-        cur.appendChild(sp);
-        return sp;
-      });
-      box.appendChild(cur);
-      const roma = lyricView.els[i]?.querySelector('.lyric-roma')?.textContent;
-      if (roma) {
-        const ro = document.createElement('div');
-        ro.className = 'im-roma';
-        ro.textContent = roma;
-        box.appendChild(ro);
-      }
-      const trans = lyricView.els[i]?.querySelector('.lyric-trans')?.textContent;
-      if (trans) {
-        const tr = document.createElement('div');
-        tr.className = 'im-trans';
-        tr.textContent = trans;
-        box.appendChild(tr);
-      }
-      const next = state.lyrics[i + 1];
-      if (next && next.time - line.end < 6) {
-        const nx = document.createElement('div');
-        nx.className = 'im-next';
-        nx.textContent = next.text;
-        box.appendChild(nx);
-      }
-    }
-  }
-  if (i >= 0) {
-    const words = state.lyrics[i].words;
-    immersive.spans.forEach((sp, k) => sp.style.setProperty('--p', wordProgress(words[k], t).toFixed(3)));
-  }
-  // In a rest the finished line fades and three dots breathe until the next one.
-  const resting = i >= 0 && lineResting(i, t, 2);
-  if (resting !== immersive.resting) {
-    immersive.resting = resting;
-    box.classList.toggle('resting', resting);
-    if (resting && !box.querySelector('.im-dots') && state.lyrics[i + 1]) {
-      const dots = document.createElement('div');
-      dots.className = 'im-dots';
-      dots.innerHTML = '<i></i><i></i><i></i>';
-      box.appendChild(dots);
-    }
-  }
 }
 
 // ===================================================================
@@ -6465,7 +6405,6 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       state.currentLyricIndex = -1;
       renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')),
         pure ? '纯音乐，请欣赏' : '暂无歌词', credits);
-      if (immersive.on) immersive.shownLine = -2;
     };
     if (started) show(); else pendingLyrics = show;
   });
@@ -6530,7 +6469,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     syncPlayUI();
     _songTransAt = time;
     if (pendingLyrics) { pendingLyrics(); pendingLyrics = null; }
-    if (immersive.on) { immersive.shownLine = -2; showImmersiveTitle(); }
+    if (immersive.on) showImmersiveTitle();
     addToHistory(song);
     // Warm the next song so it starts at once.
     if (!state.shuffle && idx + 1 < state.playlist.length) prefetchSong(state.playlist[idx + 1]);
