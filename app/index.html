@@ -6786,6 +6786,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
   state.currentIndex = idx;
   updatePlaylistActive(idx);
+  markQueueCurrent();
   if (fm.on) { if (fmNeedsMore(state.playlist.length, idx)) fmTopUp(); renderFmCard(); }
   if (_comments.open) renderComments();
 
@@ -7877,13 +7878,21 @@ function renderQueue() {
   // Redrawn while the listener is tabbing through it (a song finished loading):
   // keep keyboard focus on the same row instead of dropping it to the page.
   const focusedIdx = list.contains(document.activeElement) ? document.activeElement.closest('[data-idx]')?.dataset.idx : null;
-  list.innerHTML = state.playlist.map((s, i) => {
-    const name = s.name || '未知歌曲';
-    const artist = (s.artists || s.ar || []).map(a => a.name).join(' / ') || '未知歌手';
-    const dur = formatTime((s.dt || 0) / 1000);
-    const isCurrent = i === state.currentIndex;
-    // Real buttons, so the queue works from the keyboard. Alt+↑/↓ moves a song; Delete removes it.
-    return `<div class="queue-row" data-idx="${i}" draggable="true">
+  list.innerHTML = state.playlist.map((s, i) => queueRowHtml(s, i, i === state.currentIndex)).join('');
+  if (focusedIdx != null) list.querySelector(`.queue-item[data-idx="${focusedIdx}"]`)?.focus({ preventScroll: true });
+  if (!_queueScrolled && focusedIdx == null) {
+    _queueScrolled = true;
+    const cur = list.querySelector('.queue-item.current');
+    if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+  }
+}
+
+function queueRowHtml(s, i, isCurrent) {
+  const name = s.name || '未知歌曲';
+  const artist = (s.artists || s.ar || []).map(a => a.name).join(' / ') || '未知歌手';
+  const dur = formatTime((s.dt || 0) / 1000);
+  // Real buttons, so the queue works from the keyboard. Alt+↑/↓ moves a song; Delete removes it.
+  return `<div class="queue-row" data-idx="${i}" draggable="true">
       <button type="button" class="queue-item${isCurrent ? ' current' : ''}" data-idx="${i}"${isCurrent ? ' aria-current="true"' : ''} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown${isCurrent ? '' : ' Delete'}">
         <span class="q-num" aria-hidden="true">${isCurrent ? '▶' : i + 1}</span>
         <span class="q-name">${escHtml(name)}</span>
@@ -7892,15 +7901,23 @@ function renderQueue() {
       </button>
       ${isCurrent ? '' : `<button type="button" class="q-remove" data-idx="${i}" aria-label="从队列移除 ${escHtml(name)}" title="从队列移除">×</button>`}
     </div>`;
-  }).join('');
-  list.querySelectorAll('.queue-item').forEach(el => {
-    el.addEventListener('click', () => { playIndex(parseInt(el.dataset.idx)); toggleQueue(false); });
-  });
-  if (focusedIdx != null) list.querySelector(`.queue-item[data-idx="${focusedIdx}"]`)?.focus({ preventScroll: true });
-  if (!_queueScrolled && focusedIdx == null) {
-    _queueScrolled = true;
-    const cur = list.querySelector('.queue-item.current');
-    if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+}
+
+// The song changed while the queue is open (下一首, a song ending, media keys):
+// redraw only the two rows whose ▶ moves, not the whole (maybe 2000-song) list.
+function markQueueCurrent() {
+  const list = document.getElementById('queue-list');
+  if (!_queueOpen || !list) return;
+  const old = list.querySelector('.queue-item.current');
+  const oldIdx = old ? +old.dataset.idx : -1;
+  if (oldIdx === state.currentIndex) return;
+  for (const i of [oldIdx, state.currentIndex]) {
+    const row = list.querySelector(`.queue-row[data-idx="${i}"]`);
+    const song = state.playlist[i];
+    if (!row || !song) continue;
+    const hadFocus = row.contains(document.activeElement);
+    row.outerHTML = queueRowHtml(song, i, i === state.currentIndex);
+    if (hadFocus) list.querySelector(`.queue-item[data-idx="${i}"]`)?.focus({ preventScroll: true });
   }
 }
 
@@ -7925,6 +7942,8 @@ function removeFromQueue(i, { refocus = false } = {}) {
   showToast(`已从队列移除：${song.name || ''}`);
 }
 document.getElementById('queue-list').addEventListener('click', (e) => {
+  const item = e.target.closest('.queue-item');
+  if (item) { playIndex(parseInt(item.dataset.idx)); toggleQueue(false); return; }
   const rm = e.target.closest('.q-remove');
   if (!rm) return;
   e.stopPropagation();
