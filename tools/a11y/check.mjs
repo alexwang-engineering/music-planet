@@ -90,6 +90,8 @@ for (const width of [1100, 1280]) {
   // Each journey reports a failure instead of stopping the rest.
   const step = async (what, fn) => { try { await fn() } catch (e) { expect(false, `${what} (${e.message.split('\n')[0]})`) } }
   page.setDefaultTimeout(5000)
+  const pageLog = []
+  page.on('console', m => pageLog.push(`${m.type()}: ${m.text().slice(0, 120)}`))
 
   await step('Space on a focused button', async () => {
   await page.focus('#btn-visual')
@@ -137,18 +139,26 @@ for (const width of [1100, 1280]) {
 
   await step('queue from the keyboard', async () => {
   await page.click('#btn-play-pause')
-  await page.waitForTimeout(500)
+  // Start from a song that is really playing, so its loading cannot land in the middle of the journey.
+  await page.waitForFunction(() => [...document.querySelectorAll('audio')].some(a => !a.paused && a.currentTime > 0), null, { timeout: 8000 }).catch(() => {})
   await page.focus('#btn-queue')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(300)
   const second = page.locator('#queue-list .queue-item').nth(1)
   const before = await page.textContent('#bar-title')
   await second.focus()
+  const pressedRow = await page.evaluate(() => `${document.activeElement?.dataset?.idx}: ${document.activeElement?.textContent?.replace(/\s+/g, ' ').trim()}`)
   await page.keyboard.press('Enter')
   // The title changes once the song has loaded, which is slower on a CI runner.
   const changed = await page.waitForFunction(b => document.getElementById('bar-title').textContent !== b, before, { timeout: 4000 })
     .then(() => true, () => false)
-  expect(await second.evaluate(e => e.tagName) === 'BUTTON' && changed, 'Tab to a queue item and Enter plays it')
+  const ok = await second.evaluate(e => e.tagName) === 'BUTTON' && changed
+  if (!ok) {
+    console.log('    queue journey:', before, '→', await page.textContent('#bar-title'), '| focus on', await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`))
+    console.log('    pressed row:', pressedRow, '| audio:', await page.evaluate(() => [...document.querySelectorAll('audio')].map(a => `${a.paused ? 'paused' : 'playing'}@${a.currentTime.toFixed(1)} err=${a.error?.code ?? '-'} src=${(a.currentSrc || '').split('/').pop()}`).join(' ; ')))
+    console.log('    console:', pageLog.slice(-8).join(' | '))
+  }
+  expect(ok, 'Tab to a queue item and Enter plays it')
   })
   await context.close()
 }

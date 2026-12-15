@@ -34,7 +34,9 @@ export function songMenuItems(song, { liked = false, loggedIn = false, playlists
   if (loggedIn && !demo && playlists.length) items.push({ act: 'collect', label: '收藏到歌单…' });
   const album = albumOf(song);
   const artists = artistsOf(song).slice(0, 3);
-  if ((album?.id && album.name) || artists.length) items.push({ sep: true });
+  const similar = !demo && song.id != null;
+  if ((album?.id && album.name) || artists.length || similar) items.push({ sep: true });
+  if (similar) items.push({ act: 'similar', label: '相似的歌' });
   if (album?.id && album.name) items.push({ act: 'album', label: `专辑：${album.name}`, id: album.id });
   for (const a of artists) items.push({ act: 'artist', label: `歌手：${a.name}`, id: a.id, name: a.name });
   if (!demo && song.id) items.push({ sep: true }, { act: 'copylink', label: '复制歌曲链接' });
