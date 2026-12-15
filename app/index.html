@@ -380,12 +380,33 @@
     width: 100%; border: 0; background: none; font: inherit; text-align: left;
     max-width: 280px; overflow: hidden; text-overflow: ellipsis;
   }
-  .ctx-item:hover, .ctx-item:focus-visible { background: var(--accent); color: #fff; outline: none; }
+  /* A light wash with an accent edge, not an accent fill: the accent follows the cover
+     and can be too light for white text (axe colour-contrast). */
+  .ctx-item:hover, .ctx-item:focus-visible { background: rgba(255,255,255,0.13); color: #fff; outline: none; box-shadow: inset 3px 0 0 var(--accent); }
   .ctx-item .ctx-label { overflow: hidden; text-overflow: ellipsis; }
   .ctx-item[aria-checked="true"] svg { color: var(--accent2, #ff6b9a); }
   .ctx-head { padding: 6px 11px 4px; font-size: 11px; color: rgba(255,255,255,0.45); }
   .ctx-item svg { flex-shrink:0; opacity:0.85; }
   .ctx-sep { height:1px; margin:4px 6px; background:rgba(255,255,255,0.08); }
+  .ctx-form { width: 236px; padding: 0 6px 6px; display: flex; flex-direction: column; gap: 8px; }
+  .ctx-form .ctx-head { padding: 6px 2px 0; }
+  .ctx-input {
+    width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px;
+    color: #fff; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); outline: none;
+  }
+  .ctx-input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .ctx-input[aria-invalid="true"] { border-color: #ff7a8a; }
+  .ctx-check { display: flex; align-items: center; gap: 7px; font-size: 12px; color: rgba(255,255,255,0.72); cursor: pointer; }
+  .ctx-check input { accent-color: var(--accent); margin: 0; }
+  .ctx-form-msg { font-size: 11.5px; color: #ff9aa8; min-height: 0; }
+  .ctx-form-msg:empty { display: none; }
+  .ctx-form-row { display: flex; justify-content: flex-end; gap: 6px; }
+  .ctx-btn { font: inherit; font-size: 12px; padding: 6px 11px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.85); cursor: pointer; }
+  .ctx-btn:hover, .ctx-btn:focus-visible { background: rgba(255,255,255,0.14); outline: none; }
+  /* White, not the accent: the accent follows the cover and can be too light for white text. */
+  .ctx-btn.primary { background: rgba(255,255,255,0.92); border-color: transparent; color: #16131f; font-weight: 600; }
+  .ctx-btn.primary:hover, .ctx-btn.primary:focus-visible { background: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .ctx-btn[aria-busy="true"] { opacity: 0.6; cursor: progress; }
 
   .song-thumb {
     width: 38px;
@@ -569,7 +590,7 @@
   .lyric-line {
     --dist: 3;
     padding: 9px 22px;
-    font-size: 17px;
+    font-size: calc(17px * var(--lyr-scale, 1));
     font-weight: 700;
     line-height: 1.45;
     letter-spacing: 0.01em;
@@ -607,7 +628,7 @@
 
   .lyric-trans {
     display: block;
-    font-size: 12px;
+    font-size: calc(12px * var(--lyr-scale, 1));
     font-weight: 500;
     color: rgba(255,255,255,0.42);
     padding-top: 3px;
@@ -615,7 +636,7 @@
   }
   .lyric-line.active .lyric-trans { color: rgba(255,255,255,0.7); }
   /* Pronunciation (romaji etc.) from NetEase, under the original line. R toggles it. */
-  .lyric-roma { display: block; font-size: 11px; line-height: 1.35; margin-top: 2px; color: rgba(255,255,255,0.3); letter-spacing: 0.02em; font-weight: 500; }
+  .lyric-roma { display: block; font-size: calc(11px * var(--lyr-scale, 1)); line-height: 1.35; margin-top: 2px; color: rgba(255,255,255,0.3); letter-spacing: 0.02em; font-weight: 500; }
   .lyric-line.active .lyric-roma { color: rgba(255,255,255,0.62); }
   body.no-roma .lyric-roma { display: none; }
 
@@ -1098,7 +1119,7 @@
   }
   #shortcut-help.hidden { display: none; }
   #shortcut-help .sheet {
-    width: 360px; padding: 20px 22px; border-radius: 14px;
+    width: 360px; padding: 20px 22px; border-radius: 14px; max-height: calc(100vh - 48px); overflow-y: auto;
     background: rgba(8,3,16,0.96); border: 1px solid rgba(255,255,255,0.10);
     box-shadow: 0 20px 50px rgba(0,0,0,0.6);
   }
@@ -1168,6 +1189,21 @@
     gap: 2px;
   }
   #visual-panel.hidden { display: none; }
+  #visual-panel { flex-wrap: wrap; max-width: 460px; }
+  /* 歌词: size, translation and romanisation, on a row of their own under the modes. */
+  #lyric-opts { flex-basis: 100%; display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 6px 4px 2px; border-top: 1px solid rgba(255,255,255,0.07); }
+  .lyr-head { font-size: 11.5px; font-weight: 600; color: var(--ink-1); margin-right: 2px; }
+  .lyr-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.05); }
+  #lyric-opts button { height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  #lyric-opts button:hover { background: rgba(255,255,255,0.08); color: var(--ink-1); }
+  #lyric-opts button[aria-pressed="true"] { background: rgba(255,255,255,0.16); color: var(--ink-1); font-weight: 600; }
+  #lyric-opts .lyr-toggle { border: 1px solid var(--hair); }
+  #lyric-opts .lyr-toggle[aria-pressed="false"] { text-decoration: line-through; text-decoration-color: rgba(255,255,255,0.35); }
+  #lyric-opts button:focus-visible { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 1px; }
+  :root { --lyr-scale: 1; }
+  body.lyr-s { --lyr-scale: 0.86; }
+  body.lyr-l { --lyr-scale: 1.2; }
+  body.no-trans .lyric-trans { display: none; }
   /* Speed: a text button (shows the current speed) and a small panel above it. */
   #btn-speed {
     width: auto; min-width: 28px; height: 28px; padding: 0 5px; opacity: 0.5;
@@ -1338,7 +1374,7 @@
     #right-song-title { font-size: 17px; padding-top: 12px; }
     #right-song-artist { font-size: 9px; }
     #right-metrics { padding: 8px 16px 10px; }
-    .lyric-line { padding-left: 16px; padding-right: 16px; font-size: 15px; }
+    .lyric-line { padding-left: 16px; padding-right: 16px; font-size: calc(15px * var(--lyr-scale, 1)); }
 
     #bottom-bar {
       left: 12px;
@@ -1399,6 +1435,11 @@
     opacity: 1;
     transform: translateX(-50%) translateY(0);
   }
+  #toast.show.has-action { pointer-events: auto; }
+  .toast-action { margin-left: 12px; padding: 2px 10px; border: 0; border-radius: 999px; background: rgba(255,255,255,0.14);
+    color: var(--accent2, #b9a6ff); font: inherit; font-weight: 600; cursor: pointer; }
+  .toast-action:hover { background: rgba(255,255,255,0.22); }
+  .toast-action:focus-visible { outline: 2px solid rgba(255,255,255,0.6); outline-offset: 2px; }
 
   /* equalizer bars animation for active song */
   .eq-bars {
@@ -1821,12 +1862,12 @@
   #right-panel::before { inset: -40px -32px -40px -72px; }
   #right-orbit-card { display: none; }
   #lyrics-wrap { margin-top: 0; }
-  .lyric-line { font-size: 19px; line-height: 1.4; padding-top: 10px; padding-bottom: 10px; }
+  .lyric-line { font-size: calc(19px * var(--lyr-scale, 1)); line-height: 1.4; padding-top: 10px; padding-bottom: 10px; }
 
   #bottom-bar { left: 16px; right: 16px; bottom: 16px; padding: 0 16px 0 12px; }
   #bar-art-wrap { width: 52px !important; height: 52px !important; border-radius: 10px !important; }
   #bar-title { font-size: 14px; }
-  @media (max-width: 1100px) and (min-width: 761px) { :root { --left-w: 272px; --right-w: 288px; } .lyric-line { font-size: 17px; } }
+  @media (max-width: 1100px) and (min-width: 761px) { :root { --left-w: 272px; --right-w: 288px; } .lyric-line { font-size: calc(17px * var(--lyr-scale, 1)); } }
 
   /* Both sides alike (user: "把两边都弄的差不多"): the lyrics get the same glass sheet as the
      library — same width, same top and bottom, same inset — so the scene sits exactly between them. */
@@ -1841,8 +1882,8 @@
   }
   #right-panel::before { display: none; }
   #lyrics-wrap { padding: 0 16px; }
-  .lyric-line { font-size: 17px; padding-right: 0; }
-  @media (max-width: 1100px) and (min-width: 761px) { :root { --right-w: var(--left-w); } .lyric-line { font-size: 16px; } }
+  .lyric-line { font-size: calc(17px * var(--lyr-scale, 1)); padding-right: 0; }
+  @media (max-width: 1100px) and (min-width: 761px) { :root { --right-w: var(--left-w); } .lyric-line { font-size: calc(16px * var(--lyr-scale, 1)); } }
 
   /* No side blocks (user: "我不想要那个左右的那两个block"): the library and the lyrics sit
      directly on the scene. Each side keeps only a soft edge-to-centre shade behind it so the
@@ -1947,13 +1988,24 @@
   .pl-cover img { width: 100%; height: 100%; object-fit: cover; }
   .pl-titles { min-width: 0; }
   .pl-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pl-sub { font-size: 12px; color: var(--ink-2); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .pl-sub { font-size: 12px; color: var(--ink-2); margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pl-actions { display: flex; gap: 6px; margin-top: 12px; }
   .pl-actions button { height: 30px; border-radius: 999px; padding: 0 12px; font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .pl-primary { border: 0; background: #fff; color: #0c0916; font-weight: 600; }
   .pl-primary:hover { transform: scale(1.03); }
   .pl-ghost { border: 1px solid var(--hair); background: rgba(255,255,255,0.06); color: var(--ink-1); }
   .pl-ghost:hover { background: rgba(255,255,255,0.12); }
+  .pl-follow { flex: none; margin-left: auto; height: 28px; padding: 0 11px 0 9px; border-radius: 999px; border: 1px solid var(--hair); background: rgba(255,255,255,0.06); color: var(--ink-1); font: inherit; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+  .pl-follow:hover { background: rgba(255,255,255,0.12); }
+  .pl-follow.on { color: var(--ink-2); background: none; }
+  .pl-follow:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
+  .pl-follow[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+  /* A narrow library (window under 1180 px): 随机播放 and 收藏 keep their icon and their
+     spoken name but drop the visible word, so 默认顺序 and the song count are not cut. */
+  @media (max-width: 1180px) {
+    #pl-shuffle, .pl-follow { padding: 0 9px !important; }
+    #pl-shuffle span, .pl-follow span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
   .pl-sort { margin-left: auto; color: var(--ink-2); padding: 0 10px !important; }
   .pl-filter { display: flex; align-items: center; gap: 8px; height: 32px; margin-top: 10px; padding: 0 10px; border-radius: 9px; background: rgba(255,255,255,0.07); color: var(--ink-3); border: 1px solid transparent; }
   .pl-filter:focus-within { border-color: rgba(255,255,255,0.18); background: rgba(255,255,255,0.1); }
@@ -2107,7 +2159,7 @@
   }
   body.mode-liquid .lyric-line {
     text-align: center; transform-origin: center center;
-    font-size: clamp(22px, 2.5vw, 36px); line-height: 1.32; letter-spacing: -0.012em; font-weight: 700;
+    font-size: calc(clamp(22px, 2.5vw, 36px) * var(--lyr-scale, 1)); line-height: 1.32; letter-spacing: -0.012em; font-weight: 700;
     /* Side room for the kick lift (scale 1.035) and the glow, so a full-width line is never clipped */
     padding: 15px 4%;
   }
@@ -2119,9 +2171,9 @@
   body.mode-liquid .lw { background-image: linear-gradient(90deg, #fff calc(var(--p) * 115% - 15%), color-mix(in srgb, var(--accent2, #b070ff) 46%, rgba(255,255,255,0.42)) calc(var(--p) * 115%)); }
   body.mode-liquid .lyric-line:not(.active) .lw { background-image: none; color: color-mix(in srgb, var(--accent2, #b070ff) 38%, rgba(255,255,255,0.4)); }
   body.mode-liquid .lyric-line.sung:not(.active) .lw { color: color-mix(in srgb, var(--accent2, #b070ff) 30%, rgba(255,255,255,0.55)); }
-  body.mode-liquid .lyric-trans { font-size: clamp(13px, 1.15vw, 17px); padding-top: 6px; color: rgba(255,255,255,0.5); }
+  body.mode-liquid .lyric-trans { font-size: calc(clamp(13px, 1.15vw, 17px) * var(--lyr-scale, 1)); padding-top: 6px; color: rgba(255,255,255,0.5); }
   body.mode-liquid .lyric-line.active .lyric-trans { color: rgba(255,255,255,0.82); }
-  body.mode-liquid .lyric-roma { font-size: clamp(11px, 0.95vw, 14px); margin-top: 4px; }
+  body.mode-liquid .lyric-roma { font-size: calc(clamp(11px, 0.95vw, 14px) * var(--lyr-scale, 1)); margin-top: 4px; }
   body.mode-liquid .lyric-interlude { justify-content: center; padding-left: 0; padding-right: 0; }
   @media (max-width: 760px) { body.mode-liquid #right-panel { left: 16px; right: 16px; } }
   /* ── Full screen keeps the whole lyric column (user: "全屏的时候也是这样的 不要只展现出两行歌词").
@@ -2134,14 +2186,14 @@
     top: 12vh; bottom: max(10vh, calc(var(--bar-h) + 56px));
   }
   body.immersive #right-panel::before { inset: -12vh -4vw -12vh -10vw; width: auto; }
-  body.immersive .lyric-line { font-size: clamp(22px, 1.75vw, 34px); line-height: 1.38; padding-top: 14px; padding-bottom: 14px; }
+  body.immersive .lyric-line { font-size: calc(clamp(22px, 1.75vw, 34px) * var(--lyr-scale, 1)); line-height: 1.38; padding-top: 14px; padding-bottom: 14px; }
   body.immersive .lyric-trans { font-size: 0.66em; }
   body.immersive .lyric-roma { font-size: 0.58em; }
   body.immersive.mode-liquid #right-panel { left: 12vw; right: 12vw; width: auto; animation: none; }
   body.immersive.mode-liquid #right-panel::before { inset: -10vh -12vw; }
-  body.immersive.mode-liquid .lyric-line { font-size: clamp(30px, 3.1vw, 58px); padding-top: 20px; padding-bottom: 20px; }
-  body.immersive.mode-liquid .lyric-trans { font-size: clamp(16px, 1.4vw, 26px); }
-  body.immersive.mode-liquid .lyric-roma { font-size: clamp(13px, 1.1vw, 20px); }
+  body.immersive.mode-liquid .lyric-line { font-size: calc(clamp(30px, 3.1vw, 58px) * var(--lyr-scale, 1)); padding-top: 20px; padding-bottom: 20px; }
+  body.immersive.mode-liquid .lyric-trans { font-size: calc(clamp(16px, 1.4vw, 26px) * var(--lyr-scale, 1)); }
+  body.immersive.mode-liquid .lyric-roma { font-size: calc(clamp(13px, 1.1vw, 20px) * var(--lyr-scale, 1)); }
   @media (max-width: 760px) { body.immersive #right-panel { left: 16px; right: 16px; width: auto; } }
   /* The centre-piece moves into the room left of the column (the 3D scene by a shifted
      camera view, see measureImmersiveShift; the 动漫 picture here). */
@@ -2338,8 +2390,14 @@
   }
   #comments-panel.hidden { transform: translateY(16px); opacity: 0; pointer-events: none; visibility: hidden; }
   /* visibility: a closed panel's buttons and text must not stay in the Tab order or be read out.
-     Transitioning it with the fade keeps the panel visible until the fade has finished. */
-  #queue-panel, #comments-panel { transition-property: transform, opacity, visibility; }
+     Opening shows it at once (focus can move in on the very next key, even before the first
+     frame of the fade); closing hides it only once the fade has finished. A transitioned
+     visibility would stay "hidden" until the fade's first frame, which on a busy machine
+     swallowed the focus move into the queue. */
+  #queue-panel { transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.28s, visibility 0s linear 0s; }
+  #queue-panel.hidden { transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.28s, visibility 0s linear 0.28s; }
+  #comments-panel { transition: transform 0.28s var(--ease, ease), opacity 0.28s, visibility 0s linear 0s; }
+  #comments-panel.hidden { transition: transform 0.28s var(--ease, ease), opacity 0.28s, visibility 0s linear 0.28s; }
   #comments-panel .queue-header span { text-transform: none; letter-spacing: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #comments-close { background: none; border: none; color: var(--ink-3); font-size: 20px; cursor: pointer; line-height: 1; padding: 0 2px; }
   #comments-close:hover { color: var(--ink-1); }
@@ -2624,6 +2682,16 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>
     <span>换图</span>
   </button>
+  <div id="lyric-opts" role="group" aria-labelledby="lyric-opts-head">
+    <span id="lyric-opts-head" class="lyr-head">歌词</span>
+    <div class="lyr-seg" role="group" aria-label="歌词字号">
+      <button type="button" data-lyr-size="s" aria-pressed="false" title="小字">小</button>
+      <button type="button" data-lyr-size="m" aria-pressed="true" title="标准字号">标准</button>
+      <button type="button" data-lyr-size="l" aria-pressed="false" title="大字">大</button>
+    </div>
+    <button type="button" class="lyr-toggle" data-lyr-show="trans" aria-pressed="true" title="显示翻译 (T)">翻译</button>
+    <button type="button" class="lyr-toggle" data-lyr-show="roma" aria-pressed="true" title="显示音译 (R)">音译</button>
+  </div>
 </div>
 
 <!-- SPEED PANEL (speed buttons are built from SPEEDS) -->
@@ -2661,9 +2729,9 @@
   </div>
 </div>
 
-<div id="shortcut-help" class="hidden" role="dialog" aria-label="键盘快捷键">
+<div id="shortcut-help" class="hidden" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-title">
   <div class="sheet">
-    <h3>键盘快捷键</h3>
+    <h3 id="shortcut-help-title">键盘快捷键</h3>
     <div class="row">播放 / 暂停<span><kbd>空格</kbd></span></div>
     <div class="row">快退 / 快进 5 秒<span><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
@@ -2675,9 +2743,11 @@
     <div class="row">喜欢当前歌曲<span><kbd>L</kbd></span></div>
     <div class="row">这首歌的热评<span><kbd>C</kbd></span></div>
     <div class="row" id="desk-lyrics-key" style="display:none">桌面歌词<span><kbd>D</kbd></span></div>
+    <div class="row">歌词翻译 开 / 关<span><kbd>T</kbd></span></div>
     <div class="row">歌词音译（罗马音）开 / 关<span><kbd>R</kbd></span></div>
     <div class="row">歌词对不上：推后 / 提前 0.25 秒<span><kbd>,</kbd><kbd>.</kbd></span></div>
-    <div class="row">搜索<span><kbd>⌘</kbd><kbd>F</kbd></span></div>
+    <div class="row">搜索<span><kbd class="mod-key">⌘</kbd><kbd>F</kbd></span></div>
+    <div class="row">歌曲菜单（在选中的歌上）<span><kbd>⇧</kbd><kbd>F10</kbd></span></div>
     <div class="row">显示这张表<span><kbd>?</kbd></span></div>
     <button class="close">知道了</button>
   </div>
@@ -2796,10 +2866,10 @@ import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.js';
-import { ownPlaylists, songLink, songMenuItems, collectResult } from './song-menu.js';
+import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent } from './queue-ops.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks } from './playlists.js';
+import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
@@ -4597,6 +4667,8 @@ for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'resize'])
   window.addEventListener(type, () => { const t = performance.now(); scenePacer.poke(t); liquidPacer.poke(t); }, { passive: true });
 }
 if (localStorage.getItem('mp_roma') === '0') document.body.classList.add('no-roma');
+if (localStorage.getItem('mp_trans') === '0') document.body.classList.add('no-trans');
+{ const z = localStorage.getItem('mp_lyr_size'); if (z === 's' || z === 'l') document.body.classList.add('lyr-' + z); }
 // Count-in: target set by tickImmersiveCountIn, eased in animate().
 const countIn = { target: 0, blend: 0, flash: 0, n: 0, on: false, focusOp: -1, step: 0.6 };
 const clock = new THREE.Clock();
@@ -6062,19 +6134,43 @@ window.addEventListener('resize', () => layoutLyrics(true));
 // ===================================================================
 // KEYBOARD SHORTCUT SHEET (?) and first-run hint
 // ===================================================================
+// A modal sheet: focus goes to its button while it is open (Tab stays there) and
+// back to where it was when it closes.
+let _helpReturn = null;
 function toggleShortcutHelp(force) {
   const el = document.getElementById('shortcut-help');
   if (!el) return;
-  const show = force ?? el.classList.contains('hidden');
+  const wasOpen = !el.classList.contains('hidden');
+  const show = force ?? !wasOpen;
+  if (show === wasOpen) return;
   el.classList.toggle('hidden', !show);
+  if (show) { _helpReturn = document.activeElement; el.querySelector('.close')?.focus(); }
+  else if (_helpReturn?.isConnected && el.contains(document.activeElement) || document.activeElement === document.body) { _helpReturn?.focus?.(); _helpReturn = null; }
 }
+// ⌘ on a Mac, Ctrl elsewhere.
+if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) document.querySelectorAll('#shortcut-help .mod-key').forEach(k => { k.textContent = 'Ctrl'; });
+document.getElementById('shortcut-help')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') { e.preventDefault(); document.querySelector('#shortcut-help .close')?.focus(); }
+  // The player's shortcuts wait while the sheet is open (Esc and ? still close it).
+  if (e.key !== 'Escape' && e.key !== '?' && !(e.key === '/' && e.shiftKey)) e.stopPropagation();
+});
 document.getElementById('shortcut-help')?.addEventListener('click', (e) => {
   if (e.target.id === 'shortcut-help' || e.target.classList.contains('close')) toggleShortcutHelp(false);
 });
+// Shortcuts stand aside only where the keys type text. A focused slider (volume,
+// seek) or checkbox still lets F, Esc, M… through; only the keys the slider itself
+// uses (arrows, Home/End, Page Up/Down) stay with it.
+function typingIn(el) {
+  return !!el?.matches?.('input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, [contenteditable=""], [contenteditable=true]');
+}
+const sliderKey = (e) => !!e.target?.matches?.('input[type=range]') && /^(Arrow|Home$|End$|Page)/.test(e.key);
 window.addEventListener('keydown', (e) => {
-  if (e.target.matches?.('input, textarea')) return;
+  if (typingIn(e.target)) return;
   if (e.key === '?' || (e.key === '/' && e.shiftKey)) { e.preventDefault(); toggleShortcutHelp(); }
-  else if (e.key === 'Escape') toggleShortcutHelp(false);
+  else if (e.key === 'Escape' && !document.getElementById('shortcut-help')?.classList.contains('hidden')) {
+    e.stopImmediatePropagation();   // this press closes the sheet, it does not also leave full screen
+    toggleShortcutHelp(false);
+  }
 });
 function maybeShowFirstRunHint() {
   try {
@@ -6108,6 +6204,10 @@ function setImmersive(on) {
   immersive.on = on;
   document.body.classList.toggle('immersive', on);
   document.getElementById('btn-immersive')?.classList.toggle('active', on);
+  // The library is faded out: keep Tab out of it too, so focus never lands on
+  // something that cannot be seen.
+  const lib = document.getElementById('left-panel');
+  if (lib) { if (on && lib.contains(document.activeElement)) document.activeElement.blur(); lib.inert = on; }
   // The lyric column changes size: put the sung line back at its reading height now,
   // and measure the planet's room again once the window columns are back (the library
   // slides in over 0.7 s, and its rectangle counts the slide).
@@ -6116,6 +6216,7 @@ function setImmersive(on) {
   if (on) {
     closeDockPopovers();
     showImmersiveTitle();
+    if (keyFocusInBar()) document.body.classList.add('show-ui');
     document.documentElement.requestFullscreen?.().catch(() => {});
   } else {
     document.body.classList.remove('show-ui');
@@ -6157,15 +6258,39 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && immersive.on) setImmersive(false);
 });
 window.addEventListener('keydown', (e) => {
-  if (e.target.matches?.('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (typingIn(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key.toLowerCase() === 'f') { e.preventDefault(); setImmersive(!immersive.on); }
-  else if (e.key === 'Escape' && immersive.on) setImmersive(false);
+  else if (e.key === 'Escape' && immersive.on && !layerOpen()) setImmersive(false);
+});
+// Escape closes the top layer first; only a press with nothing open leaves full screen.
+function layerOpen() {
+  const shown = (id) => { const el = document.getElementById(id); return !!el && !el.classList.contains('hidden'); };
+  return _queueOpen || _comments.open || shown('shortcut-help') || shown('qr-modal') || shown('account-menu');
+}
+// Keyboard users get the controls too: while keyboard focus is in the bottom bar it
+// stays shown. Only focus that Tab brought there counts: a mouse click on a button
+// (then F) must not pin the bar.
+const _bar = document.getElementById('bottom-bar');
+let _tabbing = false;
+window.addEventListener('keydown', (e) => { if (e.key === 'Tab') _tabbing = true; }, true);
+window.addEventListener('pointerdown', () => { _tabbing = false; }, true);
+const keyFocusInBar = () => _tabbing && !!_bar?.contains(document.activeElement);
+_bar?.addEventListener('focusin', () => {
+  if (!immersive.on || !keyFocusInBar()) return;
+  document.body.classList.add('show-ui');
+  clearTimeout(immersive.uiTimer);
+});
+_bar?.addEventListener('focusout', (e) => {
+  if (!immersive.on || _bar.contains(e.relatedTarget)) return;
+  clearTimeout(immersive.uiTimer);
+  immersive.uiTimer = setTimeout(() => document.body.classList.remove('show-ui'), 2500);
 });
 // Moving the mouse brings the controls back for a moment.
 window.addEventListener('mousemove', () => {
   if (!immersive.on) return;
   document.body.classList.add('show-ui');
   clearTimeout(immersive.uiTimer);
+  if (keyFocusInBar()) return;   // keyboard focus keeps it shown
   immersive.uiTimer = setTimeout(() => document.body.classList.remove('show-ui'), 2500);
 });
 
@@ -6366,6 +6491,7 @@ const CTX_ICON = {
   collect: '<path d="M3 6h13M3 12h9M3 18h7"/><path d="M18 13v8M14 17h8"/>',
   album: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
   artist: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  remove: '<path d="M3 6h13M3 12h9M3 18h7"/><path d="M15 15l6 6M21 15l-6 6"/>',
   'lyric-copy': '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>',
   'lyric-card': '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 15l3-3 3 3 2-2 2 2"/><circle cx="9" cy="9" r="1.4"/>',
   'lyric-all': '<path d="M4 6h16M4 10h16M4 14h10M4 18h7"/>',
@@ -6393,6 +6519,8 @@ function ctxItems() { return [...document.querySelectorAll('#ctx-menu .ctx-item'
 function fillContextMenu(items, head) {
   const menu = document.getElementById('ctx-menu');
   menu.replaceChildren();
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', '歌曲操作');
   if (head) { const h = document.createElement('div'); h.className = 'ctx-head'; h.textContent = head; h.setAttribute('aria-hidden', 'true'); menu.appendChild(h); }
   for (const item of items) {
     if (item.sep) { const sep = document.createElement('div'); sep.className = 'ctx-sep'; sep.setAttribute('role', 'separator'); menu.appendChild(sep); }
@@ -6411,6 +6539,51 @@ function songMenuFor(song) {
     loggedIn: !!sessionCookie && userUid != null,
     playlists: ownPlaylists(userPlaylists, userUid),
     demo: DEMO,
+    removeFrom: removablePlaylistFor(song),
+  });
+}
+// The playlist being browsed, when it is one of yours (not 我喜欢的音乐: the heart does
+// that) and holds this song.
+function removablePlaylistFor(song) {
+  if (plView.host !== 'mylist' || plView.id == null) return null;
+  const pl = ownPlaylists(userPlaylists, userUid).find(p => String(p.id) === String(plView.id));
+  if (!pl || !plView.all.some(s => String(s.id) === String(song.id))) return null;
+  return { id: pl.id, name: pl.name };
+}
+async function removeFromPlaylist(song, pid, { undo = true } = {}) {
+  const pl = userPlaylists.find(p => String(p.id) === String(pid));
+  const name = pl?.name || '歌单';
+  const at = plView.all.findIndex(s => String(s.id) === String(song.id));
+  let body;
+  try { body = await api(`/playlist/tracks?op=del&pid=${pid}&tracks=${song.id}&timestamp=${Date.now()}`); }
+  catch (e) { body = e.body; }
+  const result = removeResult(body, name);
+  if (!result.ok) { showToast(result.message); return; }
+  if (pl) { pl.trackCount = Math.max(0, (pl.trackCount || 1) - 1); pl.trackUpdateTime = Date.now(); }
+  if (String(plView.id) === String(pid) && at >= 0) {
+    const keyboard = document.getElementById('pl-rows')?.contains(document.activeElement) || document.activeElement === document.body;
+    const shownAt = plView.shown.findIndex(s => String(s.id) === String(song.id));
+    plView.all.splice(at, 1);
+    if (pl) playlistStore.set(pid, playlistStamp(pl), plView.all);
+    renderPlaylistRows();
+    // The row that had focus is gone: keyboard focus moves to the song that took its place.
+    if (keyboard && shownAt >= 0) document.querySelector(`#pl-rows .song-item[data-idx="${Math.min(shownAt, plView.shown.length - 1)}"]`)?.focus();
+  }
+  if (!undo) return;
+  showToastAction(result.message, '撤销', async () => {
+    let back;
+    try { back = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${song.id}&timestamp=${Date.now()}`); }
+    catch (e) { back = e.body; }
+    const r = collectResult(back, name);
+    if (!r.ok) { showToast(r.message); return; }
+    if (pl) { pl.trackCount = (pl.trackCount || 0) + 1; pl.trackUpdateTime = Date.now(); }
+    // NetEase puts a re-added song back where it was in our list only after a refetch; show it in place now.
+    if (String(plView.id) === String(pid) && !plView.all.some(s => String(s.id) === String(song.id))) {
+      plView.all.splice(Math.max(0, at), 0, slimSong(song));
+      if (pl) playlistStore.set(pid, playlistStamp(pl), plView.all);
+      renderPlaylistRows();
+    }
+    showToast(`已放回「${name}」`);
   });
 }
 function showContextMenu(x, y, song, { fromKeyboard = false, returnTo = null } = {}) {
@@ -6502,9 +6675,64 @@ function showCollectMenu() {
   const keyboard = menu.contains(document.activeElement);
   const { left, top } = menu.getBoundingClientRect();
   fillContextMenu([{ act: 'back', label: '返回' }, { sep: true },
-    ...lists.map(p => ({ act: 'collect-to', icon: 'playlist', label: p.name, id: p.id }))], '收藏到歌单');
+    ...lists.map(p => ({ act: 'collect-to', icon: 'playlist', label: p.name, id: p.id })),
+    ...(lists.length ? [{ sep: true }] : []),
+    { act: 'collect-new', icon: 'addqueue', label: '新建歌单…' }], '收藏到歌单');
   placeContextMenu(left, top);
   (keyboard ? ctxItems()[2] || ctxItems()[0] : null)?.focus();
+}
+// 新建歌单: a small form in place of the menu. Creates the playlist on NetEase,
+// lists it in 我的歌单 at once, and puts the song in it.
+function showNewPlaylistForm() {
+  const menu = document.getElementById('ctx-menu');
+  const { left, top } = menu.getBoundingClientRect();
+  menu.replaceChildren();
+  menu.setAttribute('role', 'dialog');
+  menu.setAttribute('aria-label', '新建歌单');
+  const form = document.createElement('form');
+  form.className = 'ctx-form';
+  form.noValidate = true;
+  form.innerHTML = `<div class="ctx-head" aria-hidden="true">新建歌单</div>
+    <input class="ctx-input" name="name" type="text" autocomplete="off" spellcheck="false" placeholder="歌单名称" aria-label="歌单名称" aria-describedby="ctx-form-msg">
+    <label class="ctx-check"><input type="checkbox" name="private"> 设为隐私歌单</label>
+    <div id="ctx-form-msg" class="ctx-form-msg" aria-live="polite"></div>
+    <div class="ctx-form-row"><button type="button" class="ctx-btn" data-act="cancel">取消</button><button type="submit" class="ctx-btn primary">创建并收藏</button></div>`;
+  menu.appendChild(form);
+  placeContextMenu(left, top);
+  const input = form.elements.name, msg = form.querySelector('.ctx-form-msg');
+  input.focus();
+  input.addEventListener('input', () => { msg.textContent = ''; input.removeAttribute('aria-invalid'); });
+  form.querySelector('[data-act=cancel]').addEventListener('click', () => hideContextMenu({ restoreFocus: true }));
+  // Focus leaving the form (Tab out, a click elsewhere) closes it like the menu.
+  form.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) hideContextMenu(); });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const checked = checkPlaylistName(input.value);
+    if (checked.error) { msg.textContent = checked.error; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+    const song = ctx.song;
+    const submit = form.querySelector('[type=submit]');
+    // aria-busy, not disabled: a disabled button drops keyboard focus to <body>.
+    if (submit.getAttribute('aria-busy') === 'true') return;
+    submit.setAttribute('aria-busy', 'true'); submit.textContent = '正在创建…';
+    let body;
+    const privacy = form.elements.private.checked ? '&privacy=10' : '';
+    try { body = await api(`/playlist/create?name=${encodeURIComponent(checked.name)}${privacy}&timestamp=${Date.now()}`); }
+    catch (err) { body = err.body; }
+    const result = createdPlaylist(body, { name: checked.name, uid: userUid });
+    if (!result.ok) {
+      submit.removeAttribute('aria-busy'); submit.textContent = '创建并收藏';
+      msg.textContent = result.message; input.focus();
+      return;
+    }
+    hideContextMenu({ restoreFocus: true });
+    // After 我喜欢的音乐, where NetEase itself lists a new playlist.
+    const at = userPlaylists.findIndex(p => p.specialType === 5) + 1;
+    userPlaylists.splice(at, 0, result.playlist);
+    try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime })))); } catch (_) {}
+    if (plView.id == null) renderPlaylistList();
+    if (song) await collectToPlaylist(song, result.playlist.id);
+    else showToast(result.message);
+  });
 }
 async function collectToPlaylist(song, pid) {
   const pl = userPlaylists.find(p => String(p.id) === String(pid));
@@ -6662,6 +6890,7 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   if (!btn || !ctx.song) return;
   const song = ctx.song, item = btn._item;
   if (item.act === 'collect') { showCollectMenu(); return; }
+  if (item.act === 'collect-new') { showNewPlaylistForm(); return; }
   if (item.act === 'back') {
     const keyboard = document.getElementById('ctx-menu').contains(document.activeElement);
     fillContextMenu(songMenuFor(song));
@@ -6674,12 +6903,16 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   else if (item.act === 'addqueue') enqueueEnd(song);
   else if (item.act === 'like') toggleLikeFor(song);
   else if (item.act === 'collect-to') collectToPlaylist(song, item.id);
+  else if (item.act === 'remove') removeFromPlaylist(song, item.id);
   else if (item.act === 'similar') openSimilar(song);
   else if (item.act === 'album') openAlbum(item.id, item.label.replace(/^专辑：/, ''), song);
   else if (item.act === 'artist') openArtist(item.id, item.name);
   else if (item.act === 'copylink') copySongLink(song);
 });
 document.getElementById('ctx-menu').addEventListener('keydown', (e) => {
+  // In the 新建歌单 form keys type and press as usual; none of them reach the
+  // player's shortcuts. (Escape is handled before this, in the capture phase.)
+  if (e.target.closest?.('.ctx-form')) { if (e.key !== 'Escape') e.stopPropagation(); return; }
   const items = ctxItems();
   const i = items.indexOf(document.activeElement);
   // Stop here so the arrows do not also change the volume or seek underneath.
@@ -7321,6 +7554,36 @@ const VISUAL_MODE_LABELS = {
   aurora:     '极光',
 };
 
+// 歌词 options (视觉模式 popover): size 小 / 标准 / 大, translation (T) and romanisation (R).
+const LYR_SHOW = { trans: { cls: 'no-trans', key: 'mp_trans', name: '翻译' }, roma: { cls: 'no-roma', key: 'mp_roma', name: '音译' } };
+function syncLyricOpts() {
+  const size = document.body.classList.contains('lyr-s') ? 's' : document.body.classList.contains('lyr-l') ? 'l' : 'm';
+  document.querySelectorAll('#lyric-opts [data-lyr-size]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lyrSize === size)));
+  document.querySelectorAll('#lyric-opts [data-lyr-show]').forEach(b => b.setAttribute('aria-pressed', String(!document.body.classList.contains(LYR_SHOW[b.dataset.lyrShow].cls))));
+}
+function setLyricSize(size) {
+  document.body.classList.toggle('lyr-s', size === 's');
+  document.body.classList.toggle('lyr-l', size === 'l');
+  try { localStorage.setItem('mp_lyr_size', size); } catch (_) {}
+  syncLyricOpts();
+  requestAnimationFrame(() => layoutLyrics(true));
+}
+function setLyricShow(which, { toast = true } = {}) {
+  const o = LYR_SHOW[which];
+  const off = document.body.classList.toggle(o.cls);
+  try { localStorage.setItem(o.key, off ? '0' : '1'); } catch (_) {}
+  if (toast) showToast(`${o.name}：${off ? '关' : '开'}`);
+  syncLyricOpts();
+  requestAnimationFrame(() => layoutLyrics(true));
+}
+document.getElementById('lyric-opts')?.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.lyrSize) setLyricSize(b.dataset.lyrSize);
+  else if (b.dataset.lyrShow) setLyricShow(b.dataset.lyrShow, { toast: false });
+});
+syncLyricOpts();
+
 function applyVisualMode(mode, silent = false) {
   // wave and bars removed from UI — silently map to planet
   if (mode === 'wave' || mode === 'bars') mode = 'planet';
@@ -7768,7 +8031,7 @@ window.addEventListener('keydown', (e) => {
     document.getElementById('search-input').focus();
     return;
   }
-  if (e.target.matches('input, textarea')) return;
+  if (typingIn(e.target) || sliderKey(e)) return;
   // Space presses a button that has keyboard focus, as everywhere else; it only
   // means play/pause when nothing is focused from the keyboard (after a mouse
   // click the focus isn't :focus-visible, so Space still plays and pauses).
@@ -7789,13 +8052,8 @@ window.addEventListener('keydown', (e) => {
     state.currentLyricIndex = -2;   // re-pick the sung line at once
     return;
   }
-  if (e.key.toLowerCase() === 'r') {
-    const off = document.body.classList.toggle('no-roma');
-    localStorage.setItem('mp_roma', off ? '0' : '1');
-    showToast(off ? '音译：关' : '音译：开');
-    layoutLyrics();
-    return;
-  }
+  if (e.key.toLowerCase() === 'r') { setLyricShow('roma'); return; }
+  if (e.key.toLowerCase() === 't') { setLyricShow('trans'); return; }
   if (e.code === 'Space') {
     e.preventDefault();
     initAudio();
@@ -8456,9 +8714,22 @@ let toastTimer = null;
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
+  t.classList.remove('has-action');
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// A toast with one button (撤销). It stays a little longer, and only it takes clicks.
+function showToastAction(msg, label, fn) {
+  const t = document.getElementById('toast');
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'toast-action'; b.textContent = label;
+  b.addEventListener('click', () => { t.classList.remove('show', 'has-action'); clearTimeout(toastTimer); fn(); });
+  t.replaceChildren(document.createTextNode(msg), b);
+  t.classList.add('show', 'has-action');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show', 'has-action'), 6000);
 }
 
 // The open playlist (one at a time). host: the tab it lives in — 'mylist', 'discover' (每日推荐,
@@ -8693,6 +8964,8 @@ const PL_ICON = {
   search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
   locate: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
   note: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg>',
+  plus: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   heart: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.1 5.3 3 1.7-1.9 3.2-3 5.3-3 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>',
 };
 
@@ -8905,6 +9178,30 @@ function locatePlayingInPlaylist(smooth = true) {
 // opts (for lists that are not one of your own playlists, shown under 为你推荐):
 //   host 'discover', info { coverImgUrl, trackCount }, stamp (cache key), load() → songs,
 //   coverHtml (instead of a cover picture), back() (what the back arrow does).
+// 收藏歌单: follow or unfollow someone else's playlist; 我的歌单 lists it at once.
+function showFollow(btn, on) {
+  btn.classList.toggle('on', on);
+  btn.innerHTML = on ? `${PL_ICON.check}<span>已收藏</span>` : `${PL_ICON.plus}<span>收藏</span>`;
+  btn.setAttribute('aria-label', on ? '已收藏，点按取消收藏' : '收藏这个歌单');
+  btn.title = on ? '取消收藏' : '收藏到我的歌单';
+}
+async function toggleFollow(btn, entry) {
+  const subscribe = !btn.classList.contains('on');
+  // aria-busy, not disabled: a disabled button would drop keyboard focus to the page.
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  btn.setAttribute('aria-busy', 'true');
+  let body;
+  try { body = await api(`/playlist/subscribe?t=${subscribe ? 1 : 2}&id=${entry.id}&timestamp=${Date.now()}`); }
+  catch (e) { body = e.body; }
+  btn.removeAttribute('aria-busy');
+  const result = subscribeResult(body, subscribe, entry.name);
+  showToast(result.message);
+  if (!result.ok) return;
+  if (btn.isConnected) { showFollow(btn, subscribe); btn.focus({ preventScroll: true }); }
+  userPlaylists = withSubscription(userPlaylists, { ...entry, creator: { userId: null } }, subscribe);
+  try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime, subscribed: p.subscribed })))); } catch (_) {}
+  if (plView.id == null || plView.host !== 'mylist') renderPlaylistList();
+}
 async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const host = opts.host || 'mylist';
   // Only one playlist is open at a time: close one open in the other tab first (the ids are shared).
@@ -8925,6 +9222,8 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   if (host === 'mylist') wrap.appendChild(back);
   const coverUrl = pl?.coverImgUrl || '';
   const backLabel = host === 'search' && !searchShowing() ? '返回' : PL_BACK_LABEL[host];
+  // 收藏 / 已收藏: someone else's NetEase playlist, when signed in.
+  const follow = !DEMO && sessionCookie && userUid != null ? subscriptionOf(userPlaylists, playlistId, userUid) : null;
   const head = document.createElement('div');
   head.id = 'pl-head';
   head.innerHTML = `
@@ -8935,6 +9234,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
         <div class="pl-title">${escHtml(playlistName)}</div>
         <div class="pl-sub" id="pl-meta">${pl?.trackCount ?? 0} 首</div>
       </div>
+      ${follow === 'none' || follow === 'subscribed' ? `<button type="button" id="pl-follow" class="pl-follow"></button>` : ''}
       ${pl?.specialType === 5 && host === 'mylist' ? `<button type="button" id="pl-heart" class="pl-round pl-heart" aria-label="心动模式" title="心动模式：从你喜欢的歌出发，混入相似的新歌">${PL_ICON.heart}</button>` : ''}
     </div>
     ${opts.artist ? `<div class="pl-seg" role="tablist" aria-label="歌手">
@@ -8975,6 +9275,11 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   if (opts.artist) setupArtistTabs(head, rows, opts.artist);
   head.querySelector('#pl-back').addEventListener('click', () => opts.back ? opts.back() : (host === 'mylist' ? renderPlaylistList() : host === 'search' ? leaveSearchHost() : renderDiscover()));
   head.querySelector('#pl-heart')?.addEventListener('click', () => startHeartbeat(playlistId));
+  const followBtn = head.querySelector('#pl-follow');
+  if (followBtn) {
+    showFollow(followBtn, follow === 'subscribed');
+    followBtn.addEventListener('click', () => toggleFollow(followBtn, { id: playlistId, name: playlistName, coverImgUrl: coverUrl, trackCount: pl?.trackCount ?? 0 }));
+  }
   head.querySelector('#pl-play').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(plView.shown, 0); });
   head.querySelector('#pl-shuffle').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(shuffled(plView.shown), 0); });
   head.querySelector('#pl-sort').addEventListener('click', (e) => {
