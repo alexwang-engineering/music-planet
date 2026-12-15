@@ -6612,8 +6612,11 @@ const CTX_ICON = {
   copylink: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   back: '<polyline points="15 18 9 12 15 6"/>',
   playlist: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  'q-remove': '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
 };
-const ctx = { song: null, returnTo: null };
+// queue: the menu was opened on a row of the play queue ({ idx }), so it moves or
+// removes that row instead of queueing the song again.
+const ctx = { song: null, returnTo: null, queue: null };
 function ctxButton(item) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -6646,11 +6649,13 @@ function placeContextMenu(x, y) {
   menu.style.top = Math.max(8, Math.min(y, window.innerHeight - mh - 8)) + 'px';
 }
 function songMenuFor(song) {
+  const q = ctx.queue;
   return songMenuItems(song, {
     liked: !!favMap[song.id],
     loggedIn: !!sessionCookie && userUid != null,
     playlists: ownPlaylists(userPlaylists, userUid),
     demo: DEMO,
+    queue: q ? { current: q.idx === state.currentIndex, next: q.idx === state.currentIndex + 1 } : null,
     removeFrom: removablePlaylistFor(song),
   });
 }
@@ -6698,9 +6703,10 @@ async function removeFromPlaylist(song, pid, { undo = true } = {}) {
     showToast(`已放回「${name}」`);
   });
 }
-function showContextMenu(x, y, song, { fromKeyboard = false, returnTo = null } = {}) {
+function showContextMenu(x, y, song, { fromKeyboard = false, returnTo = null, queue = null } = {}) {
   ctx.song = song;
   ctx.returnTo = returnTo;
+  ctx.queue = queue;
   const menu = document.getElementById('ctx-menu');
   fillContextMenu(songMenuFor(song));
   menu.classList.remove('hidden');
@@ -6780,6 +6786,7 @@ function hideContextMenu({ restoreFocus = false } = {}) {
   if ((restoreFocus || hadFocus) && ctx.returnTo?.isConnected) ctx.returnTo.focus();
   ctx.song = null;
   ctx.returnTo = null;
+  ctx.queue = null;
 }
 function showCollectMenu() {
   const menu = document.getElementById('ctx-menu');
@@ -7042,8 +7049,11 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
     if (keyboard) ctxItems().find(b => b.dataset.act === 'collect')?.focus();
     return;
   }
+  const queued = ctx.queue;
+  const keyboard = document.getElementById('ctx-menu').contains(document.activeElement) && e.detail === 0;
   hideContextMenu();
   if (item.act?.startsWith('lyric-')) { runLyricAction(item.act, item.line, song); return; }
+  if (item.act === 'q-next' || item.act === 'q-remove') { queueRowAction(item.act, queued, song, keyboard); return; }
   if (item.act === 'playnext') enqueueNext(song);
   else if (item.act === 'addqueue') enqueueEnd(song);
   else if (item.act === 'like') toggleLikeFor(song);
@@ -8525,6 +8535,31 @@ function removeFromQueue(i, { refocus = false } = {}) {
   applyQueue(removeAt(state.playlist, state.currentIndex, i), refocus ? i : null);
   showToast(`已从队列移除：${song.name || ''}`);
 }
+// The song menu on a queue row. The queue may have changed while the menu was open
+// (a song ended), so the row is found again by the song itself.
+function queueRowAction(act, queued, song, keyboard) {
+  let i = queued?.idx ?? -1;
+  if (state.playlist[i] !== song) i = state.playlist.indexOf(song);
+  if (i < 0 || i === state.currentIndex) return;
+  if (act === 'q-remove') { removeFromQueue(i, { refocus: keyboard }); return; }
+  const to = i < state.currentIndex ? state.currentIndex : state.currentIndex + 1;
+  const moved = moveItem(state.playlist, state.currentIndex, i, to);
+  applyQueue(moved, keyboard ? moved.current + 1 : null);
+  if (shuffling()) shuffleOrder.playNext(song.id);   // comes next in 随机播放 too
+  showToast(`已设为下一首：${song.name || ''}`);
+}
+document.getElementById('queue-list').addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.queue-row');
+  if (!row) return;
+  e.preventDefault();
+  const i = parseInt(row.dataset.idx), song = state.playlist[i];
+  if (!song) return;
+  // The ContextMenu key and Shift+F10 fire this too, at the focused row.
+  const keyboard = e.button !== 2 || (e.clientX === 0 && e.clientY === 0);
+  const r = row.getBoundingClientRect();
+  showContextMenu(keyboard ? r.left + 24 : e.clientX, keyboard ? r.bottom - 4 : e.clientY, song,
+    { fromKeyboard: keyboard, returnTo: row.querySelector('.queue-item'), queue: { idx: i } });
+});
 document.getElementById('queue-list').addEventListener('click', (e) => {
   const item = e.target.closest('.queue-item');
   if (item) { playIndex(parseInt(item.dataset.idx)); toggleQueue(false); return; }

@@ -89,6 +89,16 @@ test('remove appears only for your own playlist when logged in', async () => {
   assert.equal(removeResult(undefined, 'x').ok, false);
 });
 
+test('on a queue row the menu moves or removes the queued song instead of queueing it again', () => {
+  const song = { id: 1, name: 'a', ar: [{ id: 2, name: 'b' }], al: { id: 3, name: 'c' } };
+  const acts = q => songMenuItems(song, { queue: q }).filter(i => !i.sep).map(i => i.act);
+  assert.deepEqual(acts({}).slice(0, 3), ['q-next', 'q-remove', 'like']);
+  assert.deepEqual(acts({ next: true }).slice(0, 2), ['q-remove', 'like']);
+  assert.deepEqual(acts({ current: true }).slice(0, 1), ['like']);
+  assert.equal(songMenuItems(song, { queue: { current: true } })[0].act, 'like');   // no separator first
+  assert.ok(!acts({}).includes('addqueue') && !acts({}).includes('playnext'));
+});
+
 test('queueBatches keeps queue order, drops repeats and songs without an id, splits into batches', () => {
   const songs = [{ id: 3 }, { id: 1 }, { id: 3 }, { id: 'demo-1' }, { id: 2 }, {}, { id: '5' }];
   assert.deepEqual(queueBatches(songs, 2), { batches: [[3, 1], [2, 5]], ids: [3, 1, 2, 5], skipped: 2 });

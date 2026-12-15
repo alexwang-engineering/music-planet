@@ -23,12 +23,18 @@ const albumOf = song => song?.al || song?.album || null;
  * Items that need NetEase data the song does not carry (an album or artist id,
  * a real song id) are left out rather than shown and failing.
  */
-export function songMenuItems(song, { liked = false, loggedIn = false, playlists = [], demo = false, removeFrom = null } = {}) {
+export function songMenuItems(song, { liked = false, loggedIn = false, playlists = [], demo = false, removeFrom = null, queue = null } = {}) {
   if (!song) return [];
+  // On a row of the play queue (queue = { current, next }) the song is queued
+  // already: 下一首播放 moves it up, and 从队列移除 takes it out. Neither applies
+  // to the song that is playing, and 下一首播放 not to the one already next.
+  const head = queue
+    ? [...(queue.current || queue.next ? [] : [{ act: 'q-next', label: '下一首播放', icon: 'playnext' }]),
+       ...(queue.current ? [] : [{ act: 'q-remove', label: '从队列移除' }])]
+    : [{ act: 'playnext', label: '下一首播放' }, { act: 'addqueue', label: '加入队列' }];
   const items = [
-    { act: 'playnext', label: '下一首播放' },
-    { act: 'addqueue', label: '加入队列' },
-    { sep: true },
+    ...head,
+    ...(head.length ? [{ sep: true }] : []),
     { act: 'like', label: liked ? '取消喜欢' : '喜欢', pressed: liked },
   ];
   if (loggedIn && !demo) items.push({ act: 'collect', label: '收藏到歌单…' });
