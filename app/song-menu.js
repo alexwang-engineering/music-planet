@@ -23,7 +23,7 @@ const albumOf = song => song?.al || song?.album || null;
  * Items that need NetEase data the song does not carry (an album or artist id,
  * a real song id) are left out rather than shown and failing.
  */
-export function songMenuItems(song, { liked = false, loggedIn = false, playlists = [], demo = false } = {}) {
+export function songMenuItems(song, { liked = false, loggedIn = false, playlists = [], demo = false, removeFrom = null } = {}) {
   if (!song) return [];
   const items = [
     { act: 'playnext', label: '下一首播放' },
@@ -31,7 +31,9 @@ export function songMenuItems(song, { liked = false, loggedIn = false, playlists
     { sep: true },
     { act: 'like', label: liked ? '取消喜欢' : '喜欢', pressed: liked },
   ];
-  if (loggedIn && !demo && playlists.length) items.push({ act: 'collect', label: '收藏到歌单…' });
+  if (loggedIn && !demo) items.push({ act: 'collect', label: '收藏到歌单…' });
+  // Browsing one of your own playlists: the song can leave it.
+  if (loggedIn && !demo && removeFrom?.id != null && song.id != null) items.push({ act: 'remove', label: `从「${removeFrom.name}」删除`, id: removeFrom.id });
   const album = albumOf(song);
   const artists = artistsOf(song).slice(0, 3);
   const similar = !demo && song.id != null;
@@ -47,6 +49,14 @@ export function songMenuItems(song, { liked = false, loggedIn = false, playlists
  * NetEase answers /playlist/tracks with an HTTP error *and* a body for refusals,
  * and sometimes with HTTP 200 and an inner code. Returns { ok, message }.
  */
+/** Same for removing a song (op=del): { ok, message }. */
+export function removeResult(body, playlistName) {
+  const code = body?.body?.code ?? body?.code;
+  if (code === 200) return { ok: true, message: `已从「${playlistName}」删除` };
+  const reason = body?.body?.message || body?.message || body?.msg || '';
+  return { ok: false, message: reason ? `没能删除：${reason}` : '没能从歌单删除' };
+}
+
 export function collectResult(body, playlistName) {
   const code = body?.body?.code ?? body?.code;
   const where = `「${playlistName}」`;
@@ -54,4 +64,40 @@ export function collectResult(body, playlistName) {
   if (code === 502) return { ok: false, message: `${where}里已经有这首歌了` };
   const reason = body?.body?.message || body?.message || body?.msg || '';
   return { ok: false, message: reason ? `没能收藏：${reason}` : '没能收藏到歌单' };
+}
+
+/**
+ * Tidies a name typed for a new playlist. Returns { name } or { error } (shown
+ * under the field). How long a name may be is left to NetEase, whose refusal
+ * message is shown as it comes.
+ */
+export function checkPlaylistName(raw) {
+  const name = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!name) return { error: '给歌单起个名字' };
+  return { name };
+}
+
+/**
+ * Reads NetEase's answer to /playlist/create. Returns { ok, playlist, message };
+ * playlist is shaped like the entries of /user/playlist so the library can list
+ * it at once.
+ */
+export function createdPlaylist(body, { name, uid } = {}) {
+  const b = body?.body ?? body;
+  const code = b?.code;
+  const id = b?.id ?? b?.playlist?.id;
+  if (code === 200 && id != null) {
+    const p = b.playlist || {};
+    return {
+      ok: true,
+      message: `已新建歌单「${p.name || name}」`,
+      playlist: {
+        id, name: p.name || name, trackCount: p.trackCount ?? 0, coverImgUrl: p.coverImgUrl || '',
+        subscribed: false, specialType: p.specialType ?? 0, privacy: p.privacy ?? 0,
+        creator: { userId: p.creator?.userId ?? p.userId ?? uid }, userId: p.userId ?? uid,
+      },
+    };
+  }
+  const reason = b?.message || b?.msg || '';
+  return { ok: false, message: reason ? `没能新建歌单：${reason}` : '没能新建歌单' };
 }
