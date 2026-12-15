@@ -406,7 +406,7 @@
   /* White, not the accent: the accent follows the cover and can be too light for white text. */
   .ctx-btn.primary { background: rgba(255,255,255,0.92); border-color: transparent; color: #16131f; font-weight: 600; }
   .ctx-btn.primary:hover, .ctx-btn.primary:focus-visible { background: #fff; box-shadow: 0 0 0 2px var(--accent); }
-  .ctx-btn:disabled { opacity: 0.6; cursor: default; }
+  .ctx-btn[aria-busy="true"] { opacity: 0.6; cursor: progress; }
 
   .song-thumb {
     width: 38px;
@@ -6561,14 +6561,16 @@ function showNewPlaylistForm() {
     if (checked.error) { msg.textContent = checked.error; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
     const song = ctx.song;
     const submit = form.querySelector('[type=submit]');
-    submit.disabled = true; submit.textContent = '正在创建…';
+    // aria-busy, not disabled: a disabled button drops keyboard focus to <body>.
+    if (submit.getAttribute('aria-busy') === 'true') return;
+    submit.setAttribute('aria-busy', 'true'); submit.textContent = '正在创建…';
     let body;
     const privacy = form.elements.private.checked ? '&privacy=10' : '';
     try { body = await api(`/playlist/create?name=${encodeURIComponent(checked.name)}${privacy}&timestamp=${Date.now()}`); }
     catch (err) { body = err.body; }
     const result = createdPlaylist(body, { name: checked.name, uid: userUid });
     if (!result.ok) {
-      submit.disabled = false; submit.textContent = '创建并收藏';
+      submit.removeAttribute('aria-busy'); submit.textContent = '创建并收藏';
       msg.textContent = result.message; input.focus();
       return;
     }
