@@ -72,6 +72,9 @@ warning. To update later: `git pull && npm run install:mac`.
 - **Search box.** Clicking into the empty box lists your last ten searches (清除 forgets them) and NetEase's 热搜榜; while you type it suggests keywords. ↑/↓ and Enter work as in any search box, and Escape closes the list. (Screenshot: a test server's lists.)
 
   ![热搜榜 and suggestions](docs/media/search-suggest.jpg)
+- **Edit the queue.** The queue (dock list button) shows how many songs it holds. Hover a song for × to remove it, drag songs to reorder them, or 清空 to keep only the song that is playing. From the keyboard: Alt+↑/↓ moves the focused song, Delete removes it. The song that is playing keeps playing whatever moves.
+
+  ![The play queue](docs/media/queue-edit.jpg)
 - **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing: the most-liked hot comments with the comment they replied to, or the newest ones when a song has no hot comments yet. It follows the song as it changes. (Screenshot: sample comments from a test server.)
 
   ![热评 panel](docs/media/comments.jpg)
