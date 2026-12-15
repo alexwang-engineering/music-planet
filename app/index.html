@@ -2798,6 +2798,7 @@
     <div class="row">快退 / 快进 5 秒<span><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="row">上一首 / 下一首<span><kbd class="mod-key">⌘</kbd><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="row">播放队列<span><kbd>Q</kbd></span></div>
+    <div class="row">跳到 0%–90%（0 = 从头）<span><kbd>0</kbd>–<kbd>9</kbd></span></div>
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
     <div class="row">沉浸模式<span><kbd>F</kbd></span></div>
     <div class="row">退出沉浸模式 / 关闭面板<span><kbd>Esc</kbd></span></div>
@@ -8422,6 +8423,15 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key.toLowerCase() === 'r') { setLyricShow('roma'); return; }
   if (e.key.toLowerCase() === 't') { setLyricShow('trans'); return; }
+  // 0–9 jump to that tenth of the song (0 = the start), as in most video players.
+  if (/^[0-9]$/.test(e.key) && !e.shiftKey) {
+    if (!(isFinite(audio.duration) && audio.duration > 0)) return;
+    e.preventDefault();
+    const t = audio.duration * Number(e.key) / 10;
+    audio.currentTime = t;
+    showToast(e.key === '0' ? '从头播放' : `跳到 ${e.key}0%（${formatTime(t)}）`);
+    return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     initAudio();
