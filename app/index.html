@@ -2666,6 +2666,7 @@
     <h3>键盘快捷键</h3>
     <div class="row">播放 / 暂停<span><kbd>空格</kbd></span></div>
     <div class="row">快退 / 快进 5 秒<span><kbd>←</kbd><kbd>→</kbd></span></div>
+    <div class="row">跳到 0%–90%（0 = 从头）<span><kbd>0</kbd>–<kbd>9</kbd></span></div>
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
     <div class="row">沉浸模式<span><kbd>F</kbd></span></div>
     <div class="row">退出沉浸模式 / 关闭面板<span><kbd>Esc</kbd></span></div>
@@ -7791,6 +7792,15 @@ window.addEventListener('keydown', (e) => {
     localStorage.setItem('mp_roma', off ? '0' : '1');
     showToast(off ? '音译：关' : '音译：开');
     layoutLyrics();
+    return;
+  }
+  // 0–9 jump to that tenth of the song (0 = the start), as in most video players.
+  if (/^[0-9]$/.test(e.key) && !e.shiftKey) {
+    if (!(isFinite(audio.duration) && audio.duration > 0)) return;
+    e.preventDefault();
+    const t = audio.duration * Number(e.key) / 10;
+    audio.currentTime = t;
+    showToast(e.key === '0' ? '从头播放' : `跳到 ${e.key}0%（${formatTime(t)}）`);
     return;
   }
   if (e.code === 'Space') {
