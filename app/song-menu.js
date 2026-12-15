@@ -107,3 +107,35 @@ export function createdPlaylist(body, { name, uid } = {}) {
   const reason = b?.message || b?.msg || '';
   return { ok: false, message: reason ? `没能新建歌单：${reason}` : '没能新建歌单' };
 }
+
+/**
+ * 存为歌单: the song ids of a queue in NetEase batches. Songs without a NetEase
+ * id (the demo tracks) are left out, and a song queued twice goes in once,
+ * where it first appears. Returns { batches, ids, skipped }.
+ */
+export function queueBatches(songs, size = 200) {
+  const ids = [];
+  const seen = new Set();
+  let skipped = 0;
+  for (const s of songs || []) {
+    const id = Number(s?.id);
+    if (!Number.isSafeInteger(id) || id <= 0) { skipped++; continue; }
+    if (seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  const batches = [];
+  for (let i = 0; i < ids.length; i += size) batches.push(ids.slice(i, i + size));
+  return { batches, ids, skipped };
+}
+
+/** The toast after 存为歌单: how many went in, and what did not. */
+export function savedQueueMessage({ name, added, total, failed = 0 }) {
+  const where = `「${name}」`;
+  if (!added) return `歌单${where}建好了，但歌没能存进去（NetEase 没有接受）`;
+  if (failed || added < total) return `已存入${where} ${added} 首，${total - added} 首没能存进去`;
+  return `已把队列存为歌单${where}（${added} 首）`;
+}
+
+/** A name to start from: 播放队列 and the date, e.g. 「播放队列 12月15日」. */
+export const queuePlaylistName = (d = new Date()) => `播放队列 ${d.getMonth() + 1}月${d.getDate()}日`;
