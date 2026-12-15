@@ -53,3 +53,33 @@ test('qualityOf labels what NetEase sent, not what was asked', async () => {
   assert.equal(qualityOf({ br: 128000 }, 'standard').label, '标准');
   assert.equal(qualityOf({}, 'exhigh').label, '极高');
 });
+
+test('bestOf: when no level could reach NetEase it rejects as unreachable, not "no URL"', async () => {
+  const net = () => { throw new TypeError('Failed to fetch'); };
+  const http502 = () => { throw new Error('HTTP 502'); };
+  await assert.rejects(bestOf([{ quality: 'a', run: net }, { quality: 'b', run: http502 }]), e => e.unreachable === true);
+  // One level answered "no URL" (a real refusal): that is a miss, not a network problem.
+  assert.equal(await bestOf([{ quality: 'a', run: net }, { quality: 'b', run: async () => null }]), null);
+  // A refusal NetEase sent (HTTP 400 with -460, 404 no copyright) is a miss too.
+  assert.equal(await bestOf([{ quality: 'a', run: () => { throw new Error('HTTP 400'); } }, { quality: 'b', run: net }]), null);
+});
+
+test('isUnreachable tells network failures from NetEase refusals', async () => {
+  const { isUnreachable } = await import('../app/song-loader.js');
+  assert.equal(isUnreachable(new TypeError('Failed to fetch')), true);
+  assert.equal(isUnreachable(Object.assign(new Error('signal timed out'), { name: 'TimeoutError' })), true);
+  assert.equal(isUnreachable(new Error('HTTP 502')), true);
+  assert.equal(isUnreachable(new Error('HTTP 500')), true);
+  assert.equal(isUnreachable(new Error('HTTP 400')), false);
+  assert.equal(isUnreachable(new Error('HTTP 5000')), false);
+  assert.equal(isUnreachable(new TypeError('x is not a function')), false);
+  assert.equal(isUnreachable(null), false);
+});
+
+test('UrlCache passes "unreachable" on (and does not cache it); other failures become null', async () => {
+  const cache = new UrlCache();
+  const down = Object.assign(new Error('down'), { unreachable: true });
+  await assert.rejects(cache.get(1, async () => { throw down; }), e => e === down);
+  assert.equal((await cache.get(1, async () => ({ url: 'u' }))).url, 'u', 'retried after the failure');
+  assert.equal(await cache.get(2, async () => { throw new Error('other'); }), null);
+});
