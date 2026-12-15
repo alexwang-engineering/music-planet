@@ -2667,6 +2667,7 @@
     <div class="row">播放 / 暂停<span><kbd>空格</kbd></span></div>
     <div class="row">快退 / 快进 5 秒<span><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
+    <div class="row">在歌曲列表里移动（焦点在列表上时）<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
     <div class="row">沉浸模式<span><kbd>F</kbd></span></div>
     <div class="row">退出沉浸模式 / 关闭面板<span><kbd>Esc</kbd></span></div>
     <div class="row">放慢 / 加快<span><kbd>[</kbd><kbd>]</kbd></span></div>
@@ -6331,6 +6332,30 @@ function enqueueEnd(song) {
   showToast(`已加入队列：${song.name || ''}`);
 }
 
+// A song list is one stop for Tab: once a song has focus, Tab leaves the list (instead of
+// visiting every one of up to thousands of songs) and ↑/↓, Home/End, PageUp/PageDown move
+// between songs. Coming back with Tab or Shift+Tab lands on the song last focused.
+const SONG_ROW = '.song-item[role="button"]:not(.skeleton)';
+const songListOf = el => el.closest('#pl-rows, #playlist-wrap, #discover-wrap, #mylist-wrap') || el.parentElement;
+function moveInSongList(el, e) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+  const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+  if (!step && e.key !== 'Home' && e.key !== 'End') return false;
+  const rows = [...songListOf(el).querySelectorAll(SONG_ROW)].filter(r => r.offsetParent);
+  const i = rows.indexOf(el);
+  if (i < 0) return false;
+  const to = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, i + step));
+  rows[to].focus();
+  rows[to].scrollIntoView({ block: 'nearest' });
+  return true;
+}
+document.addEventListener('focusin', (e) => {
+  const row = e.target.closest?.(SONG_ROW);
+  if (!row || row.tabIndex === 0 && row.dataset.stop === '1') return;
+  for (const r of songListOf(row).querySelectorAll('.song-item[role="button"]')) { r.tabIndex = -1; delete r.dataset.stop; }
+  row.tabIndex = 0; row.dataset.stop = '1';
+});
+
 // Wire click + keyboard (Enter/Space) + right-click menu onto a song row.
 // `song` is the song object; `onPlay` runs on activation.
 function bindSongItem(el, song, onPlay) {
@@ -6343,6 +6368,9 @@ function bindSongItem(el, song, onPlay) {
       e.preventDefault();
       e.stopPropagation();   // don't let Space also hit the global play/pause shortcut
       onPlay();
+    } else if (moveInSongList(el, e)) {
+      e.preventDefault();
+      e.stopPropagation();   // ↑/↓ here move between songs, not the volume
     }
   });
   el.addEventListener('contextmenu', (e) => {
@@ -8871,6 +8899,8 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
     if (token !== plView.token) return;
     const frag = document.createDocumentFragment();
     for (const end = Math.min(plView.shown.length, i + n); i < end; i++) frag.appendChild(playlistSongRow(plView.shown[i], i));
+    // Rows that arrive after a song has focus are not Tab stops (the list is one stop).
+    if (listEl.querySelector('[data-stop="1"]')) for (const r of frag.querySelectorAll('.song-item')) r.tabIndex = -1;
     listEl.appendChild(frag);
     updatePlaylistActive(state.currentIndex);
     updatePlaylistLocate();
