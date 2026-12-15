@@ -380,7 +380,9 @@
     width: 100%; border: 0; background: none; font: inherit; text-align: left;
     max-width: 280px; overflow: hidden; text-overflow: ellipsis;
   }
-  .ctx-item:hover, .ctx-item:focus-visible { background: var(--accent); color: #fff; outline: none; }
+  /* A light wash with an accent edge, not an accent fill: the accent follows the cover
+     and can be too light for white text (axe colour-contrast). */
+  .ctx-item:hover, .ctx-item:focus-visible { background: rgba(255,255,255,0.13); color: #fff; outline: none; box-shadow: inset 3px 0 0 var(--accent); }
   .ctx-item .ctx-label { overflow: hidden; text-overflow: ellipsis; }
   .ctx-item[aria-checked="true"] svg { color: var(--accent2, #ff6b9a); }
   .ctx-head { padding: 6px 11px 4px; font-size: 11px; color: rgba(255,255,255,0.45); }
