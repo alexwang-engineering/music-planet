@@ -7550,6 +7550,9 @@ function renderQueue() {
     list.innerHTML = '<div style="padding:22px 16px;color:rgba(255,255,255,0.22);font-size:12px;text-align:center">队列为空</div>';
     return;
   }
+  // Redrawn while the listener is tabbing through it (a song finished loading):
+  // keep keyboard focus on the same row instead of dropping it to the page.
+  const focusedIdx = list.contains(document.activeElement) ? document.activeElement.closest('[data-idx]')?.dataset.idx : null;
   list.innerHTML = state.playlist.map((s, i) => {
     const name = s.name || '未知歌曲';
     const artist = (s.artists || s.ar || []).map(a => a.name).join(' / ') || '未知歌手';
@@ -7566,8 +7569,9 @@ function renderQueue() {
   list.querySelectorAll('.queue-item').forEach(el => {
     el.addEventListener('click', () => { playIndex(parseInt(el.dataset.idx)); toggleQueue(false); });
   });
+  if (focusedIdx != null) list.querySelector(`.queue-item[data-idx="${focusedIdx}"]`)?.focus({ preventScroll: true });
   const cur = list.querySelector('.queue-item.current');
-  if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+  if (cur && focusedIdx == null) setTimeout(() => cur.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
 }
 
 // When a panel closes with keyboard focus inside it, give focus back to the
