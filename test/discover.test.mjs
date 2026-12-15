@@ -77,3 +77,19 @@ test('recordSongs reads the week or all-time ranking in order', async () => {
   assert.equal(all[0].reason, '听了 23 次');
   assert.deepEqual(recordSongs({ code: -2 }, true), []);
 });
+
+test('shapeToplists keeps the official charts with a song preview', async () => {
+  const { shapeToplists } = await import('../app/discover.js');
+  const data = { list: [
+    { id: 19723756, name: '飙升榜', coverImgUrl: 'a.jpg', updateFrequency: '每天更新', tracks: [{ first: '晴天', second: '周杰伦' }, { first: '夜曲', second: '周杰伦' }, { first: '稻香', second: '周杰伦' }, { first: 'x', second: 'y' }] },
+    { id: 1, name: '无预览的榜', tracks: [] },
+    { id: 3779629, name: '新歌榜', tracks: [{ first: '起风了' }, null] },
+    null,
+  ] };
+  assert.deepEqual(shapeToplists(data), [
+    { id: 19723756, name: '飙升榜', cover: 'a.jpg', update: '每天更新', top: [{ name: '晴天', artist: '周杰伦' }, { name: '夜曲', artist: '周杰伦' }, { name: '稻香', artist: '周杰伦' }] },
+    { id: 3779629, name: '新歌榜', cover: '', update: '', top: [{ name: '起风了', artist: '' }] },
+  ]);
+  assert.deepEqual(shapeToplists({}), []);
+  assert.equal(shapeToplists({ list: Array(9).fill({ id: 1, name: 'a', tracks: [{ first: 'b' }] }) }).length, 4);
+});
