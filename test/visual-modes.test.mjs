@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mulberry32, easePresence, galaxyLayout, spinStep, VINYL_RPM } from '../app/visual-modes.js';
+import { mulberry32, easePresence, galaxyLayout, spinStep, armAngle, VINYL_RPM } from '../app/visual-modes.js';
 
 test('layout is deterministic (same galaxy every launch)', () => {
   const a = galaxyLayout(500), b = galaxyLayout(500);
@@ -38,4 +38,17 @@ test('the platter spins up to 33⅓ rpm, follows the playback speed, and coasts 
   assert.ok(after1s > 0 && after1s < full * 0.3, `slowing: ${after1s}`);
   let stop = full; for (let i = 0; i < 600; i++) stop = spinStep(stop, { playing: false, dt: 1 / 60 });
   assert.ok(stop < 1e-3);
+});
+
+test('armAngle: off the record at rest, lead-in at the start, run-out at the end', () => {
+  // Same pivot and arm length as createVinyl; the arm swings clockwise (negative z).
+  const stylusR = (a) => Math.hypot(1.08 + 1.13 * Math.sin(-a), 0.86 - 1.13 * Math.cos(-a));
+  assert.equal(armAngle({ down: 0, progress: 0.5 }), 0);
+  assert.ok(stylusR(armAngle({ down: 0, progress: 0 })) > 1.05, 'rest is off the disc');
+  const start = stylusR(armAngle({ down: 1, progress: 0 }));
+  const end = stylusR(armAngle({ down: 1, progress: 1 }));
+  assert.ok(start > 0.9 && start < 1, `lead-in near the edge (${start})`);
+  assert.ok(end > 0.36 && end < 0.5, `run-out just outside the label (${end})`);
+  assert.equal(armAngle({ down: 1, progress: 7 }), armAngle({ down: 1, progress: 1 }));
+  assert.equal(armAngle({ down: 1, progress: NaN }), armAngle({ down: 1, progress: 0 }));
 });

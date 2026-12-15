@@ -348,6 +348,16 @@ export function createAurora(THREE, { curtains = 4, reflection = true } = {}) {
 
 export const VINYL_RPM = 100 / 3;
 
+/**
+ * The tonearm's angle (radians, from its rest position) for how far into the song
+ * it is: off the record at rest, on the lead-in at the start, and creeping inward
+ * to the run-out as the song plays, as a real stylus does.
+ */
+export function armAngle({ down, progress }) {
+  const p = Math.min(1, Math.max(0, Number(progress) || 0));
+  return down * (0.17 + 0.45 * p);
+}
+
 /** One frame of the platter: spin eases toward the target speed (rad/s) with time constant tau. */
 export function spinStep(spin, { playing, speed = 1, dt, tau = 0.7 }) {
   const target = playing ? (VINYL_RPM / 60) * Math.PI * 2 * speed : 0;
@@ -437,14 +447,36 @@ export function createVinyl(THREE, { radius = 1.22 } = {}) {
   disc.renderOrder = 2;
   const tiltGroup = new THREE.Group();
   tiltGroup.add(disc);
+  // Tonearm: a pivot past the record's upper right, a slim tapering arm and a
+  // headshell. It swings onto the record when the music plays and lifts off on pause.
+  const metal = new THREE.ShaderMaterial({
+    uniforms: { uPresence: uniforms.uPresence, uLight: uniforms.uLight },
+    vertexShader: `varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uPresence, uLight; varying vec2 vP;
+      void main() { float sh = 0.16 + 0.10 * sin(vP.x * 9.0 + vP.y * 4.0) + 0.08 * uLight; gl_FragColor = vec4(vec3(sh, sh, sh * 1.05), uPresence); }`,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  });
+  const arm = new THREE.Group();
+  arm.position.set(1.08, 0.86, 0.02);
+  const base = new THREE.Mesh(new THREE.CircleGeometry(0.11, 40), metal);
+  const rod = new THREE.Mesh(new THREE.PlaneGeometry(0.026, 1.12), metal);
+  rod.position.set(0, -0.56, 0.001);
+  const head = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.13), metal);
+  head.position.set(-0.018, -1.13, 0.002); head.rotation.z = 0.32;
+  const weight = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.16), metal);
+  weight.position.set(0, 0.13, 0.001);
+  for (const part of [base, rod, head, weight]) { part.renderOrder = 3; arm.add(part); }
+  arm.rotation.z = 0.0;
+  tiltGroup.add(arm);
   group.add(tiltGroup);
   group.scale.setScalar(radius);
   group.visible = false;
-  let presence = 0, spin = 0, swell = 0, fade = 1, wobble = 0;
+  let presence = 0, spin = 0, swell = 0, fade = 1, wobble = 0, down = 0;
   return {
     object: group,
     get spin() { return spin; },
     get angle() { return uniforms.uAngle.value; },
+    get arm() { return arm.rotation.z; },
     setPresence(p) { presence = easePresence(p); uniforms.uPresence.value = presence; group.visible = presence > 0.003; },
     /** The new label (a THREE.Texture, or null for the cover's colours). */
     setCover(tex) {
@@ -457,6 +489,7 @@ export function createVinyl(THREE, { radius = 1.22 } = {}) {
     update(m) {
       // The platter keeps its momentum even while hidden, so coming back is seamless.
       spin = spinStep(spin, { playing: m.playing, speed: m.speed, dt: m.dt });
+      down += ((m.playing ? 1 : 0) - down) * (1 - Math.exp(-m.dt / 0.35));
       uniforms.uAngle.value = (uniforms.uAngle.value - spin * m.dt) % (Math.PI * 2);
       if (!group.visible) return;
       fade = Math.min(1, fade + m.dt / 0.6);
@@ -466,6 +499,7 @@ export function createVinyl(THREE, { radius = 1.22 } = {}) {
       tiltGroup.rotation.x = -1.0 + wobble;      // seen from a little above, like on a turntable
       tiltGroup.rotation.y = Math.sin(m.time * 0.23) * 0.04;
       tiltGroup.scale.setScalar((0.9 + 0.1 * presence) * (1 + swell * 0.03));
+      arm.rotation.z = -armAngle({ down, progress: m.progress });   // clockwise = in over the record
       uniforms.uLight.value = m.light; uniforms.uHigh.value = m.high; uniforms.uKick.value = m.kick; uniforms.uTime.value = m.time;
       if (m.colorA) uniforms.uColorA.value.copy(m.colorA);
       if (m.colorB) uniforms.uColorB.value.copy(m.colorB);

@@ -5115,7 +5115,7 @@ window.__nebulaDebug = {
   get bpm() { return tempo.bpm; },
   get fit() { return _fit; },
   get viewShift() { return _immShift; },
-  get vinyl() { return { spin: vinyl.spin, angle: vinyl.angle, presence: presence.vinyl }; },
+  get vinyl() { return { spin: vinyl.spin, angle: vinyl.angle, arm: vinyl.arm, presence: presence.vinyl }; },
   get level() { return audioLevel; },
   get tempoEst() { return tempoEst.bpm; },
   get rawOnsets() { const f = audioFeatures; return f ? [f.rawFlux, f.rawKick, f.rawSnare, f.rawHat] : [0, 0, 0, 0]; },
@@ -5647,7 +5647,7 @@ function animate() {
   {
     const m = { dt: delta, time, kick: ring, bass: _sBass, mid: _sMid, high: _sHigh, bassPulse: _bassPulse,
       light: Math.min(1, beatFlash * 0.5 + (snareHit * 0.5 + hatHit * 0.25 + gridPulse * 0.25) * VIZ.groove),
-      speed: playSpeed.eased, playing: !audio.paused, colorA: sphereMat.uniforms.uColor2.value, colorB: _envCurrent, colorC: sphereMat.uniforms.uColor3.value, pxScale: renderer.domElement.height };
+      speed: playSpeed.eased, playing: !audio.paused, progress: audio.duration > 0 ? audio.currentTime / audio.duration : 0, colorA: sphereMat.uniforms.uColor2.value, colorB: _envCurrent, colorC: sphereMat.uniforms.uColor3.value, pxScale: renderer.domElement.height };
     galaxy.setPresence(presence.galaxy); galaxy.update(m);
     aurora.setPresence(presence.aurora); aurora.update(m);
     vinyl.setPresence(presence.vinyl); vinyl.update(m);

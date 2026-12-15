@@ -259,7 +259,9 @@ unit-tested in `test/audio-analysis.test.mjs`.
   pause and spins up again on play, like a platter. As with the others, the kick
   moves it (a small swell) and everything else is light: the sheen across the
   grooves brightens with the snare, hats and highs, tinted by the cover. Dragging
-  the stage gives it a push. (`createVinyl` in `app/visual-modes.js`.)
+  the stage gives it a push. A tonearm swings onto the lead-in when the music
+  starts, creeps toward the label as the song plays and lifts off on pause.
+  (`createVinyl` in `app/visual-modes.js`.)
 
   ![黑胶 (left) and in full screen (right)](docs/media/vinyl.jpg)
 - **Modes blend.** Changing mode is never a cut: the orb draws into a point
