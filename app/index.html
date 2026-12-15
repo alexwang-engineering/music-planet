@@ -8853,6 +8853,8 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   const token = ++plView.token;
   const before = keepScroll ? listEl.querySelectorAll('.song-item:not(.skeleton)').length : 0;
   const top = keepScroll ? listEl.scrollTop : 0;
+  // Redrawn under the listener (the fresh list arrived): keyboard focus stays on the same song.
+  const focusedId = keepScroll && listEl.contains(document.activeElement) ? document.activeElement.closest('.song-item')?.dataset.songId : null;
   plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
   const meta = document.getElementById('pl-meta');
   if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} 首 / 共 ${plView.all.length} 首` : summarise(plView.all);
@@ -8878,6 +8880,7 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   };
   add(Math.max(60, before));
   if (top) listEl.scrollTop = top;
+  if (focusedId != null) listEl.querySelector(`.song-item[data-song-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
 }
 
 // "定位" appears when the song that is playing is in this playlist.
