@@ -763,6 +763,14 @@
     color: var(--text-muted);
     font-size: 14px;
   }
+  .lyric-retry {
+    font: inherit; font-size: 12.5px; color: var(--ink-1, #fff); cursor: pointer;
+    padding: 5px 16px; border-radius: 999px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+  }
+  .lyric-retry:hover { background: rgba(255,255,255,0.14); }
+  .lyric-retry[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+  .lyric-retry:focus-visible { outline: 2px solid var(--accent2, #b070ff); outline-offset: 2px; }
 
   /* === BOTTOM BAR === */
   #bottom-bar {
@@ -6067,17 +6075,28 @@ function tickLyrics() {
 
 // `empty` is what to say when there are no lines: '' while they are still loading
 // (so "暂无歌词" never flashes up on every song change), or the reason there are none.
-function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = '暂无歌词', credits = []) {
+function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = '暂无歌词', credits = [], retry = null) {
   const wrap = document.getElementById('lyrics-wrap');
   lyricView.els = []; lyricView.wordEls = []; lyricView.interludes = [];
   lyricView.active = -2; lyricView.userOffset = 0;
   if (!lines.length) {
+    // Keep focus on 重试 when one failed try replaces another.
+    const hadFocus = wrap.contains(document.activeElement);
     wrap.innerHTML = '';
     if (empty) {
       const note = document.createElement('div');
       note.id = 'no-lyrics';
       note.textContent = empty;
+      if (retry) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'lyric-retry';
+        btn.textContent = '重试';
+        btn.addEventListener('click', retry);
+        note.append(' ', btn);
+      }
       wrap.appendChild(note);
+      if (hadFocus) (note.querySelector('button') || document.getElementById('btn-play-pause')).focus();
     }
     return;
   }
@@ -7109,7 +7128,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
   const urlP = getSongUrl(songId).catch(e => (e?.unreachable ? UNREACHABLE : null));
   const detailP = cachedOnce(_detailCache, songId, getSongDetail).catch(() => null);
-  const lyricP = cachedOnce(_lyricCache, songId, getLyric).catch(() => ({ lrc: '', tlyric: '', yrc: '' }));
+  const lyricP = cachedOnce(_lyricCache, songId, getLyric).catch(() => null);   // null: the request failed
 
   // Cover / album name: refine when the detail arrives (never blocks the audio).
   detailP.then(detail => {
@@ -7122,17 +7141,32 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   // Lyrics: shown as soon as they arrive, usually before the first line is sung.
   // (Held until the new song is the one on `audio`, so its lines are never
   // matched against the outgoing song's clock during a blend.)
-  lyricP.then(lyricStr => {
+  // A failed request says so (not 「暂无歌词」), tries once more by itself after a
+  // few seconds, and offers 重试.
+  let lyricAutoRetry = true;
+  const retryLyrics = () => {
     if (!current()) return;
-    const show = () => {
+    // The button stays (busy) while it tries, so keyboard focus stays on it.
+    const btn = document.querySelector('#lyrics-wrap .lyric-retry');
+    if (btn) { if (btn.getAttribute('aria-busy') === 'true') return; btn.setAttribute('aria-busy', 'true'); btn.textContent = '正在加载…'; }
+    else renderLyrics([], undefined, undefined, '正在加载歌词…');
+    cachedOnce(_lyricCache, songId, getLyric).catch(() => null).then(gotLyrics);
+  };
+  const gotLyrics = (lyricStr) => {
+    if (!current()) return;
+    const show = lyricStr ? () => {
       const { lines, pure, credits } = buildLyrics(lyricStr);
       state.lyrics = lines;
       state.currentLyricIndex = -1;
       renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')),
         pure ? '纯音乐，请欣赏' : '暂无歌词', credits);
+    } : () => {
+      renderLyrics([], undefined, undefined, '歌词没能加载', [], retryLyrics);
+      if (lyricAutoRetry) { lyricAutoRetry = false; setTimeout(retryLyrics, 4000); }
     };
     if (started) show(); else pendingLyrics = show;
-  });
+  };
+  lyricP.then(gotLyrics);
 
   try {
     initAudio();
