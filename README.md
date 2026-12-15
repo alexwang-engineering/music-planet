@@ -299,7 +299,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
   between 68 and 174 BPM inside one song; the new one held within 1 BPM of
   the listed tempo for four of them and at half-time for the fifth. Detected
   kicks now only set the phase of the grid.
-- **Search finds artists and playlists too.** When the search is an artist's name (or an alias, or "artist + song"), that artist comes first with a ▶ for their top 50 songs; matching playlists sit in a sideways row above the songs. Both open in the playlist browser inside 搜索结果, and the back arrow returns to the results instantly (`app/search-extras.js`). The artist under the title in the dock is clickable too.
+- **Search finds artists and playlists too.** When the search is an artist's name (or an alias, or "artist + song"), that artist comes first with a ▶ for their top 50 songs; matching albums (cover, artist, year) and playlists sit in sideways rows above the songs; NetEase's loosely related album padding is left out. Both open in the playlist browser inside 搜索结果, and the back arrow returns to the results instantly (`app/search-extras.js`). The artist under the title in the dock is clickable too.
 
   ![Search: artist and playlists](docs/media/search-artist-playlists.jpg)
 - **Search by a line of lyrics.** Type a phrase you remember (4+ Chinese characters, or 3+ words) and 歌词里有「…」 lists up to five songs that sing it, with the line under each. Spaces and punctuation don't matter. Playing one starts at that line.
