@@ -45,3 +45,22 @@ export function shapeArtistAlbums(data) {
     more: !!data?.more,
   };
 }
+
+/**
+ * What an album page says about the album, from /album's `album`: the release
+ * date (YYYY-MM-DD, Beijing time, as NetEase shows it), label, kind (EP, Live…)
+ * and the description with NetEase's blank lines tidied. Missing parts are empty.
+ */
+export function albumFacts(album) {
+  if (!album) return { year: '', facts: '', desc: '' };
+  let date = '', year = '';
+  if (Number(album.publishTime) > 0) {
+    const d = new Date(Number(album.publishTime) + 8 * 3600000);   // NetEase dates are midnight in Beijing
+    year = String(d.getUTCFullYear());
+    date = `${year}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  }
+  const kind = album.subType && !/^录音室版$/.test(album.subType) ? album.subType : (album.type && /^(EP|Single|EP\/Single|单曲)$/i.test(album.type) ? album.type : '');
+  const facts = [date && `发行 ${date}`, (album.company || '').trim(), kind].filter(Boolean).join(' · ');
+  const desc = String(album.description || '').replace(/\r\n?/g, '\n').replace(/[ \t　]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();   // one paragraph per line: the two-line preview shows text, not a gap
+  return { year, facts, desc };
+}

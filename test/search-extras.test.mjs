@@ -51,3 +51,13 @@ test('shapeArtistAlbums keeps order, dedupes and reads years', async () => {
   assert.equal(out.more, true);
   assert.deepEqual(shapeArtistAlbums(null).albums, []);
 });
+
+test('albumFacts: Beijing release date, label, kind, one paragraph per line', async () => {
+  const { albumFacts } = await import('../app/search-extras.js');
+  // 2003-07-31 00:00 in Beijing = 2003-07-30 16:00 UTC
+  const a = albumFacts({ publishTime: Date.UTC(2003, 6, 30, 16), company: ' 杰威尔音乐 ', subType: '录音室版', description: '第一段\r\n\r\n\r\n\r\n第二段　\n' });
+  assert.deepEqual(a, { year: '2003', facts: '发行 2003-07-31 · 杰威尔音乐', desc: '第一段\n第二段' });
+  assert.equal(albumFacts({ publishTime: 0, subType: 'Live版', company: '' }).facts, 'Live版');
+  assert.equal(albumFacts({ type: 'EP/Single' }).facts, 'EP/Single');
+  assert.deepEqual(albumFacts(null), { year: '', facts: '', desc: '' });
+});
