@@ -51,3 +51,13 @@ test('collectResult reads every shape /playlist/tracks answers with', () => {
   assert.equal(collectResult({ code: 401, message: '没有权限' }, '深夜').message, '没能收藏：没有权限');
   assert.equal(collectResult(undefined, '深夜').message, '没能收藏到歌单');
 });
+
+test('on a queue row the menu moves or removes the queued song instead of queueing it again', () => {
+  const song = { id: 1, name: 'a', ar: [{ id: 2, name: 'b' }], al: { id: 3, name: 'c' } };
+  const acts = q => songMenuItems(song, { queue: q }).filter(i => !i.sep).map(i => i.act);
+  assert.deepEqual(acts({}).slice(0, 3), ['q-next', 'q-remove', 'like']);
+  assert.deepEqual(acts({ next: true }).slice(0, 2), ['q-remove', 'like']);
+  assert.deepEqual(acts({ current: true }).slice(0, 1), ['like']);
+  assert.equal(songMenuItems(song, { queue: { current: true } })[0].act, 'like');   // no separator first
+  assert.ok(!acts({}).includes('addqueue') && !acts({}).includes('playnext'));
+});
