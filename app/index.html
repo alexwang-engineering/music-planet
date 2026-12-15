@@ -7368,7 +7368,7 @@ onDeck('pause', () => {
 // Start the next song a little before this one ends, so the two overlap
 // (or, with 歌曲衔接 at 0, so there is no silence between them).
 function maybeAutoAdvance() {
-  if (!audio.src || _autoAdvancedFor === audio.src || _startInFlight || sleepAtSongEnd()) return;
+  if (!audio.src || _autoAdvancedFor === audio.src || _startInFlight || _offlineHold || sleepAtSongEnd()) return;
   const hasNext = state.playlist.length > 0 && (state.shuffle || state.repeat === 1 || state.currentIndex < state.playlist.length - 1);
   const overlap = autoAdvanceNow({
     paused: audio.paused, duration: audio.duration, currentTime: audio.currentTime, rate: audio.playbackRate,
