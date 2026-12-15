@@ -9331,7 +9331,13 @@ function addToHistory(song) {
   if (playHistory.length > MAX_HISTORY) playHistory.length = MAX_HISTORY;
   localStorage.setItem('mp_history', JSON.stringify(playHistory));
   // Redraw the home list, unless a list opened from it (an album, artist or 相似的歌) is showing there.
-  if (!searchShowing() && !(plView.host === 'search' && plView.id != null)) renderHistory();
+  if (!searchShowing() && !(plView.host === 'search' && plView.id != null)) {
+    // Keyboard focus on a row stays on that song, which may have moved to the top.
+    const wrap = document.getElementById('playlist-wrap');
+    const focused = wrap.contains(document.activeElement) ? document.activeElement.closest('.song-item')?.dataset.songId : null;
+    renderHistory();
+    if (focused != null) wrap.querySelector(`.song-item[data-song-id="${CSS.escape(focused)}"]`)?.focus();   // scrolls to it if it moved out of view
+  }
 }
 
 function renderHistory() {
