@@ -249,6 +249,9 @@ unit-tested in `test/audio-analysis.test.mjs`.
   next song is buffered on the standby deck about 15 s ahead and starts as the
   last one ends. Picking another song by hand blends over 0.7 s instead of
   fading to silence first. Pausing during a blend stops both.
+- **A-B 循环.** Press `A` to mark where a part starts, `A` again where it ends, and
+  that part repeats (shown as a band on the progress bar) until you press `A` a third
+  time, seek well past it, or change songs. For learning a riff or a line.
 - **星系 and 极光.** Two more centre-pieces (视觉模式). 星系 is a spiral of
   9,000 stars that turns steadily and swells once per kick, with bass lighting
   the core, mids the arms and highs the rim. 极光 is four curtains of light
