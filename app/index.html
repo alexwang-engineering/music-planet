@@ -349,6 +349,7 @@
   /* Songs that can't be played without VIP — dimmed, still clickable in case
      the logged-in account has access. */
   .song-item.unplayable { opacity: 0.42; }
+  .off-badge { margin-left: 6px; padding: 0 5px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.35); font-size: 10px; line-height: 15px; color: rgba(255,255,255,0.85); vertical-align: 1px; white-space: nowrap; }
   .song-item.unplayable:hover { opacity: 0.6; }
 
   /* Right-click context menu for song rows */
@@ -2940,7 +2941,7 @@ import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.j
 import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from './queue-ops.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, fetchUserPlaylists, subscriptionOf, withSubscription, subscribeResult } from './playlists.js';
+import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, isOffShelf, withPrivileges, fetchUserPlaylists, subscriptionOf, withSubscription, subscribeResult } from './playlists.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast } from './sleep-timer.js';
 import { ShuffleOrder } from './shuffle.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
@@ -6445,6 +6446,8 @@ function tickImmersiveCountIn(t) {
 // ===================================================================
 // PLAYLIST RENDER
 // ===================================================================
+// A grey row with 无版权, as in NetEase's own app: NetEase can't play it here.
+const OFF_BADGE = '<span class="off-badge" title="网易云音乐没有这首歌的版权，可能放不了">无版权</span>';
 function renderPlaylist(songs, labelText = '搜索结果') {
   const wrap = document.getElementById('playlist-wrap');
   if (!songs.length) {
@@ -6484,8 +6487,9 @@ function renderPlaylist(songs, labelText = '搜索结果') {
     }
 
     const fee = song.fee ?? 0;
-    const unplayable = fee > 0 && !sessionCookie;
-    const vipBadge = unplayable ? `<span class="vip-badge" title="需要VIP">🔒</span>` : '';
+    const off = isOffShelf(song);
+    const unplayable = off || (fee > 0 && !sessionCookie);
+    const vipBadge = off ? OFF_BADGE : unplayable ? `<span class="vip-badge" title="需要VIP">🔒</span>` : '';
     if (unplayable) div.classList.add('unplayable');
     div.dataset.songId = song.id;
     div.innerHTML = `
@@ -9701,7 +9705,7 @@ function playlistSongRow(song, i) {
   const dur = song.dt ? formatTime(song.dt / 1000) : '';
   const picUrl = song.al?.picUrl || '';
   const div = document.createElement('div');
-  div.className = 'song-item';
+  div.className = 'song-item' + (isOffShelf(song) ? ' unplayable' : '');
   div.dataset.idx = i;
   div.dataset.songId = song.id;
   const thumbHtml = picUrl
@@ -9710,7 +9714,7 @@ function playlistSongRow(song, i) {
   div.innerHTML = `
     ${thumbHtml}
     <div class="song-info">
-      <div class="song-name">${escHtml(song.name)}</div>
+      <div class="song-name">${escHtml(song.name)}${isOffShelf(song) ? OFF_BADGE : ''}</div>
       <div class="song-artist">${song.reason ? `<span class="song-reason">${escHtml(song.reason)}</span>` : ''}${escHtml(artistStr)}</div>
     </div>
     <div class="eq-icon"><span></span><span></span><span></span></div>
@@ -9926,7 +9930,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     // the first page shows at once and the rest fill in behind it.
     const songs = opts.load ? await opts.load()
       : await fetchAllTracks(async (offset, limit) =>
-          ((await api(`/playlist/track/all?id=${playlistId}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })).songs || []).map(slimSong),
+          (d => withPrivileges(d.songs, d.privileges).map(slimSong))(await api(`/playlist/track/all?id=${playlistId}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
         { total: Number(pl?.trackCount) || 0, onPage: (sofar) => {
           if (plView.id !== playlistId) return;
           if (!cached && !plView.all.length) { plView.all = sofar; renderPlaylistRows(); }
