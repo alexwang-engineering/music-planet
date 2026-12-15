@@ -2703,7 +2703,7 @@ import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists } from './search-extras.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled } from './playlists.js';
+import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
@@ -7947,10 +7947,14 @@ function playlistSongRow(song, i) {
 
 // Draws the rows for the current search and order. The first screenful appears at once;
 // a long playlist's remaining rows are added in the background so opening never stalls.
-function renderPlaylistRows() {
+// keepScroll: the list is being refreshed under the listener (more pages arrived, or the
+// saved copy was replaced), so draw at least as many rows as before and stay where they were.
+function renderPlaylistRows({ keepScroll = false } = {}) {
   const listEl = document.getElementById('pl-rows');
   if (!listEl) return;
   const token = ++plView.token;
+  const before = keepScroll ? listEl.querySelectorAll('.song-item:not(.skeleton)').length : 0;
+  const top = keepScroll ? listEl.scrollTop : 0;
   plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
   listEl.innerHTML = '';
   const meta = document.getElementById('pl-meta');
@@ -7973,7 +7977,8 @@ function renderPlaylistRows() {
     updatePlaylistLocate();
     if (i < plView.shown.length) setTimeout(() => add(200), 16);
   };
-  add(60);
+  add(Math.max(60, before));
+  if (top) listEl.scrollTop = top;
 }
 
 // "定位" appears when the song that is playing is in this playlist.
@@ -8093,14 +8098,23 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   }
   // 2. Then the current list from the server (a long playlist is one big response, so it gets time).
   try {
+    // NetEase hands out at most 1000 songs per call, so a long playlist comes in pages:
+    // the first page shows at once and the rest fill in behind it.
     const songs = opts.load ? await opts.load()
-      : ((await api(`/playlist/track/all?id=${playlistId}&limit=1000&timestamp=${Date.now()}`, { timeout: 30000 })).songs || []).map(slimSong);
+      : await fetchAllTracks(async (offset, limit) =>
+          ((await api(`/playlist/track/all?id=${playlistId}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })).songs || []).map(slimSong),
+        { total: Number(pl?.trackCount) || 0, onPage: (sofar) => {
+          if (plView.id !== playlistId) return;
+          if (!cached && !plView.all.length) { plView.all = sofar; renderPlaylistRows(); }
+          say(`已载入 ${sofar.length}${pl?.trackCount ? ' / ' + pl.trackCount : ''} 首，其余的马上就来…`);
+        } });
     if (opts.store !== false) playlistStore.set(playlistId, stamp, songs);
     if (plView.id !== playlistId) return;                  // the listener has already moved on
+    const shownBefore = plView.all.length;
     plView.all = songs;
     say('');
-    renderPlaylistRows();
-    if (!cached) locatePlayingInPlaylist(false);
+    renderPlaylistRows({ keepScroll: shownBefore > 0 });
+    if (!shownBefore) locatePlayingInPlaylist(false);
   } catch (e) {
     if (plView.id !== playlistId) return;
     if (cached) say(`${friendlyNetError(e)}，先显示上次保存的内容。`, true);
