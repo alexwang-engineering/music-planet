@@ -7014,6 +7014,27 @@ async function copySongLink(song) {
   try { await navigator.clipboard.writeText(songLink(song.id)); showToast('已复制歌曲链接'); }
   catch (_) { showToast('没能复制链接'); }
 }
+// 我喜欢的音乐 follows the heart at once. Its saved copy gets the song added at the top
+// (where NetEase puts it) or taken out, and its count and stamp change, so the next
+// opening shows the change straight away and still checks with NetEase.
+function likedListChanged(song, liked) {
+  const pl = userPlaylists.find(p => p.specialType === 5);
+  if (!pl || song?.id == null) return;
+  const same = s => String(s.id) === String(song.id);
+  const saved = playlistStore.peek(pl.id);
+  const patch = songs => liked ? (songs.some(same) ? songs : [slimSong(normaliseSong(song) || song), ...songs]) : songs.filter(s => !same(s));
+  const before = saved ? saved.songs.length : pl.trackCount ?? 0;
+  const songs = saved ? patch(saved.songs) : null;
+  const delta = songs ? songs.length - before : (liked ? 1 : -1);
+  if (!delta) return;
+  pl.trackCount = Math.max(0, (pl.trackCount ?? 0) + delta);
+  pl.trackUpdateTime = Date.now();
+  if (songs) playlistStore.set(pl.id, saved.stamp, songs);   // the old stamp: the next opening still asks NetEase
+  if (String(plView.id) === String(pl.id) && plView.mode !== 'albums') {
+    plView.all = patch(plView.all);
+    renderPlaylistRows({ keepScroll: true });
+  } else if (plView.id == null && plView.host === 'mylist') renderPlaylistList();
+}
 function toggleLikeFor(song) {
   const liked = !favMap[song.id];
   if (liked) {
@@ -7029,6 +7050,7 @@ function toggleLikeFor(song) {
   saveFavs();
   updateLikeUI();
   showToast(liked ? '已加入喜欢 ♥' : '已取消喜欢');
+  likedListChanged(song, liked);
   if (sessionCookie) {
     pushLike(song.id, liked).then(r => {
       if (r === 'waiting') showToast(`${liked ? '已加入喜欢 ♥' : '已取消喜欢'}，网络恢复后同步到网易云`);
