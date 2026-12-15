@@ -154,3 +154,16 @@ test('fetchUserPlaylists follows `more` past the first page and keeps each playl
   assert.deepEqual(partial, [{ id: 1 }]);
   await assert.rejects(fetchUserPlaylists(async () => { throw new Error('down'); }));
 });
+
+test('isOffShelf: no copyright (noCopyrightRcmd or privilege.st < 0), not VIP-only', async () => {
+  const { isOffShelf, withPrivileges, slimSong } = await import('../app/playlists.js');
+  assert.equal(isOffShelf({ id: 1, noCopyrightRcmd: { type: 1, typeDesc: '暂无版权' } }), true);
+  assert.equal(isOffShelf({ id: 1, noCopyrightRcmd: null, privilege: { st: -200 } }), true);
+  assert.equal(isOffShelf({ id: 1, fee: 1, privilege: { st: 0, pl: 0 } }), false);
+  assert.equal(isOffShelf({ id: 1 }), false);
+  const songs = withPrivileges([{ id: 1 }, { id: 2 }], [{ id: 2, st: -100 }, { id: 1, st: 0 }]);
+  assert.deepEqual(songs.map(isOffShelf), [false, true]);
+  assert.equal(slimSong(songs[1]).off, true);
+  assert.equal('off' in slimSong(songs[0]), false);
+  assert.equal(slimSong(slimSong(songs[1])).off, true);   // survives the saved copy
+});
