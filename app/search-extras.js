@@ -45,3 +45,20 @@ export function shapeArtistAlbums(data) {
     more: !!data?.more,
   };
 }
+
+// /simi/artist → [{ id, name, pic }] (NetEase's own picks; it needs a login).
+// The artist itself and repeats are left out. Throws on an error answer so the
+// page can say why (301 = not logged in).
+export function shapeSimilarArtists(body, selfId) {
+  if (body?.code && body.code !== 200) {
+    const err = new Error(body.code === 301 ? 'login' : (body.msg || body.message || `code ${body.code}`));
+    err.code = body.code;
+    throw err;
+  }
+  const seen = new Set([String(selfId)]);
+  return (body?.artists || []).map(a => {
+    if (!a || a.id == null || seen.has(String(a.id))) return null;
+    seen.add(String(a.id));
+    return { id: a.id, name: a.name || '', pic: a.picUrl || a.img1v1Url || '' };
+  }).filter(Boolean).slice(0, 30);
+}

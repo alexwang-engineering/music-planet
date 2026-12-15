@@ -2342,6 +2342,9 @@
   .pl-seg [role=tab]:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 1px; }
   #pl-head.albums-mode .pl-actions, #pl-head.albums-mode .pl-filter { display: none; }
   .artist-albums { padding-top: 12px; }
+  .simi-artists .rec-cover, .simi-artists .rec-cover img { border-radius: 50%; }
+  .rec-grid.simi-artists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
+  .simi-artists .rec-name { text-align: center; font-size: 12px; }
   .album-meta { margin-top: 2px; font-size: 11px; color: var(--ink-3); }
   .song-reason { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: 10.5px; line-height: 15px;
     color: var(--accent2, #b070ff); background: rgba(255,255,255,0.07); vertical-align: 1px; }
@@ -2865,7 +2868,7 @@ import { drawLyricCard } from './lyric-card.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
-import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.js';
+import { pickArtist, shapePlaylists, shapeArtistAlbums, shapeSimilarArtists } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent } from './queue-ops.js';
@@ -6798,18 +6801,20 @@ function setupArtistTabs(head, rows, a) {
   const select = (which, focus) => {
     plView.mode = which;
     tabs.forEach(t => { const on = t.dataset.seg === which; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
-    head.classList.toggle('albums-mode', which === 'albums');
+    head.classList.toggle('albums-mode', which !== 'songs');   // no 播放全部 / filter over a grid
     rows.setAttribute('aria-labelledby', 'pl-seg-' + which);
     if (which === 'albums') renderArtistAlbums(rows, a);
+    else if (which === 'simi') renderSimilarArtists(rows, a);
     else renderPlaylistRows();
-    document.getElementById('pl-locate')?.classList.toggle('hidden', which === 'albums');
+    document.getElementById('pl-locate')?.classList.toggle('hidden', which !== 'songs');
   };
   tabs.forEach(t => {
     t.addEventListener('click', () => select(t.dataset.seg));
     t.addEventListener('keydown', e => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault(); e.stopPropagation();          // arrows here switch tabs, not the volume or the song
-      select(t.dataset.seg === 'songs' ? 'albums' : 'songs', true);
+      const i = tabs.indexOf(t), n = tabs.length;
+      select(tabs[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n].dataset.seg, true);
     });
   });
   a.albums.then(r => {
@@ -6819,7 +6824,51 @@ function setupArtistTabs(head, rows, a) {
     const tab = head.querySelector('#pl-seg-albums');
     if (tab && r.artist.albumSize) tab.textContent = `专辑 ${r.artist.albumSize}`;
   }).catch(() => {});
-  if (a.tab === 'albums') select('albums');
+  if (a.tab !== 'songs' && tabs.some(t => t.dataset.seg === a.tab)) select(a.tab);
+}
+// 相似歌手: NetEase's picks for this artist, as round tiles that open their pages
+// (back comes here). Asked for once per page visit.
+function renderSimilarArtists(rows, a) {
+  const token = ++plView.token;
+  rows.innerHTML = '<div class="rec-grid artist-albums simi-artists">' + Array.from({ length: 6 }, () => '<div class="rec-tile skeleton"><div class="rec-cover"></div><div class="rec-name">&nbsp;</div></div>').join('') + '</div>';
+  a.simi ??= api(`/simi/artist?id=${a.id}`, { timeout: 15000 }).then(body => shapeSimilarArtists(body, a.id));
+  a.simi.then(list => {
+    if (token !== plView.token || plView.mode !== 'simi') return;
+    if (!list.length) { rows.innerHTML = '<div class="pl-note">NetEase 还没有给这位歌手找到相似的歌手。</div>'; return; }
+    const grid = document.createElement('div');
+    grid.className = 'rec-grid artist-albums simi-artists';
+    grid.setAttribute('role', 'list');
+    for (const ar of list) {
+      const tile = document.createElement('div');
+      tile.className = 'rec-tile';
+      tile.setAttribute('role', 'listitem'); tile.tabIndex = 0;
+      tile.setAttribute('aria-label', ar.name);
+      tile.innerHTML = `
+        <div class="rec-cover">${ar.pic ? `<img src="${escHtml(ar.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
+        <div class="rec-name">${escHtml(ar.name)}</div>`;
+      const open = () => openArtist(ar.id, ar.name, ar.pic);
+      tile.addEventListener('click', open);
+      tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+      grid.appendChild(tile);
+    }
+    rows.innerHTML = '';
+    rows.appendChild(grid);
+  }).catch((e) => {
+    a.simi = null;   // ask again next time
+    if (token !== plView.token || plView.mode !== 'simi') return;
+    rows.innerHTML = '';
+    const note = document.createElement('div');
+    note.className = 'pl-note';
+    const needsLogin = e?.code === 301 || e?.body?.code === 301 || e?.message === 'login';
+    if (needsLogin || !sessionCookie) { note.textContent = '登录网易云后才能看到相似歌手。'; rows.appendChild(note); return; }
+    const why = friendlyNetError(e);
+    note.textContent = why === '没能加载出来' ? '相似歌手没能加载出来。' : `相似歌手没能加载出来（${why}）。`;
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.className = 'retry-btn'; retry.textContent = '再试一次';
+    retry.addEventListener('click', () => renderSimilarArtists(rows, a));
+    note.appendChild(retry);
+    rows.appendChild(note);
+  });
 }
 function renderArtistAlbums(rows, a) {
   const token = ++plView.token;
@@ -9237,6 +9286,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     ${opts.artist ? `<div class="pl-seg" role="tablist" aria-label="歌手">
       <button type="button" role="tab" id="pl-seg-songs" data-seg="songs" aria-selected="true">热门 50 首</button>
       <button type="button" role="tab" id="pl-seg-albums" data-seg="albums" aria-selected="false" tabindex="-1">专辑</button>
+      <button type="button" role="tab" id="pl-seg-simi" data-seg="simi" aria-selected="false" tabindex="-1">相似歌手</button>
     </div>` : ''}
     <div class="pl-actions">
       <button type="button" id="pl-play" class="pl-primary">${PL_ICON.play}<span>播放全部</span></button>

@@ -51,3 +51,18 @@ test('shapeArtistAlbums keeps order, dedupes and reads years', async () => {
   assert.equal(out.more, true);
   assert.deepEqual(shapeArtistAlbums(null).albums, []);
 });
+
+test('shapeSimilarArtists: picks, without the artist itself or repeats', async () => {
+  const { shapeSimilarArtists } = await import('../app/search-extras.js');
+  const body = { code: 200, artists: [
+    { id: 1, name: '周杰伦', picUrl: 'p1' }, { id: 3, name: '陈奕迅', picUrl: '', img1v1Url: 'i3' },
+    { id: 3, name: '陈奕迅' }, null, { name: 'no id' }, { id: 4, name: '王菲', picUrl: 'p4' },
+  ] };
+  assert.deepEqual(shapeSimilarArtists(body, 1), [{ id: 3, name: '陈奕迅', pic: 'i3' }, { id: 4, name: '王菲', pic: 'p4' }]);
+  assert.deepEqual(shapeSimilarArtists({ code: 200, artists: [] }, 1), []);
+  assert.deepEqual(shapeSimilarArtists({}, 1), []);
+  assert.throws(() => shapeSimilarArtists({ code: 301, msg: '需要登录' }, 1), e => e.message === 'login' && e.code === 301);
+  assert.throws(() => shapeSimilarArtists({ code: 500 }, 1), /code 500/);
+  const many = { code: 200, artists: Array.from({ length: 50 }, (_, i) => ({ id: i + 10, name: 'a' + i })) };
+  assert.equal(shapeSimilarArtists(many, 1).length, 30);
+});
