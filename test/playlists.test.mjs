@@ -83,3 +83,28 @@ test('PlaylistStore: checking freshness does not count as opening a playlist', (
   assert.ok(st.get(2));
   assert.ok(st.get(3));
 });
+
+test('fetchAllTracks pages past the 1000-song limit', async () => {
+  const { fetchAllTracks } = await import('../app/playlists.js');
+  const all = Array.from({ length: 2350 }, (_, i) => ({ id: i + 1 }));
+  const calls = [];
+  const progress = [];
+  const got = await fetchAllTracks(async (offset, limit) => { calls.push(offset); return all.slice(offset, offset + limit); },
+    { total: 2350, onPage: (s) => progress.push(s.length) });
+  assert.equal(got.length, 2350);
+  assert.deepEqual(calls, [0, 1000, 2000]);
+  assert.deepEqual(progress, [1000, 2000]);
+});
+
+test('fetchAllTracks stops at total, dedupes and respects maxPages', async () => {
+  const { fetchAllTracks } = await import('../app/playlists.js');
+  const exact = Array.from({ length: 1000 }, (_, i) => ({ id: i }));
+  let n = 0;
+  const one = await fetchAllTracks(async (o, l) => { n++; return exact.slice(o, o + l); }, { total: 1000 });
+  assert.equal(one.length, 1000);
+  assert.equal(n, 1, 'a playlist of exactly one page needs one call when the total is known');
+  const dup = await fetchAllTracks(async (o) => (o === 0 ? [{ id: 1 }, { id: 2 }] : [{ id: 2 }, { id: 3 }]), { pageSize: 2, maxPages: 2 });
+  assert.deepEqual(dup.map(s => s.id), [1, 2, 3]);
+  const capped = await fetchAllTracks(async (o, l) => Array.from({ length: l }, (_, i) => ({ id: o + i })), { pageSize: 10, maxPages: 3 });
+  assert.equal(capped.length, 30);
+});

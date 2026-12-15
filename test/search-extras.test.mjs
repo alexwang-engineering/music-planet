@@ -28,3 +28,26 @@ test('shapePlaylists keeps what the tiles need', () => {
   assert.deepEqual(got, [{ id: 5, name: 'a', picUrl: 'c', trackCount: 9, playcount: 10, by: 'n' }]);
   assert.equal(shapePlaylists(Array.from({ length: 9 }, (_, i) => ({ id: i, name: 'p' })), 6).length, 6);
 });
+
+test('shapeArtistAlbums keeps order, dedupes and reads years', async () => {
+  const { shapeArtistAlbums } = await import('../app/search-extras.js');
+  const t2020 = Date.UTC(2020, 5, 1);
+  const out = shapeArtistAlbums({
+    artist: { id: 6452, name: '周杰伦', picUrl: 'p.jpg', albumSize: 40, musicSize: 500 },
+    hotAlbums: [
+      { id: 1, name: '最伟大的作品', picUrl: 'a.jpg', publishTime: t2020, size: 12, subType: '录音室版' },
+      { id: 1, name: 'dup' },
+      { id: 2, name: '叶惠美', blurPicUrl: 'b.jpg', publishTime: 0 },
+      null,
+    ],
+    more: true,
+  });
+  assert.deepEqual(out.albums.map(a => a.id), [1, 2]);
+  assert.equal(out.albums[0].year, 2020);
+  assert.equal(out.albums[0].size, 12);
+  assert.equal(out.albums[1].pic, 'b.jpg');
+  assert.equal(out.albums[1].year, null);
+  assert.equal(out.artist.albumSize, 40);
+  assert.equal(out.more, true);
+  assert.deepEqual(shapeArtistAlbums(null).albums, []);
+});
