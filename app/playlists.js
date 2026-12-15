@@ -163,3 +163,25 @@ export function subscribeResult(body, subscribe, name) {
   const what = subscribe ? '收藏' : '取消收藏';
   return { ok: false, message: reason ? `没能${what}：${reason}` : `没能${what}歌单` };
 }
+
+/**
+ * Every playlist of an account (made and followed). /user/playlist answers a page at a
+ * time with `more: true` while there are more; a library is not cut off at the first page.
+ * fetchPage(offset, limit) → the response body. A failure on a later page keeps what came.
+ */
+export async function fetchUserPlaylists(fetchPage, { pageSize = 100, maxPages = 20 } = {}) {
+  const out = [];
+  const seen = new Set();
+  for (let page = 0; page < maxPages; page++) {
+    let data;
+    try { data = await fetchPage(page * pageSize, pageSize); }
+    catch (e) { if (page === 0) throw e; break; }
+    const list = data?.playlist || [];
+    for (const p of list) {
+      const k = String(p?.id);
+      if (p && !seen.has(k)) { seen.add(k); out.push(p); }
+    }
+    if (!data?.more || !list.length) break;
+  }
+  return out;
+}
