@@ -3,3 +3,4 @@ dist/
 *.log
 .DS_Store
 api-staging/
+tools/a11y/node_modules/

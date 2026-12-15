@@ -22,3 +22,8 @@ jobs:
       - run: node scripts/audit-gate.mjs
       - run: npm run check
       - run: npm test
+      - name: Check the demo page with axe (each panel, two window widths)
+        run: |
+          npm ci --prefix tools/a11y
+          (cd tools/a11y && npx playwright install --with-deps chromium)
+          node tools/a11y/check.mjs

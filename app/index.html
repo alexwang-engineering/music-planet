@@ -1224,9 +1224,11 @@
   #queue-list::-webkit-scrollbar { width: 3px; }
   #queue-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.10); border-radius: 2px; }
   .queue-item {
-    display: flex; align-items: center; gap: 10px;
+    display: flex; align-items: center; gap: 10px; width: 100%;
     padding: 6px 16px; cursor: pointer; transition: background 0.12s;
+    border: 0; background: none; color: inherit; font: inherit; text-align: left;
   }
+  .queue-item:focus-visible { outline: 2px solid rgba(255,255,255,0.35); outline-offset: -2px; }
   .queue-item:hover { background: rgba(255,255,255,0.04); }
   .queue-item.current { background: var(--accent-glow); }
   .queue-item .q-num { width: 22px; text-align: right; font-size: 11px; color: rgba(255,255,255,0.20); flex-shrink: 0; }
@@ -2555,9 +2557,10 @@
     <button id="tuner-reset">恢复默认</button>
   </div>
   <div class="tuner-presets" role="group" aria-label="预设">
-    <button data-preset="soft" title="动作更小、更柔和，适合抒情和夜间" aria-label="动作更小、更柔和，适合抒情和夜间">柔和</button>
-    <button data-preset="standard" title="默认效果" aria-label="默认效果">标准</button>
-    <button data-preset="intense" title="鼓点更重、光效更强，适合电子和说唱" aria-label="鼓点更重、光效更强，适合电子和说唱">燃</button>
+    <!-- Named by their visible word (WCAG 2.5.3); the title is read as the description. -->
+    <button type="button" data-preset="soft" title="动作更小、更柔和，适合抒情和夜间" aria-pressed="false">柔和</button>
+    <button type="button" data-preset="standard" title="默认效果" aria-pressed="false">标准</button>
+    <button type="button" data-preset="intense" title="鼓点更重、光效更强，适合电子和说唱" aria-pressed="false">燃</button>
   </div>
 </div>
 
@@ -5981,7 +5984,9 @@ function maybeShowFirstRunHint() {
   setTimeout(() => showToast('小提示：按 F 进入沉浸模式，按 ? 查看全部快捷键'), 2500);
 }
 // Icon-only buttons get their tooltip as an accessible name for VoiceOver.
-document.querySelectorAll('button[title]:not([aria-label])').forEach(b => b.setAttribute('aria-label', b.title));
+// Buttons with words keep those words as their name (WCAG 2.5.3); their
+// title is read as the description.
+document.querySelectorAll('button[title]:not([aria-label])').forEach(b => { if (!b.textContent.trim()) b.setAttribute('aria-label', b.title); });
 
 // ===================================================================
 // IMMERSIVE MODE — F / button / double-click the planet; Esc leaves
@@ -6845,7 +6850,9 @@ function presetValues(name) { return Object.assign({}, VIZ_DEFAULTS, VIZ_PRESETS
 function markActivePreset() {
   document.querySelectorAll('.tuner-presets button').forEach(btn => {
     const want = presetValues(btn.dataset.preset);
-    btn.classList.toggle('on', Object.keys(want).every(k => Math.abs((VIZ[k] ?? 0) - want[k]) < 1e-6));
+    const on = Object.keys(want).every(k => Math.abs((VIZ[k] ?? 0) - want[k]) < 1e-6);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));   // the active preset, for screen readers too
   });
 }
 document.querySelectorAll('.tuner-presets button').forEach(btn => btn.addEventListener('click', (e) => {
@@ -7268,12 +7275,13 @@ function renderQueue() {
     const artist = (s.artists || s.ar || []).map(a => a.name).join(' / ') || '未知歌手';
     const dur = formatTime((s.dt || 0) / 1000);
     const isCurrent = i === state.currentIndex;
-    return `<div class="queue-item${isCurrent ? ' current' : ''}" data-idx="${i}">
-      <span class="q-num">${isCurrent ? '▶' : i + 1}</span>
+    // A real button, so the queue works from the keyboard (it was a clickable div).
+    return `<button type="button" class="queue-item${isCurrent ? ' current' : ''}" data-idx="${i}"${isCurrent ? ' aria-current="true"' : ''}>
+      <span class="q-num" aria-hidden="true">${isCurrent ? '▶' : i + 1}</span>
       <span class="q-name">${escHtml(name)}</span>
       <span class="q-artist">${escHtml(artist)}</span>
       <span class="q-dur">${dur}</span>
-    </div>`;
+    </button>`;
   }).join('');
   list.querySelectorAll('.queue-item').forEach(el => {
     el.addEventListener('click', () => { playIndex(parseInt(el.dataset.idx)); toggleQueue(false); });
