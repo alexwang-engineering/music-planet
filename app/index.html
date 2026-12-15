@@ -1958,7 +1958,7 @@
   .pl-follow:hover { background: rgba(255,255,255,0.12); }
   .pl-follow.on { color: var(--ink-2); background: none; }
   .pl-follow:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
-  .pl-follow:disabled { opacity: 0.6; cursor: progress; }
+  .pl-follow[aria-busy="true"] { opacity: 0.6; cursor: progress; }
   /* A narrow library (window under 1180 px): 随机播放 and 收藏 keep their icon and their
      spoken name but drop the visible word, so 默认顺序 and the song count are not cut. */
   @media (max-width: 1180px) {
@@ -8924,11 +8924,13 @@ function showFollow(btn, on) {
 }
 async function toggleFollow(btn, entry) {
   const subscribe = !btn.classList.contains('on');
-  btn.disabled = true;
+  // aria-busy, not disabled: a disabled button would drop keyboard focus to the page.
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  btn.setAttribute('aria-busy', 'true');
   let body;
   try { body = await api(`/playlist/subscribe?t=${subscribe ? 1 : 2}&id=${entry.id}&timestamp=${Date.now()}`); }
   catch (e) { body = e.body; }
-  btn.disabled = false;
+  btn.removeAttribute('aria-busy');
   const result = subscribeResult(body, subscribe, entry.name);
   showToast(result.message);
   if (!result.ok) return;
