@@ -2,10 +2,12 @@ const { app, BrowserWindow, shell, nativeTheme, net, ipcMain, screen, Menu, nati
 const fs = require('fs')
 const { spawn } = require('child_process')
 const path = require('path')
-const { sanitizeApiLog, isSafeExternalUrl, waitForApi, parseVersion, isNewerVersion, pickApiPort, restoreLyricsBounds, sanitizeLyricsUpdate, PLAYER_COMMANDS, sanitizePlayerUpdate, dockMenuItems, thumbarButtons } = require('./lib/main-helpers')
+const { apiRestartDelay, sanitizeApiLog, isSafeExternalUrl, waitForApi, parseVersion, isNewerVersion, pickApiPort, restoreLyricsBounds, sanitizeLyricsUpdate, PLAYER_COMMANDS, sanitizePlayerUpdate, dockMenuItems, thumbarButtons } = require('./lib/main-helpers')
 
 let mainWindow = null
 let apiProcess = null
+let quitting = false
+const apiStops = []   // when the music service stopped unexpectedly (for the restart back-off)
 // 3000 unless another program already uses it (then a free port; the page is told which).
 let API_PORT = 3000
 
@@ -38,6 +40,19 @@ function startApiServer() {
     if (msg) console.error('[API ERR]', msg)
   })
   apiProcess.on('error', err => console.error('[API spawn error]', err))
+  // If the music service stops on its own (a crash, killed by the system), start it again
+  // on the same port, so playback and search come back without restarting Nebula.
+  const child = apiProcess
+  child.on('exit', (code, signal) => {
+    if (quitting || child !== apiProcess) return
+    apiProcess = null
+    const now = Date.now()
+    const delay = apiRestartDelay(apiStops, now)
+    apiStops.push(now)
+    if (delay == null) { console.error(`[API] stopped again (${signal || code}); not restarting`); return }
+    console.warn(`[API] stopped (${signal || code}); restarting in ${delay} ms`)
+    setTimeout(() => { if (!quitting && !apiProcess) startApiServer() }, delay)
+  })
 }
 
 // ── Create the main window (fixed proportions — per user request, do not
@@ -285,6 +300,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', () => {
+  quitting = true
   if (apiProcess) {
     apiProcess.kill('SIGTERM')
     apiProcess = null
