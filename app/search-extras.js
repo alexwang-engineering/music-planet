@@ -25,3 +25,23 @@ export function shapePlaylists(list, max = 6) {
     trackCount: p.trackCount || 0, playcount: p.playCount || p.playcount || 0, by: p.creator?.nickname || '',
   }));
 }
+
+/**
+ * An artist's albums from /artist/album: newest first as NetEase sends them, each with
+ * its cover, year and song count, plus the artist's picture and counts for the header.
+ */
+export function shapeArtistAlbums(data) {
+  const a = data?.artist || {};
+  const seen = new Set();
+  const albums = (data?.hotAlbums || []).map(al => {
+    if (!al || al.id == null || seen.has(String(al.id))) return null;
+    seen.add(String(al.id));
+    const year = al.publishTime > 0 ? new Date(al.publishTime).getFullYear() : null;
+    return { id: al.id, name: al.name || '', pic: al.picUrl || al.blurPicUrl || '', year, size: al.size || 0, type: al.subType || al.type || '' };
+  }).filter(Boolean);
+  return {
+    artist: { id: a.id, name: a.name || '', pic: a.picUrl || a.img1v1Url || '', albumSize: a.albumSize || 0, musicSize: a.musicSize || 0 },
+    albums,
+    more: !!data?.more,
+  };
+}

@@ -34,3 +34,22 @@ test('UrlCache reuses fresh entries, reloads stale ones, forgets failures', asyn
   assert.equal(await c.get(2, async () => null), null);
   assert.ok(!c.has(2));
 });
+
+test('levelsFor starts at the chosen quality and falls back down', async () => {
+  const { levelsFor } = await import('../app/song-loader.js');
+  assert.deepEqual(levelsFor('exhigh'), ['exhigh', 'standard']);
+  assert.deepEqual(levelsFor('lossless'), ['lossless', 'exhigh', 'standard']);
+  assert.deepEqual(levelsFor('hires'), ['hires', 'lossless', 'exhigh', 'standard']);
+  assert.deepEqual(levelsFor('nonsense'), ['exhigh', 'standard']);
+  assert.deepEqual(levelsFor(undefined), ['exhigh', 'standard']);
+});
+
+test('qualityOf labels what NetEase sent, not what was asked', async () => {
+  const { qualityOf } = await import('../app/song-loader.js');
+  assert.equal(qualityOf({ level: 'exhigh', br: 320000 }, 'lossless').label, '极高', 'a non-VIP lossless request comes back as 320k');
+  assert.equal(qualityOf({ level: 'lossless', br: 1411000 }, 'lossless').label, '无损');
+  assert.equal(qualityOf({ br: 999000 }, 'hires').label, '无损');
+  assert.equal(qualityOf({ br: 2304000 }, 'hires').label, 'Hi-Res');
+  assert.equal(qualityOf({ br: 128000 }, 'standard').label, '标准');
+  assert.equal(qualityOf({}, 'exhigh').label, '极高');
+});
