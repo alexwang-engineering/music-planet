@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { slimSong, filterSongs, sortSongs, summarise, playlistStamp, shuffled, PlaylistStore } from '../app/playlists.js';
+import { slimSong, filterSongs, sortSongs, summarise, playlistStamp, shuffled, PlaylistStore, subscriptionOf, withSubscription, subscribeResult } from '../app/playlists.js';
 
 const song = (id, name, artists, album, dt = 200000) => ({ id, name, dt, ar: artists.map(n => ({ name: n })), al: { name: album, picUrl: `http://p/${id}.jpg` }, extra: 'x'.repeat(500) });
 const list = [song(1, 'Levitating', ['Dua Lipa'], 'Future Nostalgia', 203000), song(2, '晴天', ['周杰伦'], '叶惠美', 269000), song(3, 'Blinding Lights', ['The Weeknd'], 'After Hours', 200000), song(4, 'levitating (Remix)', ['Dua Lipa', 'DaBaby'], 'Single', 190000)];
@@ -107,4 +107,34 @@ test('fetchAllTracks stops at total, dedupes and respects maxPages', async () =>
   assert.deepEqual(dup.map(s => s.id), [1, 2, 3]);
   const capped = await fetchAllTracks(async (o, l) => Array.from({ length: l }, (_, i) => ({ id: o + i })), { pageSize: 10, maxPages: 3 });
   assert.equal(capped.length, 30);
+});
+
+test('subscriptionOf tells own, followed and followable playlists apart', () => {
+  const lists = [
+    { id: 1, specialType: 5, creator: { userId: 42 } },
+    { id: 2, creator: { userId: 42 } },
+    { id: 3, creator: { userId: 7 }, subscribed: true },
+  ];
+  assert.equal(subscriptionOf(lists, 1, 42), 'own');
+  assert.equal(subscriptionOf(lists, '2', 42), 'own');
+  assert.equal(subscriptionOf(lists, 3, 42), 'subscribed');
+  assert.equal(subscriptionOf(lists, 99, 42), 'none');
+  assert.equal(subscriptionOf(lists, 'daily', 42), null);
+  assert.equal(subscriptionOf(lists, 'album-5', 42), null);
+  assert.equal(subscriptionOf(null, 99, 42), 'none');
+});
+
+test('withSubscription adds a followed playlist at the end and removes an unfollowed one', () => {
+  const lists = [{ id: 1 }, { id: 2 }];
+  assert.deepEqual(withSubscription(lists, { id: 9, name: 'x' }, true).map(p => [p.id, !!p.subscribed]), [[1, false], [2, false], [9, true]]);
+  assert.deepEqual(withSubscription([...lists, { id: 9, subscribed: true }], { id: 9 }, false).map(p => p.id), [1, 2]);
+  // Following twice does not list it twice.
+  assert.equal(withSubscription([{ id: 9, subscribed: true }], { id: 9 }, true).length, 1);
+});
+
+test('subscribeResult reads NetEase answers', () => {
+  assert.deepEqual(subscribeResult({ code: 200 }, true, '华语'), { ok: true, message: '已收藏「华语」' });
+  assert.deepEqual(subscribeResult({ status: 200, body: { code: 200 } }, false, '华语'), { ok: true, message: '已取消收藏「华语」' });
+  assert.equal(subscribeResult({ code: 501, message: '不能收藏自己的歌单' }, true).message, '没能收藏：不能收藏自己的歌单');
+  assert.equal(subscribeResult(undefined, false).message, '没能取消收藏歌单');
 });
