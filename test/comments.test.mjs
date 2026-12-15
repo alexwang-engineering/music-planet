@@ -47,3 +47,30 @@ test('pickComments falls back to the newest comments', () => {
   assert.equal(r.items[0].name, '网易云用户');
   assert.deepEqual(pickComments(undefined).items, []);
 });
+
+test('commentLists splits the first answer; addPage pages on without repeats', async () => {
+  const { commentLists, addPage, commentPath } = await import('../app/comments.js');
+  const c = (id, likes = 0) => ({ commentId: id, content: 'c' + id, likedCount: likes, time: 1, user: { nickname: 'u' } });
+  const first = { total: 99, more: true, hotComments: Array.from({ length: 15 }, (_, i) => c(i + 1, 100 - i)), comments: [c(100), c(101), { content: '' }] };
+  const s = commentLists(first);
+  assert.equal(s.kind, 'hot');
+  assert.equal(s.total, 99);
+  assert.equal(s.hot.items.length, 15);
+  assert.equal(s.hot.more, true, 'a full batch of hot comments: ask /comment/hot for more');
+  assert.deepEqual(s.recent.items.map(x => x.id), [100, 101]);
+  assert.equal(s.recent.more, true);
+  // The next hot page repeats two it already has.
+  assert.equal(addPage(s.hot, { hasMore: true, hotComments: [c(14), c(15), c(16), c(17)] }, 'hot'), 2);
+  assert.equal(s.hot.items.length, 17);
+  assert.equal(s.hot.more, true);
+  // A page with nothing new ends the list even if the server says there is more.
+  assert.equal(addPage(s.hot, { hasMore: true, hotComments: [c(16)] }, 'hot'), 0);
+  assert.equal(s.hot.more, false);
+  assert.equal(addPage(s.recent, { more: false, comments: [c(102)] }, 'recent'), 1);
+  assert.equal(s.recent.more, false);
+  // No hot comments: start on 最新.
+  assert.equal(commentLists({ comments: [c(1)] }).kind, 'recent');
+  assert.equal(commentLists({}).hot.more, false);
+  assert.equal(commentPath('hot', 7, 20), '/comment/hot?id=7&type=0&limit=20&offset=20');
+  assert.equal(commentPath('recent', 7, 0), '/comment/music?id=7&limit=20&offset=0');
+});
