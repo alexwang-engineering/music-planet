@@ -113,6 +113,26 @@ for (const width of [1100, 1280]) {
   await page.keyboard.press('Enter')
   })
 
+  await step('full screen from the keyboard', async () => {
+  await page.focus('#btn-mute')
+  await page.keyboard.press('f')
+  await page.waitForTimeout(700)
+  await page.keyboard.press('Tab')
+  await page.waitForTimeout(700)
+  const s = await page.evaluate(() => ({
+    inLibrary: document.getElementById('left-panel').contains(document.activeElement),
+    barShown: getComputedStyle(document.getElementById('bottom-bar')).opacity > 0.9,
+  }))
+  expect(!s.inLibrary && s.barShown, 'in full screen, Tab skips the hidden library and shows the controls')
+  await page.keyboard.press('Shift+/')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  expect(await page.evaluate(() => document.body.classList.contains('immersive')), 'Escape on the shortcut sheet closes only the sheet')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  expect(await page.evaluate(() => !document.body.classList.contains('immersive') && !document.getElementById('left-panel').inert), 'the next Escape leaves full screen')
+  })
+
   expect(await page.getAttribute('#progress-bar-wrap', 'role') === 'slider' && await page.getAttribute('#progress-bar-wrap', 'tabindex') === '0', 'the progress bar is a focusable slider')
 
   await step('queue from the keyboard', async () => {

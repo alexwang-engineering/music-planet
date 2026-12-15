@@ -5976,10 +5976,20 @@ function toggleShortcutHelp(force) {
 document.getElementById('shortcut-help')?.addEventListener('click', (e) => {
   if (e.target.id === 'shortcut-help' || e.target.classList.contains('close')) toggleShortcutHelp(false);
 });
+// Shortcuts stand aside only where the keys type text. A focused slider (volume,
+// seek) or checkbox still lets F, Esc, M… through; only the keys the slider itself
+// uses (arrows, Home/End, Page Up/Down) stay with it.
+function typingIn(el) {
+  return !!el?.matches?.('input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, [contenteditable=""], [contenteditable=true]');
+}
+const sliderKey = (e) => !!e.target?.matches?.('input[type=range]') && /^(Arrow|Home$|End$|Page)/.test(e.key);
 window.addEventListener('keydown', (e) => {
-  if (e.target.matches?.('input, textarea')) return;
+  if (typingIn(e.target)) return;
   if (e.key === '?' || (e.key === '/' && e.shiftKey)) { e.preventDefault(); toggleShortcutHelp(); }
-  else if (e.key === 'Escape') toggleShortcutHelp(false);
+  else if (e.key === 'Escape' && !document.getElementById('shortcut-help')?.classList.contains('hidden')) {
+    e.stopImmediatePropagation();   // this press closes the sheet, it does not also leave full screen
+    toggleShortcutHelp(false);
+  }
 });
 function maybeShowFirstRunHint() {
   try {
@@ -6013,6 +6023,10 @@ function setImmersive(on) {
   immersive.on = on;
   document.body.classList.toggle('immersive', on);
   document.getElementById('btn-immersive')?.classList.toggle('active', on);
+  // The library is faded out: keep Tab out of it too, so focus never lands on
+  // something that cannot be seen.
+  const lib = document.getElementById('left-panel');
+  if (lib) { if (on && lib.contains(document.activeElement)) document.activeElement.blur(); lib.inert = on; }
   // The lyric column changes size: put the sung line back at its reading height now,
   // and measure the planet's room again once the window columns are back (the library
   // slides in over 0.7 s, and its rectangle counts the slide).
@@ -6021,6 +6035,7 @@ function setImmersive(on) {
   if (on) {
     closeDockPopovers();
     showImmersiveTitle();
+    if (keyFocusInBar()) document.body.classList.add('show-ui');
     document.documentElement.requestFullscreen?.().catch(() => {});
   } else {
     document.body.classList.remove('show-ui');
@@ -6062,15 +6077,39 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && immersive.on) setImmersive(false);
 });
 window.addEventListener('keydown', (e) => {
-  if (e.target.matches?.('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (typingIn(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key.toLowerCase() === 'f') { e.preventDefault(); setImmersive(!immersive.on); }
-  else if (e.key === 'Escape' && immersive.on) setImmersive(false);
+  else if (e.key === 'Escape' && immersive.on && !layerOpen()) setImmersive(false);
+});
+// Escape closes the top layer first; only a press with nothing open leaves full screen.
+function layerOpen() {
+  const shown = (id) => { const el = document.getElementById(id); return !!el && !el.classList.contains('hidden'); };
+  return _queueOpen || _comments.open || shown('shortcut-help') || shown('qr-modal') || shown('account-menu');
+}
+// Keyboard users get the controls too: while keyboard focus is in the bottom bar it
+// stays shown. Only focus that Tab brought there counts: a mouse click on a button
+// (then F) must not pin the bar.
+const _bar = document.getElementById('bottom-bar');
+let _tabbing = false;
+window.addEventListener('keydown', (e) => { if (e.key === 'Tab') _tabbing = true; }, true);
+window.addEventListener('pointerdown', () => { _tabbing = false; }, true);
+const keyFocusInBar = () => _tabbing && !!_bar?.contains(document.activeElement);
+_bar?.addEventListener('focusin', () => {
+  if (!immersive.on || !keyFocusInBar()) return;
+  document.body.classList.add('show-ui');
+  clearTimeout(immersive.uiTimer);
+});
+_bar?.addEventListener('focusout', (e) => {
+  if (!immersive.on || _bar.contains(e.relatedTarget)) return;
+  clearTimeout(immersive.uiTimer);
+  immersive.uiTimer = setTimeout(() => document.body.classList.remove('show-ui'), 2500);
 });
 // Moving the mouse brings the controls back for a moment.
 window.addEventListener('mousemove', () => {
   if (!immersive.on) return;
   document.body.classList.add('show-ui');
   clearTimeout(immersive.uiTimer);
+  if (keyFocusInBar()) return;   // keyboard focus keeps it shown
   immersive.uiTimer = setTimeout(() => document.body.classList.remove('show-ui'), 2500);
 });
 
@@ -7444,7 +7483,7 @@ window.addEventListener('keydown', (e) => {
     document.getElementById('search-input').focus();
     return;
   }
-  if (e.target.matches('input, textarea')) return;
+  if (typingIn(e.target) || sliderKey(e)) return;
   // Space presses a button that has keyboard focus, as everywhere else; it only
   // means play/pause when nothing is focused from the keyboard (after a mouse
   // click the focus isn't :focus-visible, so Space still plays and pauses).
