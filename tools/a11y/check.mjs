@@ -117,7 +117,8 @@ for (const width of [1100, 1280]) {
 
   await step('queue from the keyboard', async () => {
   await page.click('#btn-play-pause')
-  await page.waitForTimeout(500)
+  // Start from a song that is really playing, so its loading cannot land in the middle of the journey.
+  await page.waitForFunction(() => [...document.querySelectorAll('audio')].some(a => !a.paused && a.currentTime > 0), null, { timeout: 8000 }).catch(() => {})
   await page.focus('#btn-queue')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(300)
@@ -128,7 +129,9 @@ for (const width of [1100, 1280]) {
   // The title changes once the song has loaded, which is slower on a CI runner.
   const changed = await page.waitForFunction(b => document.getElementById('bar-title').textContent !== b, before, { timeout: 4000 })
     .then(() => true, () => false)
-  expect(await second.evaluate(e => e.tagName) === 'BUTTON' && changed, 'Tab to a queue item and Enter plays it')
+  const ok = await second.evaluate(e => e.tagName) === 'BUTTON' && changed
+  if (!ok) console.log('    queue journey:', before, '→', await page.textContent('#bar-title'), '| focus on', await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`))
+  expect(ok, 'Tab to a queue item and Enter plays it')
   })
   await context.close()
 }
