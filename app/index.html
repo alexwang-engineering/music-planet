@@ -2267,6 +2267,9 @@
   .daily-row { background: rgba(255,255,255,0.05); margin: 0 8px 4px; }
   .daily-row .pl-icon { overflow: hidden; }
   .daily-row .daily-play { margin-left: auto; }
+  .record-tile { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff;
+    background: linear-gradient(135deg, var(--accent, #7c6cff), var(--accent2, #3fb8ff)); }
+  .pl-icon:has(.record-tile), .pl-cover:has(.record-tile) { overflow: hidden; }
   /* Three buttons and the sort label fit the sheet's width (the sort label used to run past its edge). */
   .pl-actions { gap: 5px; }
   .pl-actions button { padding: 0 10px; font-size: 12px; gap: 5px; }
@@ -2758,7 +2761,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
@@ -8491,11 +8494,55 @@ function renderPlaylistList() {
     return div;
   };
   if (lastPl) wrap.appendChild(row(lastPl, true));
+  if (userUid) appendRecordRows(wrap);
   const label = document.createElement('div');
   label.className = 'section-label';
   label.textContent = `全部歌单 · ${userPlaylists.length}`;
   wrap.appendChild(label);
   userPlaylists.forEach(pl => wrap.appendChild(row(pl, false)));
+}
+
+// 听歌排行: the songs you played most, last week or all time, opened like a playlist.
+const RECORD_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 20V11M12 20V5M18 20v-6"/></svg>';
+const RECORDS = [
+  { id: 'record-week', week: true, name: '听歌排行 · 最近一周', sub: '这一周听得最多的歌' },
+  { id: 'record-all', week: false, name: '听歌排行 · 所有时间', sub: '一直以来最常听的歌' },
+];
+function openRecord(r) {
+  const uid = userUid;
+  return loadPlaylistTracks(r.id, r.name, {
+    host: 'mylist', store: false, info: { trackCount: 100 },
+    coverHtml: `<div class="record-tile">${RECORD_ICON}</div>`,
+    empty: r.week ? '这一周还没有听歌记录。' : '还没有听歌记录。',
+    load: async () => {
+      let data;
+      try { data = await api(`/user/record?uid=${uid}&type=${r.week ? 1 : 0}&timestamp=${Date.now()}`, { timeout: 15000 }); }
+      catch (e) {
+        // NetEase refuses (-2) when the listening record is set to private in its settings.
+        if (e.body?.code === -2) throw Object.assign(new Error('private'), { friendly: '听歌排行在网易云音乐的隐私设置里关掉了' });
+        throw e;
+      }
+      if (data?.code === -2) throw Object.assign(new Error('private'), { friendly: '听歌排行在网易云音乐的隐私设置里关掉了' });
+      return recordSongs(data, r.week).map(slimSong);
+    },
+  });
+}
+function appendRecordRows(wrap) {
+  const label = document.createElement('div');
+  label.className = 'section-label';
+  label.textContent = '听歌排行';
+  wrap.appendChild(label);
+  for (const r of RECORDS) {
+    const div = document.createElement('div');
+    div.className = 'my-playlist-item record-row';
+    div.setAttribute('role', 'button'); div.tabIndex = 0;
+    div.innerHTML = `
+      <div class="pl-icon"><div class="record-tile">${RECORD_ICON}</div></div>
+      <div class="pl-info"><div class="pl-name">${r.week ? '最近一周' : '所有时间'}</div><div class="pl-count">${r.sub}</div></div>`;
+    div.addEventListener('click', () => openRecord(r));
+    div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); openRecord(r); } });
+    wrap.appendChild(div);
+  }
 }
 
 function playlistSongRow(song, i) {
@@ -8539,7 +8586,7 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   if (!plView.shown.length) {
     const none = document.createElement('div');
     none.className = 'pl-note';
-    none.textContent = plView.all.length ? `歌单里没有和“${plView.query}”匹配的歌。` : '这个歌单还是空的。';
+    none.textContent = plView.all.length ? `歌单里没有和“${plView.query}”匹配的歌。` : (plView.empty || '这个歌单还是空的。');
     listEl.appendChild(none);
     updatePlaylistLocate();
     return;
@@ -8593,8 +8640,8 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const back = document.getElementById('back-to-playlists');
   const pl = opts.info || userPlaylists.find(p => String(p.id) === String(playlistId));
   const stamp = opts.stamp || playlistStamp(pl);
-  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null });
-  if (host === 'mylist') { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '' });
+  if (host === 'mylist' && opts.store !== false) { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
   wrap.innerHTML = '';
   if (host === 'mylist') wrap.appendChild(back);
@@ -8695,7 +8742,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   } catch (e) {
     if (plView.id !== playlistId) return;
     if (cached) say(`${friendlyNetError(e)}，先显示上次保存的内容。`, true);
-    else { rows.innerHTML = ''; say(friendlyNetError(e) + '。', true); }
+    else { rows.innerHTML = ''; say((e.friendly || friendlyNetError(e)) + '。', !e.friendly); }
   }
 }
 

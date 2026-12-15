@@ -79,6 +79,9 @@ warning. To update later: `git pull && npm run install:mac`.
 - **排行榜** under the recommended playlists in 为你推荐: NetEase's official charts (飙升榜, 新歌榜, 热歌榜, 原创榜) with each chart's top three and when it was last updated; click (or Enter) to open the whole chart. Play-count badges only show when there is a real count.
 
   ![排行榜 in 为你推荐](docs/media/charts.jpg)
+- **听歌排行** at the top of 我的歌单: the songs you played most in the last week or of all time, opened like a playlist (play all, shuffle, search, sort), with how many times you played each. If the ranking is private in NetEase's settings, it says so.
+
+  ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
 - **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing: the most-liked hot comments with the comment they replied to, or the newest ones when a song has no hot comments yet. It follows the song as it changes. (Screenshot: sample comments from a test server.)
 
   ![热评 panel](docs/media/comments.jpg)
