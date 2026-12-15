@@ -2476,7 +2476,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
       <span id="sleep-indicator"></span>
     </button>
-    <button class="ctrl-btn" id="btn-speed" title="速度与音效 ([ 慢 · ] 快)" aria-label="速度与音效">1×</button>
+    <button class="ctrl-btn" id="btn-speed" title="速度与音效 ([ 慢 · ] 快)" aria-label="1× 速度与音效">1×</button>
     <button class="ctrl-btn" id="btn-tuner" title="节奏调节器" aria-label="节奏调节器">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="7" cy="18" r="2.2" fill="currentColor" stroke="none"/></svg>
     </button>
@@ -5616,9 +5616,11 @@ const API = `http://127.0.0.1:${apiPortFromSearch(location.search)}`;
 const DEMO = isDemo(location);
 if (DEMO) {
   document.body.classList.add('demo');
-  const note = document.createElement('div');
+  // An aside (complementary landmark), so screen reader users who move by
+  // landmarks find it too; a bare role="note" sat outside every landmark.
+  const note = document.createElement('aside');
   note.id = 'demo-note';
-  note.setAttribute('role', 'note');
+  note.setAttribute('aria-label', 'About this demo');
   note.innerHTML = 'Demo: three sample tracks made for this page. <span class="demo-note__extra">Press play, or pick a track. </span>'
     + '<a href="https://github.com/alexwang-engineering/music-planet#download" target="_blank" rel="noopener">Get the app</a> to play your own music.';
   document.body.appendChild(note);
@@ -6984,6 +6986,9 @@ function applySpeed(rate, { silent = false, pitch = playSpeed.pitch } = {}) {
   }
   const btn = document.getElementById('btn-speed');
   btn.textContent = speedLabel(playSpeed.rate);
+  // The name starts with the shown speed, so voice control users can say
+  // what they see ("1.25×") as well as what it is (WCAG 2.5.3).
+  btn.setAttribute('aria-label', `${speedLabel(playSpeed.rate)} 速度与音效`);
   btn.classList.toggle('active', playSpeed.rate !== 1);
   document.querySelectorAll('#speed-panel .speeds .visual-option').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === playSpeed.rate));
   document.getElementById('speed-pitch-box').checked = playSpeed.pitch;
