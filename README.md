@@ -63,6 +63,9 @@ warning. To update later: `git pull && npm run install:mac`.
 - **为你推荐** (a tab next to 我的歌单, once logged in): 私人 FM that plays on and on in your taste, with 不喜欢 to skip a song and steer it (FM picks up again after a restart); 每日推荐 in the same browser as your playlists (search, sort, shuffle, and NetEase's reason for each pick); and today's recommended playlists. Hearts now match your account, so songs liked on your phone show as liked here too.
 
   ![为你推荐: 私人 FM (left) and 每日推荐 (right)](docs/media/for-you.jpg)
+- **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), the song's album, its artists' top songs, and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.)
+
+  ![The song menu, and 收藏到歌单](docs/media/song-menu.jpg)
 - **心动模式.** The pink heart next to the title of 我喜欢的音乐 starts NetEase's 心动模式: from one of your liked songs (the one playing, if it is liked), a queue that mixes your liked songs with similar new ones, marked 心动推荐. If NetEase can't make one, it shuffles your liked songs instead.
 
   ![心动模式 button](docs/media/heartbeat-mode.jpg)
