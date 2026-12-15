@@ -2891,6 +2891,7 @@ import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.j
 import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from './queue-ops.js';
+import { ShuffleOrder } from './shuffle.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -6446,6 +6447,7 @@ function setFm(on) {
 function playFromBrowse(songsArray, idx) {
   setFm(false);
   state.playlist = songsArray.slice();
+  shuffleOrder.reset();
   state.currentIndex = -1;
   playIndex(idx);
 }
@@ -6456,10 +6458,12 @@ function enqueueNext(song) {
   if (!state.playlist.length || state.currentIndex < 0) {
     state.playlist = [song];
     state.currentIndex = -1;
+    shuffleOrder.reset();
     playIndex(0);
     return;
   }
   state.playlist.splice(state.currentIndex + 1, 0, song);
+  if (shuffling()) shuffleOrder.playNext(song.id);   // comes next in 随机播放 too
   saveResume();
   if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
   showToast(`已设为下一首：${song.name || ''}`);
@@ -6470,6 +6474,7 @@ function enqueueEnd(song) {
   if (!state.playlist.length || state.currentIndex < 0) {
     state.playlist = [song];
     state.currentIndex = -1;
+    shuffleOrder.reset();
     playIndex(0);
     return;
   }
@@ -7193,7 +7198,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     if (immersive.on) showImmersiveTitle();
     addToHistory(song);
     // Warm the next song so it starts at once.
-    if (!state.shuffle && idx + 1 < state.playlist.length) prefetchSong(state.playlist[idx + 1]);
+    const upNext = peekNextSong();
+    if (upNext) prefetchSong(upNext);
   } catch (err) {
     if (!current()) return;
     console.error(err);
@@ -7265,9 +7271,9 @@ function maybeAutoAdvance() {
   });
   if (!overlap) {
     // ~15 s before the end, buffer the next song on the standby deck so it can
-    // start the instant it is needed (in-order play; shuffle picks at the end).
+    // start the instant it is needed (shuffle decides its next song early for this).
     const left = (audio.duration - audio.currentTime) / (audio.playbackRate || 1);
-    const nextSong = (!state.shuffle || fm.on) && state.repeat !== 2 ? state.playlist[state.currentIndex + 1] : null;
+    const nextSong = peekNextSong();
     if (nextSong && !audio.paused && left < 15 && left > 0 && _preloadedFor !== audio.src && audioStandby.paused) {
       const forSrc = _preloadedFor = audio.src;
       loadSongUrl(nextSong.id).catch(() => null).then(r => {
@@ -7477,7 +7483,8 @@ document.getElementById('btn-prev').addEventListener('click', () => {
   if (audio.currentTime > 3) {
     audio.currentTime = 0;
   } else {
-    const idx = state.currentIndex <= 0 ? state.playlist.length - 1 : state.currentIndex - 1;
+    const back = shuffling() ? shuffleOrder.prev(state.playlist, state.currentIndex) : -1;
+    const idx = back !== -1 ? back : state.currentIndex <= 0 ? state.playlist.length - 1 : state.currentIndex - 1;
     playIndex(idx);
   }
 });
@@ -7491,25 +7498,27 @@ document.getElementById('btn-next').addEventListener('click', () => {
 // ===================================================================
 // SHUFFLE / REPEAT / THEME
 // ===================================================================
-let _shuffleHistory = [];
+// 随机播放 order (app/shuffle.js): every song once per round, and 上一首 goes
+// back to the song heard before, not the one above it in the list.
+const shuffleOrder = new ShuffleOrder();
+const shuffling = () => state.shuffle && !fm.on;   // FM is already a surprise; it plays in the order it arrives
 
 function getNextIndex() {
   if (!state.playlist.length) return -1;
-  if (state.shuffle && !fm.on) {   // FM is already a surprise; it plays in the order it arrives
-    const unplayed = state.playlist
-      .map((_, i) => i)
-      .filter(i => i !== state.currentIndex && !_shuffleHistory.includes(i));
-    if (!unplayed.length) { _shuffleHistory = []; return Math.floor(Math.random() * state.playlist.length); }
-    const pick = unplayed[Math.floor(Math.random() * unplayed.length)];
-    _shuffleHistory.push(pick);
-    return pick;
-  }
+  if (shuffling()) return shuffleOrder.next(state.playlist, state.currentIndex);
   return state.currentIndex < state.playlist.length - 1 ? state.currentIndex + 1 : -1;
+}
+
+// The song that will play next, without moving there: buffered ahead of time.
+function peekNextSong() {
+  if (!state.playlist.length || state.repeat === 2) return null;
+  if (shuffling()) return state.playlist[shuffleOrder.peek(state.playlist, state.currentIndex)] || null;
+  return state.playlist[state.currentIndex + 1] || (state.repeat === 1 ? state.playlist[0] : null) || null;
 }
 
 document.getElementById('btn-shuffle').addEventListener('click', () => {
   state.shuffle = !state.shuffle;
-  _shuffleHistory = [];
+  shuffleOrder.reset();
   document.getElementById('btn-shuffle').classList.toggle('active', state.shuffle);
   showToast(state.shuffle ? '随机播放 开' : '随机播放 关');
   savePrefs();
@@ -8040,6 +8049,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
   const rQueue = resume?.queue?.length ? resume.queue : (resume?.song ? [resume.song] : null);
   if (rQueue) {
     state.playlist = rQueue;
+    shuffleOrder.reset();
     if (resume.fm && !DEMO) setFm(true);   // FM carries on where it left off
     const rIdx = Math.min(Math.max(resume.idx ?? 0, 0), rQueue.length - 1);
     const t = resume.time || 0;
