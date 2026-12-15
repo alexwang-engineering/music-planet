@@ -88,3 +88,13 @@ test('remove appears only for your own playlist when logged in', async () => {
   assert.equal(removeResult({ code: 404, message: '歌单不存在' }, 'x').message, '没能删除：歌单不存在');
   assert.equal(removeResult(undefined, 'x').ok, false);
 });
+
+test('on a queue row the menu moves or removes the queued song instead of queueing it again', () => {
+  const song = { id: 1, name: 'a', ar: [{ id: 2, name: 'b' }], al: { id: 3, name: 'c' } };
+  const acts = q => songMenuItems(song, { queue: q }).filter(i => !i.sep).map(i => i.act);
+  assert.deepEqual(acts({}).slice(0, 3), ['q-next', 'q-remove', 'like']);
+  assert.deepEqual(acts({ next: true }).slice(0, 2), ['q-remove', 'like']);
+  assert.deepEqual(acts({ current: true }).slice(0, 1), ['like']);
+  assert.equal(songMenuItems(song, { queue: { current: true } })[0].act, 'like');   // no separator first
+  assert.ok(!acts({}).includes('addqueue') && !acts({}).includes('playnext'));
+});
