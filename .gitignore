@@ -4,3 +4,6 @@ dist/
 .DS_Store
 api-staging/
 tools/a11y/node_modules/
+# Scratch screenshots from local testing (real images live in docs/media/)
+/*.jpg
+/*.png
