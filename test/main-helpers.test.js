@@ -80,3 +80,15 @@ test('pickApiPort moves to another free port when another program holds the pref
   }
 })
 
+
+test('apiRestartDelay backs off and gives up after five stops in five minutes', () => {
+  const { apiRestartDelay } = require('../lib/main-helpers')
+  const now = 10 * 60 * 1000
+  assert.equal(apiRestartDelay([], now), 500)
+  assert.equal(apiRestartDelay([now - 1000], now), 1000)
+  assert.equal(apiRestartDelay([now - 3000, now - 2000, now - 1000], now), 4000)
+  assert.equal(apiRestartDelay([1, 2, 3, 4, 5].map(k => now - k * 1000), now), null)
+  // Stops long ago do not count.
+  assert.equal(apiRestartDelay([1, 2, 3, 4, 5].map(k => now - 6 * 60 * 1000 - k), now), 500)
+  assert.equal(apiRestartDelay(Array(4).fill(now), now, { cap: 3000 }), 3000)
+})
