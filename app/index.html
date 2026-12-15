@@ -7758,6 +7758,21 @@ _progressWrap.addEventListener('mouseleave', () => {
   _progressTooltip.classList.add('hidden');
 });
 
+// A name cut short with … shows in full on hover. Only cut text gets a tooltip, and it is
+// worked out when the pointer arrives, so lists and the bar need nothing at draw time.
+const CLIPPED = '.song-name, .song-artist, .q-name, .q-artist, #bar-title, #bar-artist, .pl-name, .pl-title, .rec-name, .ctx-label';
+document.addEventListener('mouseover', (e) => {
+  const el = e.target.closest?.(CLIPPED);
+  if (!el) return;
+  // An element's own tooltip (the dock artist says 搜索这位歌手) is kept, under the full name.
+  if (!('tip' in el.dataset)) el.dataset.tip = el.title || '';
+  const own = el.dataset.tip;
+  const full = el.textContent.replace(/\s+/g, ' ').trim();
+  const clipped = el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+  const tip = clipped ? (own ? `${full}\n${own}` : full) : own;
+  if (tip) { if (el.title !== tip) el.title = tip; } else el.removeAttribute('title');
+}, { passive: true });
+
 // Keyboard shortcuts: Space=play/pause, ←→=seek ±5s, ↑↓=volume ±5%, M=静音, L=喜欢, Cmd/Ctrl+F=搜索
 window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
