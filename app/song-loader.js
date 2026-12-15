@@ -14,12 +14,36 @@ export const URL_TTL_MS = 8 * 60 * 1000;   // NetEase links expire after ~20 min
  */
 export async function bestOf(tries) {
   // A run may report the quality it actually got; otherwise the one it was asked for.
-  const pending = tries.map(t => Promise.resolve().then(t.run).then(r => (r && r.url ? { ...r, quality: r.quality ?? t.quality } : null)).catch(() => null));
+  const errors = [];
+  const pending = tries.map(t => Promise.resolve().then(t.run).then(r => (r && r.url ? { ...r, quality: r.quality ?? t.quality } : null)).catch(e => { errors.push(e); return null; }));
   for (const p of pending) {
     const r = await p;
     if (r) return r;
   }
+  // Nobody answered at all (no network, NetEase down): that is not "this song has no
+  // URL", and the player must not skip on to the next song saying it is locked.
+  if (tries.length && errors.length === tries.length && errors.every(isUnreachable)) throw unreachable(errors[0]);
   return null;
+}
+
+/**
+ * True for an error that means NetEase could not be reached at all: the request
+ * failed or timed out, or the local API answered with a 5xx (it could not reach
+ * NetEase). A refusal NetEase itself sent (no copyright, VIP, risk control) is not.
+ */
+export function isUnreachable(e) {
+  if (!e) return false;
+  if (e.unreachable) return true;
+  if (e.name === 'TimeoutError' || e.name === 'AbortError') return true;
+  const m = String(e.message || '');
+  if (e.name === 'TypeError' && /fetch|network/i.test(m)) return true;
+  return /^HTTP 5\d\d\b/.test(m);
+}
+function unreachable(cause) {
+  const e = new Error('NetEase unreachable');
+  e.unreachable = true;
+  e.cause = cause;
+  return e;
 }
 
 export class UrlCache {
@@ -35,7 +59,11 @@ export class UrlCache {
     entry.p = Promise.resolve().then(load).then(r => {
       if (!r && this.map.get(id) === entry) this.map.delete(id);   // don't cache failures
       return r;
-    }, () => { if (this.map.get(id) === entry) this.map.delete(id); return null; });
+    }, (e) => {
+      if (this.map.get(id) === entry) this.map.delete(id);
+      if (e?.unreachable) throw e;   // the caller says "no network", not "no URL"
+      return null;
+    });
     this.map.set(id, entry);
     if (this.map.size > this.max) this.map.delete(this.map.keys().next().value);
     return entry.p;

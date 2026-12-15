@@ -5810,6 +5810,7 @@ function loadSongUrl(id) {
     return item?.url ? { url: item.url, trial: !!item.freeTrialInfo, ...(q.fallback ? {} : { quality: qualityOf(item, q.level) }) } : null;
   } }))));
 }
+const UNREACHABLE = Symbol('unreachable');   // getSongUrl could not reach NetEase at all
 async function getSongUrl(id) {
   const r = await loadSongUrl(id);
   lastSongQuality = r ? (r.trial ? TRIAL_QUALITY : r.quality) : null;
@@ -5827,7 +5828,7 @@ function cachedOnce(cache, id, load) {
 function prefetchSong(song) {
   if (!song?.id || song.fee === 1 && !sessionCookie) { /* still try: trial clips exist */ }
   if (!song?.id) return;
-  loadSongUrl(song.id);
+  loadSongUrl(song.id).catch(() => {});   // offline: the song says so when it is chosen
   cachedOnce(_detailCache, song.id, getSongDetail).catch(() => {});
   cachedOnce(_lyricCache, song.id, getLyric).catch(() => {});
 }
@@ -6813,7 +6814,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   lyricOffset.load(songId);
   renderLyrics([], undefined, undefined, '');   // loading: say nothing yet
 
-  const urlP = getSongUrl(songId).catch(() => null);
+  const urlP = getSongUrl(songId).catch(e => (e?.unreachable ? UNREACHABLE : null));
   const detailP = cachedOnce(_detailCache, songId, getSongDetail).catch(() => null);
   const lyricP = cachedOnce(_lyricCache, songId, getLyric).catch(() => ({ lrc: '', tlyric: '', yrc: '' }));
 
@@ -6845,6 +6846,13 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     const urlData = await urlP;
     if (!current()) return;
 
+    if (urlData === UNREACHABLE) {
+      // No network (or NetEase is down): say so and stay on this song. Skipping on would
+      // only fail the same way and wrongly call each song locked.
+      showToast(`连不上网易云音乐，「${song.name}」没能播放。网络恢复后再点一次`);
+      if (!audio.ended && !audio.paused) { /* keep whatever is already playing */ }
+      return;
+    }
     if (!urlData) {
       songUrlCache.drop(songId);
       // Not logged in: most of the catalogue is locked, so skipping to the next song only
@@ -6980,7 +6988,7 @@ function maybeAutoAdvance() {
     const nextSong = (!state.shuffle || fm.on) && state.repeat !== 2 ? state.playlist[state.currentIndex + 1] : null;
     if (nextSong && !audio.paused && left < 15 && left > 0 && _preloadedFor !== audio.src && audioStandby.paused) {
       const forSrc = _preloadedFor = audio.src;
-      loadSongUrl(nextSong.id).then(r => {
+      loadSongUrl(nextSong.id).catch(() => null).then(r => {
         if (!r || audio.src !== forSrc || !audioStandby.paused || _startInFlight) return;
         setDeckLevel(audioStandby, 0);
         audioStandby.crossOrigin = 'anonymous';
@@ -8786,6 +8794,7 @@ function openRecord(r) {
   const uid = userUid;
   return loadPlaylistTracks(r.id, r.name, {
     host: 'mylist', store: false, info: { trackCount: 100 },
+    meta: r.sub,   // until the songs arrive (NetEase sends up to 100; "100 首" would be a guess)
     coverHtml: `<div class="record-tile">${RECORD_ICON}</div>`,
     empty: r.week ? '这一周还没有听歌记录。' : '还没有听歌记录。',
     load: async () => {
@@ -8930,7 +8939,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
       <div class="pl-cover">${opts.coverHtml || (coverUrl ? `<img src="${escHtml(coverUrl)}?param=160y160" alt="">` : PL_ICON.note)}</div>
       <div class="pl-titles">
         <div class="pl-title">${escHtml(playlistName)}</div>
-        <div class="pl-sub" id="pl-meta">${pl?.trackCount ?? 0} 首</div>
+        <div class="pl-sub" id="pl-meta">${escHtml(opts.meta ?? `${pl?.trackCount ?? 0} 首`)}</div>
       </div>
       ${pl?.specialType === 5 && host === 'mylist' ? `<button type="button" id="pl-heart" class="pl-round pl-heart" aria-label="心动模式" title="心动模式：从你喜欢的歌出发，混入相似的新歌">${PL_ICON.heart}</button>` : ''}
     </div>
