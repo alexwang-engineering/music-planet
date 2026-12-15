@@ -2,8 +2,28 @@
 // All pure (the store takes its storage as an argument), so they are unit-tested.
 
 /** The fields the player and the list need; keeps a cached 700-song playlist around 100 KB. */
+/**
+ * NetEase has no rights to play this song in the listener's region (a grey row in
+ * NetEase's own app): it says so with noCopyrightRcmd on the song, or with a negative
+ * `st` in the song's privilege. VIP-only songs are not "off": an account may play them.
+ */
+export function isOffShelf(s) {
+  if (!s) return false;
+  if (s.off === true) return true;
+  if (s.noCopyrightRcmd) return true;
+  const st = s.privilege?.st;
+  return typeof st === 'number' && st < 0;
+}
+
+/** /playlist/track/all sends privileges in a separate list; put each on its song (by id). */
+export function withPrivileges(songs, privileges) {
+  const byId = new Map((privileges || []).filter(p => p && p.id != null).map(p => [String(p.id), p]));
+  return (songs || []).map(s => (s && !s.privilege && byId.has(String(s.id)) ? { ...s, privilege: byId.get(String(s.id)) } : s));
+}
+
 export function slimSong(s) {
   return {
+    ...(isOffShelf(s) ? { off: true } : {}),
     id: s.id, name: s.name || '', dt: s.dt || 0, fee: s.fee ?? 0,
     ar: (s.ar || []).map(a => ({ id: a.id, name: a.name || '' })),
     al: { id: s.al?.id, name: s.al?.name || '', picUrl: s.al?.picUrl || '' },
