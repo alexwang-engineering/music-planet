@@ -7490,7 +7490,7 @@ window.addEventListener('beforeunload', saveResume);
 // ── System media controls (media keys, AirPods, macOS Now Playing) ──
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler('play',  () => { initAudio(); audio.play().catch(() => {}); });
+  ms.setActionHandler('play',  () => { initAudio(); if (nothingQueued()) startFromView(); else audio.play().catch(() => {}); });
   ms.setActionHandler('pause', () => audio.pause());
   ms.setActionHandler('previoustrack', () => document.getElementById('btn-prev').click());
   ms.setActionHandler('nexttrack',     () => document.getElementById('btn-next').click());
@@ -7617,10 +7617,20 @@ const deskLyrics = (() => {
 // ===================================================================
 // CONTROLS
 // ===================================================================
+// Nothing queued yet (a first launch): ▶, Space and 下一首 start the first song of the
+// list on show, instead of "playing" an empty player (the button used to flip to ⏸).
+function nothingQueued() { return state.currentIndex < 0 && !state.playlist.length && !audio.src; }
+function startFromView() {
+  const row = [...document.querySelectorAll('#left-panel .song-item:not(.skeleton):not(.unplayable)')].find(el => el.offsetParent && el._song);
+  if (row) { row.click(); return; }
+  showToast('先在左边选一首歌，或去「为你推荐」听每日推荐');
+}
+
 document.getElementById('btn-play-pause').addEventListener('click', () => {
   initAudio();
   // Demo on a phone-sized window: the track list is hidden there, so Play starts the first sample track.
   if (DEMO && state.currentIndex < 0 && _recCache?.length) { playFromBrowse(_recCache, 0); return; }
+  if (nothingQueued()) { startFromView(); return; }
   if (audio.paused) {
     audio.play().catch(() => {});
   } else {
@@ -7640,6 +7650,7 @@ document.getElementById('btn-prev').addEventListener('click', () => {
 
 document.getElementById('btn-next').addEventListener('click', () => {
   if (fm.on) { fmNext(); return; }
+  if (nothingQueued()) { startFromView(); return; }
   const next = getNextIndex();
   playIndex(next !== -1 ? next : 0);
 });
@@ -8302,7 +8313,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     initAudio();
-    if (audio.paused) audio.play().catch(() => {});
+    if (nothingQueued()) startFromView();
+    else if (audio.paused) audio.play().catch(() => {});
     else audio.pause();
   } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
