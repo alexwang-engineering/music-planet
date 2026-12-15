@@ -478,6 +478,14 @@
     text-align: center;
     line-height: 1.6;
   }
+  .search-retry {
+    display: block; margin: 12px auto 0;
+    font: inherit; font-size: 12.5px; color: var(--ink-1, #fff); cursor: pointer;
+    padding: 5px 16px; border-radius: 999px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+  }
+  .search-retry:hover { background: rgba(255,255,255,0.14); }
+  .search-retry:focus-visible { outline: 2px solid var(--accent2, #b070ff); outline-offset: 2px; }
 
   #status-msg a {
     color: var(--accent);
@@ -8899,7 +8907,15 @@ async function performSearch(q) {
   // Results go to the 搜索结果 tab; switch to it if 我的歌单 is showing (they landed out of sight).
   if (document.getElementById('playlist-wrap').style.display === 'none') document.getElementById('tab-search').click();
   releaseSearchHost();
-  wrap.innerHTML = '<div id="empty-state"><div class="spinner"></div></div>';
+  wrap.innerHTML = '<div id="empty-state" role="status" aria-label="正在搜索"><div class="spinner"></div></div>';
+
+  // A failed search says why and offers 重试 (it used to ask to search again by hand).
+  const failed = (msg) => {
+    wrap.innerHTML = `<div id="status-msg" role="alert">${escHtml(msg)} <button type="button" class="search-retry">重试</button></div>`;
+    wrap.querySelector('.search-retry').addEventListener('click', () => {
+      performSearch(q).then(() => wrap.querySelector('.search-retry, .song-item, [tabindex="0"]')?.focus());
+    });
+  };
 
   try {
     // Searching only updates the browse list (via renderPlaylist) — it does
@@ -8921,11 +8937,9 @@ async function performSearch(q) {
       // The API is bundled and auto-started by the app, so this means it
       // hasn't finished coming up (or crashed) — a wait/retry, not a
       // "please install" situation.
-      wrap.innerHTML = `<div id="status-msg">
-        音乐服务正在启动，请稍候重试…
-      </div>`;
+      failed('音乐服务正在启动，请稍候重试…');
     } else {
-      wrap.innerHTML = `<div id="status-msg">搜索失败：${escHtml(friendlyNetError(err))}，请再搜一次。</div>`;
+      failed(`搜索失败：${friendlyNetError(err)}。`);
     }
   }
 }
