@@ -1,0 +1,10 @@
+{
+  "appId": "com.wjl.nebula",
+  "appName": "Nebula",
+  "webDir": "mobile/www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#05060a",
+    "allowsLinkPreview": false
+  }
+}

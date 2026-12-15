@@ -1,0 +1,124 @@
+name: iPhone app
+
+# 1. live-api: runs the iPhone app's NetEase client (mobile/ncm) against the real
+#    NetEase servers from Node, route by route.
+# 2. simulator: builds the Xcode project, starts the app in the iOS Simulator,
+#    lets mobile/ci/autotest.js search and play a song, and keeps the log and
+#    screenshots as an artifact.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - app/**
+      - mobile/**
+      - ios/**
+      - package.json
+      - package-lock.json
+      - capacitor.config.json
+      - .github/workflows/ios.yml
+  push:
+    branches: [main]
+    paths:
+      - app/**
+      - mobile/**
+      - ios/**
+      - capacitor.config.json
+
+permissions:
+  contents: read
+
+jobs:
+  live-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node mobile/ci/live-check.mjs
+
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build the web part (with the CI autotest) and sync it into Xcode
+        run: npm run ios:build
+        env:
+          NEBULA_AUTOTEST: '1'
+      - name: Xcode build for the Simulator (no signing)
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          test "${PIPESTATUS[0]}" = 0
+          ls build/dd/Build/Products/Debug-iphonesimulator/App.app
+      - name: Run in the Simulator, search and play
+        run: |
+          mkdir -p sim-out
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          phones = [x for rt, xs in d.items() if 'iOS' in rt for x in xs if x['name'].startswith('iPhone')]
+          print(phones[-1]['udid'])")
+          xcrun simctl list devices available | grep "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/dd/Build/Products/Debug-iphonesimulator/App.app
+          # Screenshots when the autotest reaches each point (or after a timeout).
+          wait_for() { for i in $(seq 1 "$2"); do cat sim-out/app.log sim-out/app.err 2>/dev/null | grep -aq "$1" && return 0; sleep 1; done; return 1; }
+          touch sim-out/app.log sim-out/app.err
+          # Launch with the app's stdout going straight to a file (unbuffered, as Xcode
+          # does). A backgrounded --console-pty launch sometimes never started the app.
+          for attempt in 1 2 3; do
+            if SIMCTL_CHILD_NSUnbufferedIO=YES xcrun simctl launch --terminate-running-process \
+                 --stdout="$PWD/sim-out/app.log" --stderr="$PWD/sim-out/app.err" "$UDID" com.wjl.nebula; then
+              break
+            fi
+            echo "launch attempt $attempt failed"; sleep 5
+          done
+          # autotest searches ~5-15 s after launch, keeps the results sheet open for
+          # 60 s, then taps the first song.
+          sleep 10
+          xcrun simctl io "$UDID" screenshot sim-out/1-start.png
+          sleep 25
+          xcrun simctl io "$UDID" screenshot sim-out/2-results.png
+          sleep 50
+          xcrun simctl io "$UDID" screenshot sim-out/3-after-play.png
+          wait_for "RESULT" 60 || echo "no result line"
+          ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i -E "^App|nebula" | head -3
+          echo "----- autotest log -----"
+          cat sim-out/app.log sim-out/app.err | grep -a "autotest" || true
+          echo "----- last app log lines -----"
+          tail -n 60 sim-out/app.log || true
+          echo "----- app stderr (last lines) -----"
+          tail -n 30 sim-out/app.err 2>/dev/null || true
+          {
+            echo "### iOS Simulator run"
+            echo '```'
+            cat sim-out/app.log sim-out/app.err | grep -a "autotest" || echo "(no autotest output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Screenshots into the log as small JPEGs (base64), readable without the artifact.
+          for f in sim-out/*.png; do
+            sips -s format jpeg -s formatOptions 45 -Z 1000 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "=====BEGIN $(basename "${f%.png}").jpg====="
+            base64 -i "${f%.png}.jpg" | fold -w 4000
+            echo "=====END====="
+          done
+          cat sim-out/app.log sim-out/app.err | grep -aq "search results: [1-9]"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-run
+          path: sim-out/
+          retention-days: 14

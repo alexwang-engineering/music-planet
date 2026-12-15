@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>星云 · Nebula</title>
 <meta name="description" content="Nebula: a 3D music player for NetEase Cloud Music. The planet, light and lyrics move with the song.">
 <link rel="icon" type="image/png" href="favicon.png">
@@ -2183,6 +2183,58 @@
     .bar-right { align-self: center; margin-top: 0; }
   }
 
+  /* Phones (and the iPhone app, whose page runs under the notch and home bar with
+     viewport-fit=cover): keep the panels inside the safe area. env() is 0 elsewhere. */
+  @media (max-width: 760px) {
+    #left-panel { top: calc(12px + env(safe-area-inset-top, 0px)); left: calc(12px + env(safe-area-inset-left, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); }
+    #right-panel { top: calc(116px + env(safe-area-inset-top, 0px)); bottom: calc(var(--bar-h) + 24px + env(safe-area-inset-bottom, 0px)); }
+    #bottom-bar { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  }
+  /* Phones: tools get their own row under the transport, and the search panel opens
+     as a sheet (body.phone-browse) for results and "my playlists". */
+  @media (max-width: 760px) {
+    :root { --bar-h: 112px; }
+    #bottom-bar { flex-wrap: wrap; align-content: center; row-gap: 6px; padding: 8px 10px; }
+    #bottom-bar .bar-right { order: 3; width: 100%; justify-content: space-around; margin: 0; }
+    body.phone-browse #left-panel {
+      height: auto;
+      background: rgba(10, 10, 20, 0.86);
+      -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+      border-radius: 18px;
+      bottom: calc(var(--bar-h) + 24px + env(safe-area-inset-bottom, 0px));
+      z-index: 60;
+    }
+    body.phone-browse #login-hint { display: none; }
+    body.phone-browse #panel-tabs:not(.hidden) { display: grid !important; }
+    body.phone-browse #playlist-wrap:not([style*="display: none"]),
+    body.phone-browse #discover-wrap[style*="display: block"],
+    body.phone-browse #mylist-wrap[style*="display: block"] { display: block !important; }
+    body.phone-browse #right-panel { opacity: 0; pointer-events: none; }
+    body.phone-browse #browse-close {
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      width: 36px; height: 36px; border-radius: 10px; border: 0;
+      background: rgba(255,255,255,0.065); color: var(--ink-2, #ccc); font-size: 18px;
+    }
+  }
+  /* Phones: the player-bar tools (热评, queue, visual styles, tuner) open as full-width
+     cards just above the bar. Sized for the desktop gap between the side panels,
+     they ended up 2px wide or half off-screen here. */
+  @media (max-width: 760px) {
+    body #comments-panel, body #queue-panel, body #visual-panel, body #tuner-panel {
+      left: calc(12px + env(safe-area-inset-left, 0px));
+      right: calc(12px + env(safe-area-inset-right, 0px));
+      width: auto; max-width: none; margin: 0;
+      bottom: calc(var(--bar-h) + 24px + env(safe-area-inset-bottom, 0px));
+      max-height: calc(100vh - var(--bar-h) - 140px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    }
+    body #visual-panel { flex-wrap: wrap; justify-content: center; }
+  }
+  #qr-same-phone { display: none; margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-3, #999); }
+  body.native-app #qr-same-phone { display: block; }
+  #browse-close { display: none; }
+  body.native-app #titlebar-drag { display: none; }
+  body.native-app { -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  body.native-app input, body.native-app textarea { -webkit-user-select: text; }
   /* ── 为你推荐 ───────────────────────────────────────────────────── */
   /* Three tabs now: the sliding highlight is a third wide and moves one or two steps. */
   #panel-tabs { grid-template-columns: repeat(3, 1fr); }
@@ -2367,6 +2419,7 @@
       <input type="text" id="search-input" aria-label="搜索歌曲、歌手" placeholder="搜索歌曲、歌手..." autocomplete="off" spellcheck="false">
     </div>
     <button id="login-btn" title="登录网易云账号可解锁更多歌曲" aria-label="登录网易云账号可解锁更多歌曲">登录</button>
+    <button type="button" id="browse-close" aria-label="收起列表">×</button>
   </div>
   <div id="account-menu" class="hidden" role="dialog" aria-label="网易云账号">
     <div class="acct-row"><img alt=""><div><div class="acct-name"></div><div class="acct-sub">网易云音乐账号</div></div></div>
@@ -2668,6 +2721,7 @@
       <p>用手机 App 扫描二维码</p>
       <img id="qr-img" alt="登录二维码">
       <div id="qr-status">正在生成二维码...</div>
+      <p id="qr-same-phone">二维码就在这台手机上？先截屏，再到网易云音乐 App 的「扫一扫」里从相册选这张截图；或者改用「手机号登录」。</p>
     </div>
     <div id="phone-section">
       <p>输入网易云音乐账号密码</p>
@@ -4378,6 +4432,14 @@ function lyricTime() { return Math.max(0, heardTime() + lyricOffset.s); }
 let compressor = null;
 let audioConnected = false;
 
+function resumeAudioIfPlaying() {
+  if (!audioCtx || audioCtx.state === 'running' || audioCtx.state === 'closed') return;
+  if (DECKS.some(d => !d.paused)) audioCtx.resume().catch(() => {});
+}
+document.addEventListener('visibilitychange', resumeAudioIfPlaying);
+window.addEventListener('pageshow', resumeAudioIfPlaying);
+window.addEventListener('focus', resumeAudioIfPlaying);
+
 function initAudio() {
   if (audioConnected) return;
   try {
@@ -4429,6 +4491,10 @@ function initAudio() {
     onsetArray = new Uint8Array(onsetAnalyser.frequencyBinCount);
     audioFeatures = new AudioFeatures(audioCtx.sampleRate, analyser.fftSize);
     audioConnected = true;
+    // Every deck plays through this context, so if it stops the music goes silent.
+    // On an iPhone a call, Siri or locking the screen can suspend it ("interrupted"
+    // in WebKit) while the deck still counts as playing: resume as soon as allowed.
+    audioCtx.addEventListener('statechange', resumeAudioIfPlaying);
   } catch (e) {
     // Visualization is optional — never let Web Audio failures break playback.
     console.warn('[audio] analyser init failed, playback continues without viz:', e);
@@ -5644,12 +5710,42 @@ function friendlyNetError(e) {
   if (/^HTTP 5/.test(m)) return '网易云音乐那边暂时出错了';
   return '没能加载出来';
 }
+// iPhone app (Capacitor): no local Node service there, so the NetEase API modules run
+// inside the app (vendor/ncm-native.js, built by mobile/build.mjs) and talk to NetEase
+// through native HTTP. Same paths, same answers as the desktop service.
+const NATIVE_APP = !DEMO && !!window.Capacitor?.isNativePlatform?.();
+if (NATIVE_APP) {
+  document.body.classList.add('native-app');
+  // An app, not a web page: no pinch zoom, and no iOS zoom-in when the 13px search
+  // field gets focus.
+  document.querySelector('meta[name="viewport"]')?.setAttribute('content',
+    'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
+}
+let _ncm = null;
+function nativeClient() {
+  return _ncm ||= import('./vendor/ncm-native.js').then(m => { m.init(); return m; });
+}
+async function nativeApi(path, timeout) {
+  const m = await nativeClient();
+  let timer;
+  const timedOut = new Promise((_, reject) => {
+    timer = setTimeout(() => { const e = new Error('timed out'); e.name = 'TimeoutError'; reject(e); }, timeout);
+  });
+  try {
+    return await Promise.race([m.call(path), timedOut]);
+  } catch (e) {
+    if (e?.body) e.reason = e.body?.message || e.body?.msg || e.body?.data?.message || '';
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
 async function api(path, { timeout = 8000 } = {}) {
   if (DEMO) return demoApi(path, new URL('demo/', location.href).href);
   const sep = path.includes('?') ? '&' : '?';
   const cookieParam = sessionCookie
     ? `${sep}cookie=${encodeURIComponent(sessionCookie)}`
     : '';
+  if (NATIVE_APP) return nativeApi(path + cookieParam, timeout);
   const res = await fetch(API + path + cookieParam, {
     // Login state is forwarded explicitly in cookieParam. Avoid ambient cookies so
     // the local API can keep a strict, predictable cross-origin boundary.
@@ -5694,10 +5790,17 @@ function loadSongUrl(id) {
     { path: `/song/url/v1?id=${id}&level=standard`, label: '标准', low: false, note: '标准音质' },
     { path: `/song/url?id=${id}&br=128000`,          label: '普通', low: true,  note: '网易云这次没有提供高音质，当前为 128k' },
   ].map(q => ({ quality: q, run: async () => {
-    const item = (await api(q.path)).data?.[0];
+    let data;
+    try { data = await api(q.path); } catch (e) {
+      // -460: NetEase refuses this network for now ("网络环境存在风险"); logging in won't help.
+      if (Number(e?.body?.code) === -460) songUrlRefusal.set(id, 'network');
+      throw e;
+    }
+    const item = data.data?.[0];
     return item?.url ? { url: item.url, trial: !!item.freeTrialInfo } : null;
   } }))));
 }
+const songUrlRefusal = new Map();   // id → why NetEase gave no link ('network'), for the message
 async function getSongUrl(id) {
   const r = await loadSongUrl(id);
   lastSongQuality = r ? (r.trial ? TRIAL_QUALITY : r.quality) : null;
@@ -5965,6 +6068,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') toggleShortcutHelp(false);
 });
 function maybeShowFirstRunHint() {
+  if (matchMedia('(hover: none) and (pointer: coarse)').matches) return;  // keyboard tips mean nothing on a phone
   try {
     if (localStorage.getItem('mp_hint_v1')) return;
     localStorage.setItem('mp_hint_v1', '1');
@@ -6468,6 +6572,11 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
     if (!urlData) {
       songUrlCache.drop(songId);
+      if (songUrlRefusal.get(songId) === 'network') {
+        songUrlRefusal.delete(songId);
+        showToast('网易云暂时拒绝了当前网络的播放请求，换个网络（如 Wi-Fi / 蜂窝）或稍后再试');
+        return;
+      }
       // Not logged in: most of the catalogue is locked, so skipping to the next song only
       // produces a row of failures. Say what is needed instead and point at the login button.
       if (!isLoggedIn()) {
@@ -6562,6 +6671,7 @@ onDeck('timeupdate', () => {
 
 function syncPlayUI() {
   const playing = !audio.paused;
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   document.getElementById('icon-play').style.display = playing ? 'none' : '';
   document.getElementById('icon-pause').style.display = playing ? '' : 'none';
   document.body.classList.toggle('body-playing', playing);
@@ -8125,6 +8235,29 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     else { rows.innerHTML = ''; say(friendlyNetError(e) + '。', true); }
   }
 }
+
+// Phones: the search panel is a sheet over the scene. It opens when the listener
+// goes to search or picks "my playlists", and closes once a song is chosen.
+const phoneLayout = matchMedia('(max-width: 760px)');
+function setPhoneBrowse(open) {
+  document.body.classList.toggle('phone-browse', !!open && phoneLayout.matches);
+  // Closing the sheet also puts the keyboard away.
+  if (!open && document.activeElement?.id === 'search-input') document.activeElement.blur();
+}
+document.getElementById('search-input').addEventListener('focus', () => setPhoneBrowse(true));
+document.getElementById('browse-close').addEventListener('click', () => {
+  document.getElementById('search-input').blur();
+  setPhoneBrowse(false);
+});
+// Choosing something to play closes the sheet. composedPath, not closest: some
+// buttons swap their icon on click, which detaches the element that was tapped.
+const PHONE_PLAY_TARGETS = '.song-item, .fm-play, .daily-play, #pl-play';
+document.getElementById('left-panel').addEventListener('click', (e) => {
+  if (e.composedPath().some(el => el.matches?.(PHONE_PLAY_TARGETS))) setTimeout(() => setPhoneBrowse(false), 150);
+});
+// Tabs are only reachable inside the sheet on a phone: tapping one keeps it open.
+document.getElementById('panel-tabs').addEventListener('click', () => setPhoneBrowse(true));
+phoneLayout.addEventListener?.('change', () => { if (!phoneLayout.matches) setPhoneBrowse(false); });
 
 // The three tabs under the search row each own one list; only one is shown at a time.
 const TABS = { search: 'playlist-wrap', discover: 'discover-wrap', mylist: 'mylist-wrap' };
