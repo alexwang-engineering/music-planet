@@ -2378,6 +2378,14 @@
     background: rgba(255,255,255,0.05); color: var(--ink-2); transition: background 0.15s, color 0.15s; }
   .eq-presets button:hover { background: rgba(255,255,255,0.1); color: var(--ink-1); }
   .eq-presets button.active { background: rgba(255,255,255,0.16); color: var(--ink-1); font-weight: 600; }
+  /* 音质 (in the speed popover) */
+  #quality-block { margin: 6px 4px 3px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.07); }
+  #quality-hint { font-style: normal; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .quality-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; }
+  .quality-options button { height: 28px; border: 0; border-radius: 8px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+    background: rgba(255,255,255,0.05); color: var(--ink-2); transition: background 0.15s, color 0.15s; }
+  .quality-options button:hover { background: rgba(255,255,255,0.1); color: var(--ink-1); }
+  .quality-options button[aria-pressed=true] { background: rgba(255,255,255,0.16); color: var(--ink-1); font-weight: 600; }
   /* A dot on the 1× button says an EQ preset is on. */
   #btn-speed { position: relative; }
   #btn-speed.eq-on::after { content: ''; position: absolute; top: 4px; right: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent2, #b070ff); }
@@ -2624,6 +2632,10 @@
   <label id="speed-pitch" title="开：慢放更低沉、快放更明亮（像磁带变速）。关：只变速度，音高不变。">
     <input type="checkbox" id="speed-pitch-box"> 音调跟着速度变
   </label>
+  <div id="quality-block" role="group" aria-labelledby="quality-head">
+    <div class="eq-head"><span id="quality-head">音质</span><em id="quality-hint"></em></div>
+    <div class="quality-options"></div>
+  </div>
   <div id="eq-block" role="group" aria-label="音效">
     <div class="eq-head"><span>音效</span><em id="eq-name">原声</em></div>
     <svg id="eq-curve" viewBox="0 0 240 56" preserveAspectRatio="none" aria-hidden="true">
@@ -2768,7 +2780,7 @@ import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
 import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes, countdownAt } from './lyrics.js';
 import { extractPalette } from './palette.js';
 import { mixScene } from './colour-mixer.js';
-import { bestOf, UrlCache } from './song-loader.js';
+import { bestOf, UrlCache, QUALITY_PREFS, levelsFor, qualityOf } from './song-loader.js';
 import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP } from './crossfade.js';
 import { createGalaxy, createAurora, easePresence } from './visual-modes.js';
 import { FluidSpin } from './fluid-drag.js';
@@ -5784,14 +5796,17 @@ const songUrlCache = new UrlCache();
 const _detailCache = new Map(), _lyricCache = new Map();   // id → Promise (small, per session)
 // All quality levels are requested at once and the best one that answers wins
 // (asking in turn cost ~1.3 s per level NetEase refused). Cached for a few minutes.
+// 音质 (speed popover) picks the first level asked for: 极高 by default, or 无损 / Hi-Res.
+let audioQuality = (() => { try { return JSON.parse(localStorage.getItem('mp_prefs') || '{}').quality || 'exhigh'; } catch { return 'exhigh'; } })();
 function loadSongUrl(id) {
+  const levels = levelsFor(audioQuality).map(level => ({ path: `/song/url/v1?id=${id}&level=${level}`, level }));
   return songUrlCache.get(id, () => bestOf([
-    { path: `/song/url/v1?id=${id}&level=exhigh`,   label: '极高', low: false, note: '极高音质 (320k)' },
-    { path: `/song/url/v1?id=${id}&level=standard`, label: '标准', low: false, note: '标准音质' },
-    { path: `/song/url?id=${id}&br=128000`,          label: '普通', low: true,  note: '网易云这次没有提供高音质，当前为 128k' },
-  ].map(q => ({ quality: q, run: async () => {
+    ...levels,
+    { path: `/song/url?id=${id}&br=128000`, fallback: { label: '普通', low: true, note: '网易云这次没有提供高音质，当前为 128k' } },
+  ].map(q => ({ quality: q.fallback, run: async () => {
     const item = (await api(q.path)).data?.[0];
-    return item?.url ? { url: item.url, trial: !!item.freeTrialInfo } : null;
+    // The badge shows the level NetEase actually sent (a non-VIP 无损 request comes back as 320k).
+    return item?.url ? { url: item.url, trial: !!item.freeTrialInfo, ...(q.fallback ? {} : { quality: qualityOf(item, q.level) }) } : null;
   } }))));
 }
 async function getSongUrl(id) {
@@ -7425,7 +7440,7 @@ function savePrefs() {
     theme: state.theme, volume: state.volume,
     visualMode: state.visualMode,
     speed: playSpeed.rate, speedPitch: playSpeed.pitch,
-    eq: eq.id,
+    eq: eq.id, quality: audioQuality,
   }));
 }
 
@@ -7511,6 +7526,31 @@ function applyEq(id, { silent = false, instant = false } = {}) {
   row.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b) document.getElementById('eq-path').setAttribute('d', curvePath(presetById(b.dataset.eq).gains, 240, 56)); });
   row.addEventListener('pointerleave', () => document.getElementById('eq-path').setAttribute('d', curvePath(presetById(eq.id).gains, 240, 56)));
   try { applyEq(JSON.parse(localStorage.getItem('mp_prefs') || '{}').eq || 'flat', { silent: true }); } catch { applyEq('flat', { silent: true }); }
+})();
+
+// ── 音质 ───────────────────────────────────────────────────────────
+function applyQuality(id, { silent = false } = {}) {
+  const q = QUALITY_PREFS.find(x => x.id === id) || QUALITY_PREFS[0];
+  const changed = q.id !== audioQuality;
+  audioQuality = q.id;
+  document.getElementById('quality-hint').textContent = q.hint;
+  document.querySelectorAll('#quality-block .quality-options button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.q === q.id)));
+  if (!changed) return;
+  // Links fetched at the old level (the next song is fetched ahead) are asked for again.
+  songUrlCache.clear();
+  const next = state.playlist[state.currentIndex + 1];
+  if (next) prefetchSong(next);
+  if (!silent) showToast(`音质：${q.label} · 从下一首开始`);
+}
+(function buildQualityPanel() {
+  const row = document.querySelector('#quality-block .quality-options');
+  for (const q of QUALITY_PREFS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.q = q.id; b.textContent = q.label; b.title = q.hint;
+    b.addEventListener('click', () => { applyQuality(q.id); savePrefs(); });
+    row.appendChild(b);
+  }
+  applyQuality(audioQuality, { silent: true });
 })();
 
 const RESUME_QUEUE_CAP = 500;   // keep localStorage well under quota (~100KB at 500 songs)

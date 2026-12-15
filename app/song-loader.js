@@ -13,7 +13,8 @@ export const URL_TTL_MS = 8 * 60 * 1000;   // NetEase links expire after ~20 min
  * All run at once; resolves with the first success in priority order, or null.
  */
 export async function bestOf(tries) {
-  const pending = tries.map(t => Promise.resolve().then(t.run).then(r => (r && r.url ? { ...r, quality: t.quality } : null)).catch(() => null));
+  // A run may report the quality it actually got; otherwise the one it was asked for.
+  const pending = tries.map(t => Promise.resolve().then(t.run).then(r => (r && r.url ? { ...r, quality: r.quality ?? t.quality } : null)).catch(() => null));
   for (const p of pending) {
     const r = await p;
     if (r) return r;
@@ -46,4 +47,44 @@ export class UrlCache {
   }
 
   drop(id) { this.map.delete(id); }
+
+  clear() { this.map.clear(); }
+}
+
+// ── 音质 (the level asked for first) ─────────────────────────────────
+// NetEase levels, best first. Lossless and Hi-Res need a VIP account; without one
+// NetEase quietly answers with a lower level, so the badge is taken from the
+// level it actually sent, not from what was asked.
+export const QUALITY_PREFS = [
+  { id: 'exhigh', label: '极高', hint: '320k MP3，省流量，几乎所有歌都有' },
+  { id: 'lossless', label: '无损', hint: 'FLAC 无损（需要黑胶 VIP），一首约 30 MB' },
+  { id: 'hires', label: 'Hi-Res', hint: '高解析度无损（需要黑胶 VIP），一首可达 100 MB' },
+];
+const LEVEL_ORDER = ['hires', 'lossless', 'exhigh', 'standard'];
+const LEVEL_INFO = {
+  hires: { label: 'Hi-Res', note: 'Hi-Res 高解析度无损' },
+  lossless: { label: '无损', note: '无损音质 (FLAC)' },
+  exhigh: { label: '极高', note: '极高音质 (320k)' },
+  higher: { label: '较高', note: '较高音质 (192k)' },
+  standard: { label: '标准', note: '标准音质' },
+};
+
+/** The levels to ask for, best first, for a preference ('exhigh' when unknown). */
+export function levelsFor(pref) {
+  const start = Math.max(0, LEVEL_ORDER.indexOf(QUALITY_PREFS.some(q => q.id === pref) ? pref : 'exhigh'));
+  return LEVEL_ORDER.slice(start);
+}
+
+/**
+ * Badge for what NetEase actually sent: its `level` field when present, else the
+ * bitrate (999000+ is lossless), else the level that was asked for.
+ */
+export function qualityOf(item, asked) {
+  let level = item?.level;
+  if (!LEVEL_INFO[level]) {
+    const br = Number(item?.br) || 0;
+    level = br >= 1900000 ? 'hires' : br >= 999000 ? 'lossless' : br >= 320000 ? 'exhigh' : br >= 192000 ? 'higher' : br > 0 ? 'standard' : asked;
+  }
+  const info = LEVEL_INFO[level] || LEVEL_INFO.standard;
+  return { label: info.label, low: false, note: info.note, level };
 }
