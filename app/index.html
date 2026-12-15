@@ -2644,7 +2644,7 @@
   <!-- Center: controls + progress -->
   <div class="bar-center">
     <div class="controls">
-      <button class="ctrl-btn" id="btn-shuffle" title="随机播放" aria-label="随机播放">
+      <button class="ctrl-btn" id="btn-shuffle" title="随机播放" aria-label="随机播放" aria-pressed="false">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
       </button>
       <button class="ctrl-btn" id="btn-prev" title="上一首" aria-label="上一首" aria-keyshortcuts="Meta+ArrowLeft Control+ArrowLeft">
@@ -2657,7 +2657,7 @@
       <button class="ctrl-btn" id="btn-next" title="下一首" aria-label="下一首" aria-keyshortcuts="Meta+ArrowRight Control+ArrowRight">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M12 2h-2v10h2zm-2 5L2 2v10l8-5z"/></svg>
       </button>
-      <button class="ctrl-btn" id="btn-repeat" title="循环模式" aria-label="循环模式">
+      <button class="ctrl-btn" id="btn-repeat" title="循环模式：关" aria-label="循环模式：关">
         <svg id="icon-repeat-all" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg>
         <svg id="icon-repeat-one" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 01-4 4H3"/><line x1="11" y1="9" x2="11" y2="15"/></svg>
       </button>
@@ -2703,7 +2703,7 @@
       <button type="button" class="vol-icon" id="btn-mute" title="静音 (M)" aria-label="静音" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M2 5h2.5L8 2v10L4.5 9H2V5z"/><path class="vol-on" d="M11 2.5a6 6 0 010 9M8.5 5a3 3 0 010 4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path class="vol-off" d="M9.5 5l3.5 4m0-4l-3.5 4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
       <input type="range" id="volume-slider" aria-label="音量" min="0" max="100" value="80">
     </div>
-    <button class="ctrl-btn" id="btn-like" title="喜欢" aria-label="喜欢">
+    <button class="ctrl-btn" id="btn-like" title="喜欢 (L)" aria-label="喜欢" aria-pressed="false">
       <svg id="icon-heart" width="15" height="14" viewBox="0 0 15 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>
       <svg id="icon-heart-filled" width="15" height="14" viewBox="0 0 15 14" fill="currentColor" style="display:none"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>
     </button>
@@ -7680,9 +7680,19 @@ document.getElementById('btn-shuffle').addEventListener('click', () => {
   state.shuffle = !state.shuffle;
   shuffleOrder.reset();
   document.getElementById('btn-shuffle').classList.toggle('active', state.shuffle);
+  syncModeLabels();
   showToast(state.shuffle ? '随机播放 开' : '随机播放 关');
   savePrefs();
 });
+
+// Screen readers hear the mode, not only the icon: 随机播放 is a toggle, 循环 names its mode.
+function syncModeLabels() {
+  document.getElementById('btn-shuffle').setAttribute('aria-pressed', String(!!state.shuffle));
+  const mode = ['关', '列表循环', '单曲循环'][state.repeat] || '关';
+  const rep = document.getElementById('btn-repeat');
+  rep.setAttribute('aria-label', `循环模式：${mode}`);
+  rep.title = `循环模式：${mode}`;
+}
 
 document.getElementById('btn-repeat').addEventListener('click', () => {
   state.repeat = (state.repeat + 1) % 3;
@@ -7694,6 +7704,7 @@ document.getElementById('btn-repeat').addEventListener('click', () => {
   iconAll.style.display = state.repeat === 2 ? 'none' : '';
   iconOne.style.display = state.repeat === 2 ? '' : 'none';
   const labels = ['循环 关', '列表循环', '单曲循环'];
+  syncModeLabels();
   showToast(labels[state.repeat]);
   savePrefs();
 });
@@ -8204,6 +8215,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
     }
   }
 
+  syncModeLabels();
   const resume = JSON.parse(localStorage.getItem('mp_resume') || 'null');
   // New format: { queue, idx, time }. Old format ({ song, time }) still restores as a 1-song queue.
   const rQueue = resume?.queue?.length ? resume.queue : (resume?.song ? [resume.song] : null);
@@ -8778,7 +8790,11 @@ function currentSong() {
 function updateLikeUI() {
   const song = currentSong();
   const liked = !!(song && favMap[song.id]);
-  document.getElementById('btn-like').classList.toggle('liked', liked);
+  const btn = document.getElementById('btn-like');
+  btn.classList.toggle('liked', liked);
+  // A toggle button: screen readers hear 「喜欢，已按下」 for a liked song, not just 「喜欢」.
+  btn.setAttribute('aria-pressed', String(liked));
+  btn.title = liked ? '取消喜欢 (L)' : '喜欢 (L)';
   document.getElementById('icon-heart').style.display = liked ? 'none' : '';
   document.getElementById('icon-heart-filled').style.display = liked ? '' : 'none';
 }
