@@ -88,6 +88,7 @@ warning. To update later: `git pull && npm run install:mac`.
 - **心动模式.** The pink heart next to the title of 我喜欢的音乐 starts NetEase's 心动模式: from one of your liked songs (the one playing, if it is liked), a queue that mixes your liked songs with similar new ones, marked 心动推荐. If NetEase can't make one, it shuffles your liked songs instead.
 
   ![心动模式 button](docs/media/heartbeat-mode.jpg)
+- **Controls outside the window** (desktop app). Right-click Nebula in the macOS Dock for what's playing, 播放/暂停, 下一首, 上一首 and 桌面歌词; on Windows the same three buttons sit under the taskbar thumbnail. They follow the player (暂停 while playing, greyed out with no song).
 - **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing: the most-liked hot comments with the comment they replied to, or the newest ones when a song has no hot comments yet. It follows the song as it changes. (Screenshot: sample comments from a test server.)
 
   ![热评 panel](docs/media/comments.jpg)
