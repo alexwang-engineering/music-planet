@@ -1893,6 +1893,12 @@
     padding: 8px 14px; border-radius: 999px; font-size: 12.5px; line-height: 1.4; text-align: center;
     color: rgba(255,255,255,0.86); background: rgba(12,9,22,0.62); border: 1px solid var(--hair); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
   #demo-note a { color: #fff; font-weight: 600; }
+  /* Between phone and wide desktop the centred pill reached over the search box and the lyrics
+     column, so keep it inside the gap between the two side panels (each ends 288px from its edge). */
+  @media (min-width: 761px) and (max-width: 1180px) {
+    #demo-note { left: 300px; right: 300px; transform: none; max-width: none; border-radius: 16px; }
+    #demo-note .demo-note__extra { display: none; }
+  }
   @media (max-width: 760px) { #demo-note { top: auto; bottom: calc(var(--bar-h) + 34px); border-radius: 16px; } }
   #login-hint-btn { align-self: flex-start; border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer; background: #fff; color: #0c0916; }
   #login-btn.nudge { animation: loginNudge 1.2s ease 2; }
@@ -5612,7 +5618,7 @@ if (DEMO) {
   const note = document.createElement('div');
   note.id = 'demo-note';
   note.setAttribute('role', 'note');
-  note.innerHTML = 'Demo: three sample tracks made for this page. Press play, or pick a track. '
+  note.innerHTML = 'Demo: three sample tracks made for this page. <span class="demo-note__extra">Press play, or pick a track. </span>'
     + '<a href="https://github.com/alexwang-engineering/music-planet#download" target="_blank" rel="noopener">Get the app</a> to play your own music.';
   document.body.appendChild(note);
 }
