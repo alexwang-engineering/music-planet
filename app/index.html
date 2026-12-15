@@ -2346,6 +2346,16 @@
   #comments-list { overflow-y: auto; flex: 1; padding: 4px 6px 10px; }
   #comments-list::-webkit-scrollbar { width: 8px; }
   #comments-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+  .cm-tabs { display: flex; gap: 2px; margin-left: auto; margin-right: 8px; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.05); flex: none; }
+  .cm-tabs.hidden { display: none; }
+  .cm-tabs button { height: 22px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font: inherit; font-size: 11.5px; cursor: pointer; }
+  .cm-tabs button:hover { color: var(--ink-1); background: rgba(255,255,255,0.08); }
+  .cm-tabs button[aria-pressed="true"] { background: rgba(255,255,255,0.16); color: var(--ink-1); font-weight: 600; }
+  .cm-tabs button:focus-visible { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 1px; }
+  .cm-more { display: block; margin: 8px auto 4px; height: 30px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--hair); background: rgba(255,255,255,0.06); color: var(--ink-1); font: inherit; font-size: 12px; cursor: pointer; }
+  .cm-more:hover { background: rgba(255,255,255,0.12); }
+  .cm-more[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+  .cm-more:focus-visible { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 2px; }
   .cm-note { padding: 26px 16px; text-align: center; font-size: 12.5px; color: var(--ink-2); }
   .cm-item { display: flex; gap: 10px; padding: 10px; border-radius: 10px; }
   .cm-item:hover { background: rgba(255,255,255,0.04); }
@@ -2687,6 +2697,10 @@
 <div id="comments-panel" class="hidden" role="dialog" aria-label="歌曲评论">
   <div class="queue-header">
     <span id="comments-title">热门评论</span>
+    <div id="cm-tabs" class="cm-tabs hidden" role="group" aria-label="评论排序">
+      <button type="button" data-cm="hot" aria-pressed="true">热门</button>
+      <button type="button" data-cm="recent" aria-pressed="false">最新</button>
+    </div>
     <button id="comments-close" aria-label="关闭评论">×</button>
   </div>
   <div id="comments-list"></div>
@@ -2792,7 +2806,7 @@ import { apiPortFromSearch } from './api-port.js';
 import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
-import { pickComments, shortCount, commentTime } from './comments.js';
+import { shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.js';
@@ -8025,13 +8039,29 @@ window.addEventListener('keydown', (e) => {
 // ===================================================================
 // 热评: what people wrote under the song that is playing
 // ===================================================================
-const _comments = { open: false, cache: new Map(), shownFor: null, token: 0 };
+const _comments = { open: false, cache: new Map(), shownFor: null, token: 0, kind: null };
+const CM_HEART = '<svg width="12" height="12" viewBox="0 0 15 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>';
+function commentHtml(c) {
+  return `
+    <div class="cm-item">
+      <div class="cm-avatar">${c.avatar ? `<img src="${escHtml(c.avatar)}?param=60y60" alt="" loading="lazy" onerror="this.remove()">` : ''}<span>${escHtml([...c.name][0] || '')}</span></div>
+      <div class="cm-body">
+        <div class="cm-head"><span class="cm-name">${escHtml(c.name)}</span><span class="cm-time">${commentTime(c.time)}</span></div>
+        <div class="cm-text">${escHtml(c.text)}</div>
+        ${c.reply ? `<div class="cm-reply"><b>@${escHtml(c.reply.name)}</b>：${escHtml(c.reply.text)}</div>` : ''}
+      </div>
+      ${c.likes ? `<div class="cm-likes" title="${c.likes} 人觉得很赞">${CM_HEART}<span>${shortCount(c.likes)}</span></div>` : ''}
+    </div>`;
+}
+// 热门 (most liked) and 最新 (newest), 20 at a time with 加载更多.
 async function renderComments() {
   const list = document.getElementById('comments-list');
   const title = document.getElementById('comments-title');
+  const tabs = document.getElementById('cm-tabs');
   const song = currentSong();
   if (!song) {
     title.textContent = '热门评论';
+    tabs.classList.add('hidden');
     list.innerHTML = '<div class="cm-note">先播放一首歌，这里会显示大家对它的评论。</div>';
     _comments.shownFor = null;
     return;
@@ -8039,12 +8069,13 @@ async function renderComments() {
   if (_comments.shownFor === song.id) return;
   _comments.shownFor = song.id;
   const token = ++_comments.token;
-  title.textContent = `热门评论 · ${song.name || ''}`;
+  title.textContent = `评论 · ${song.name || ''}`;
   let data = _comments.cache.get(song.id);
   if (!data) {
+    tabs.classList.add('hidden');
     list.innerHTML = '<div class="cm-note"><div class="spinner"></div></div>';
     try {
-      data = pickComments(await api(`/comment/music?id=${song.id}&limit=20`));
+      data = commentLists(await api(commentPath('recent', song.id, 0)));
       _comments.cache.set(song.id, data);
       if (_comments.cache.size > 30) _comments.cache.delete(_comments.cache.keys().next().value);
     } catch (e) {
@@ -8056,21 +8087,61 @@ async function renderComments() {
     }
     if (token !== _comments.token) return;
   }
-  title.textContent = `${data.title}${data.total ? ` · ${shortCount(data.total)} 条` : ''} · ${song.name || ''}`;
-  if (!data.items.length) { list.innerHTML = '<div class="cm-note">这首歌还没有评论。</div>'; return; }
-  const heart = '<svg width="12" height="12" viewBox="0 0 15 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>';
-  list.innerHTML = data.items.map(c => `
-    <div class="cm-item">
-      <div class="cm-avatar">${c.avatar ? `<img src="${escHtml(c.avatar)}?param=60y60" alt="" loading="lazy" onerror="this.remove()">` : ''}<span>${escHtml([...c.name][0] || '')}</span></div>
-      <div class="cm-body">
-        <div class="cm-head"><span class="cm-name">${escHtml(c.name)}</span><span class="cm-time">${commentTime(c.time)}</span></div>
-        <div class="cm-text">${escHtml(c.text)}</div>
-        ${c.reply ? `<div class="cm-reply"><b>@${escHtml(c.reply.name)}</b>：${escHtml(c.reply.text)}</div>` : ''}
-      </div>
-      ${c.likes ? `<div class="cm-likes" title="${c.likes} 人觉得很赞">${heart}<span>${shortCount(c.likes)}</span></div>` : ''}
-    </div>`).join('');
-  list.scrollTop = 0;
+  showCommentList(song, data, _comments.kind && data[_comments.kind].items.length ? _comments.kind : data.kind);
 }
+function showCommentList(song, data, kind) {
+  const list = document.getElementById('comments-list');
+  const title = document.getElementById('comments-title');
+  const tabs = document.getElementById('cm-tabs');
+  const both = data.hot.items.length && data.recent.items.length;
+  tabs.classList.toggle('hidden', !both);
+  tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cm === kind)));
+  title.textContent = `${kind === 'hot' ? '热门评论' : '最新评论'}${data.total ? ` · ${shortCount(data.total)} 条` : ''} · ${song.name || ''}`;
+  const l = data[kind];
+  if (!l.items.length) { list.innerHTML = '<div class="cm-note">这首歌还没有评论。</div>'; return; }
+  list.innerHTML = l.items.map(commentHtml).join('');
+  list.scrollTop = 0;
+  if (l.more) addMoreButton(song, data, kind);
+  else if (l.items.length > COMMENT_PAGE) list.insertAdjacentHTML('beforeend', '<div class="cm-note">没有更多了</div>');
+}
+function addMoreButton(song, data, kind) {
+  const list = document.getElementById('comments-list');
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'cm-more'; btn.textContent = '加载更多';
+  btn.addEventListener('click', async () => {
+    const l = data[kind];
+    // Not `disabled`: a disabled button drops keyboard focus to the page.
+    if (btn.getAttribute('aria-busy') === 'true') return;
+    btn.setAttribute('aria-busy', 'true'); btn.textContent = '正在加载…';
+    const token = _comments.token;
+    let added = 0;
+    try { added = addPage(l, await api(commentPath(kind, song.id, l.items.length)), kind); }
+    catch (e) {
+      btn.removeAttribute('aria-busy'); btn.textContent = `${friendlyNetError(e)}，再试一次`;
+      return;
+    }
+    if (token !== _comments.token || !btn.isConnected) return;
+    const fresh = l.items.slice(l.items.length - added);
+    btn.insertAdjacentHTML('beforebegin', fresh.map(commentHtml).join(''));
+    if (l.more) { btn.removeAttribute('aria-busy'); btn.textContent = '加载更多'; }
+    else {
+      // Focus was on the button: keep it in the list rather than dropping it to the page.
+      const hadFocus = document.activeElement === btn;
+      const end = document.createElement('div'); end.className = 'cm-note'; end.textContent = '没有更多了'; end.tabIndex = -1;
+      btn.replaceWith(end);
+      if (hadFocus) end.focus({ preventScroll: true });
+    }
+  });
+  list.appendChild(btn);
+}
+document.getElementById('cm-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-cm]');
+  const song = currentSong();
+  const data = song && _comments.cache.get(song.id);
+  if (!b || !data) return;
+  _comments.kind = b.dataset.cm;   // remembered for the next song
+  showCommentList(song, data, b.dataset.cm);
+});
 function toggleComments(show) {
   _comments.open = show !== undefined ? show : !_comments.open;
   if (_comments.open && _queueOpen) toggleQueue(false);

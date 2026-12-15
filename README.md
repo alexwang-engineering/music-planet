@@ -92,7 +92,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
   ![心动模式 button](docs/media/heartbeat-mode.jpg)
 - **Controls outside the window** (desktop app). Right-click Nebula in the macOS Dock for what's playing, 播放/暂停, 下一首, 上一首 and 桌面歌词; on Windows the same three buttons sit under the taskbar thumbnail. They follow the player (暂停 while playing, greyed out with no song).
-- **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing: the most-liked hot comments with the comment they replied to, or the newest ones when a song has no hot comments yet. It follows the song as it changes. (Screenshot: sample comments from a test server.)
+- **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing, with the comment each one replied to. 热门 (most liked) and 最新 (newest) switch at the top, and 加载更多 at the bottom reads on, 20 at a time. It follows the song as it changes. (Screenshot: sample comments from a test server.)
 
   ![热评 panel](docs/media/comments.jpg)
 - **音效.** The `1×` popover also holds a five-band equaliser with eight presets (原声, 低音增强, 人声, 流行, 摇滚, 电子, 原木, 轻柔) and a live curve of what each one does (hover to preview). The bands are Web Audio biquads on the output path, after the analysers, so the visuals keep following the music itself; boosts come with matching headroom so loud songs do not clip, and switching glides instead of clicking. The curve is computed in `app/equalizer.js` with the same formulas Chrome's filters use (checked against `getFrequencyResponse`). A dot on `1×` shows a preset is on; it is remembered.
