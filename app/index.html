@@ -2890,7 +2890,7 @@ import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
-import { removeAt, moveItem, clearExceptCurrent } from './queue-ops.js';
+import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -7959,7 +7959,10 @@ function saveResume() {
   if (state.currentIndex < 0 || !state.playlist.length) return;
   // Persist the whole queue (trimmed fields), not just the current song,
   // so a restart restores the full playing context with working next/prev.
-  const queue = state.playlist.slice(0, RESUME_QUEUE_CAP).map(s => ({
+  // A long queue keeps the part around the playing song, not its first 500:
+  // song 800 of a 2350-song playlist used to reopen as song 500.
+  const win = resumeWindow(state.playlist.length, state.currentIndex, RESUME_QUEUE_CAP);
+  const queue = state.playlist.slice(win.start, win.end).map(s => ({
     id: s.id, name: s.name,
     ar: (s.artists || s.ar || []).map(a => ({ name: a.name })),
     al: { picUrl: s.al?.picUrl || s.album?.picUrl || '' },
@@ -7968,7 +7971,7 @@ function saveResume() {
   try {
     localStorage.setItem('mp_resume', JSON.stringify({
       queue,
-      idx: Math.min(state.currentIndex, queue.length - 1),
+      idx: win.current,
       time: Math.floor(audio.currentTime),
       fm: fm.on || undefined,
     }));
