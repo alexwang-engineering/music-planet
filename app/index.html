@@ -1719,6 +1719,12 @@
   /* Rows: inset, rounded, quiet until hovered */
   #playlist-wrap, #mylist-wrap { padding: 0 6px 8px; }
   .song-item { height: 56px; padding: 0 10px; gap: 12px; border-radius: 10px; margin: 1px 0; transition: background 0.16s; }
+  /* Long lists (a playlist can hold thousands of songs): the rows come in blocks of 100, and
+     blocks off screen skip style and layout. Without this, every accent colour change (each
+     new song, and the 'mix' theme a few times a second) restyled the ~31 000 elements of a
+     2 350-song playlist: ~47 ms, three dropped frames, each time. 5701 px = 100 rows of 56 px
+     with the 1 px margins between them. */
+  .pl-chunk { content-visibility: auto; contain-intrinsic-size: auto 5701px; }
   .song-item:hover { background: rgba(255,255,255,0.055); }
   .song-item.active { background: rgba(255,255,255,0.075); }
   .song-item.active::before { display: none; }
@@ -9120,6 +9126,7 @@ function playlistSongRow(song, i) {
 // a long playlist's remaining rows are added in the background so opening never stalls.
 // keepScroll: the list is being refreshed under the listener (more pages arrived, or the
 // saved copy was replaced), so draw at least as many rows as before and stay where they were.
+const PL_CHUNK = 100;   // rows per .pl-chunk (see the CSS)
 function renderPlaylistRows({ keepScroll = false } = {}) {
   const listEl = document.getElementById('pl-rows');
   if (!listEl) return;
@@ -9139,11 +9146,14 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
     updatePlaylistLocate();
     return;
   }
-  let i = 0;
+  let i = 0, chunk = null;
   const add = (n) => {
     if (token !== plView.token) return;
     const frag = document.createDocumentFragment();
-    for (const end = Math.min(plView.shown.length, i + n); i < end; i++) frag.appendChild(playlistSongRow(plView.shown[i], i));
+    for (const end = Math.min(plView.shown.length, i + n); i < end; i++) {
+      if (i % PL_CHUNK === 0) { chunk = document.createElement('div'); chunk.className = 'pl-chunk'; frag.appendChild(chunk); }
+      chunk.appendChild(playlistSongRow(plView.shown[i], i));
+    }
     listEl.appendChild(frag);
     updatePlaylistActive(state.currentIndex);
     updatePlaylistLocate();
