@@ -1238,6 +1238,22 @@
   .queue-item.current .q-name { color: var(--accent2); font-weight: 500; }
   .queue-item .q-artist { font-size: 11px; color: rgba(255,255,255,0.26); white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
   .queue-item .q-dur { font-size: 11px; color: rgba(255,255,255,0.18); flex-shrink: 0; width: 34px; text-align: right; }
+  .queue-header .queue-actions { display: flex; align-items: center; gap: 8px; }
+  #queue-title .q-count { font-weight: 400; color: rgba(255,255,255,0.4); letter-spacing: 0; text-transform: none; }
+  #queue-clear { border: 0; background: none; color: rgba(255,255,255,0.45); font: inherit; font-size: 11.5px; cursor: pointer; padding: 3px 7px; border-radius: 6px; }
+  #queue-clear:hover, #queue-clear:focus-visible { color: #fff; background: rgba(255,255,255,0.08); outline: none; }
+  #queue-clear[disabled] { opacity: 0.35; pointer-events: none; }
+  /* A row: the song (a button) and, for songs not playing, a remove button that shows on hover or focus. */
+  .queue-row { display: flex; align-items: center; position: relative; }
+  .queue-row .queue-item { padding-right: 40px; }
+  .q-remove { position: absolute; right: 10px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: rgba(255,255,255,0.55); font-size: 16px; line-height: 1; cursor: pointer; opacity: 0; }
+  .queue-row:hover .q-remove, .q-remove:focus-visible { opacity: 1; }
+  .q-remove:hover, .q-remove:focus-visible { background: rgba(255,255,255,0.1); color: #fff; outline: none; }
+  .queue-row:hover .q-dur, .queue-row:focus-within .q-dur { visibility: hidden; }
+  .queue-row.dragging { opacity: 0.4; }
+  .queue-row.drop-before::before, .queue-row.drop-after::after { content: ''; position: absolute; left: 12px; right: 12px; height: 2px; border-radius: 1px; background: var(--accent2, #ff6b9a); }
+  .queue-row.drop-before::before { top: -1px; }
+  .queue-row.drop-after::after { bottom: -1px; }
 
   /* === LOADING SPINNER === */
   .spinner {
@@ -2598,8 +2614,11 @@
 <!-- PLAY QUEUE PANEL -->
 <div id="queue-panel" class="hidden" role="dialog" aria-label="播放队列">
   <div class="queue-header">
-    <span>播放队列</span>
-    <button id="queue-close" aria-label="关闭播放队列">×</button>
+    <span id="queue-title">播放队列</span>
+    <span class="queue-actions">
+      <button type="button" id="queue-clear" title="只留下正在播放的歌">清空</button>
+      <button id="queue-close" aria-label="关闭播放队列">×</button>
+    </span>
   </div>
   <div id="queue-list"></div>
 </div>
@@ -2703,6 +2722,7 @@ import { pickComments, shortCount, commentTime } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists } from './search-extras.js';
+import { removeAt, moveItem, clearExceptCurrent } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -7280,7 +7300,10 @@ let _queueOpen = false;
 
 function renderQueue() {
   const list = document.getElementById('queue-list');
-  if (!state.playlist.length) {
+  const n = state.playlist.length;
+  document.getElementById('queue-title').innerHTML = `播放队列${n ? ` <span class="q-count">· ${n} 首</span>` : ''}`;
+  document.getElementById('queue-clear').disabled = n <= (state.currentIndex >= 0 ? 1 : 0);
+  if (!n) {
     list.innerHTML = '<div style="padding:22px 16px;color:rgba(255,255,255,0.22);font-size:12px;text-align:center">队列为空</div>';
     return;
   }
@@ -7289,20 +7312,116 @@ function renderQueue() {
     const artist = (s.artists || s.ar || []).map(a => a.name).join(' / ') || '未知歌手';
     const dur = formatTime((s.dt || 0) / 1000);
     const isCurrent = i === state.currentIndex;
-    // A real button, so the queue works from the keyboard (it was a clickable div).
-    return `<button type="button" class="queue-item${isCurrent ? ' current' : ''}" data-idx="${i}"${isCurrent ? ' aria-current="true"' : ''}>
-      <span class="q-num" aria-hidden="true">${isCurrent ? '▶' : i + 1}</span>
-      <span class="q-name">${escHtml(name)}</span>
-      <span class="q-artist">${escHtml(artist)}</span>
-      <span class="q-dur">${dur}</span>
-    </button>`;
+    // Real buttons, so the queue works from the keyboard. Alt+↑/↓ moves a song; Delete removes it.
+    return `<div class="queue-row" data-idx="${i}" draggable="true">
+      <button type="button" class="queue-item${isCurrent ? ' current' : ''}" data-idx="${i}"${isCurrent ? ' aria-current="true"' : ''} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown${isCurrent ? '' : ' Delete'}">
+        <span class="q-num" aria-hidden="true">${isCurrent ? '▶' : i + 1}</span>
+        <span class="q-name">${escHtml(name)}</span>
+        <span class="q-artist">${escHtml(artist)}</span>
+        <span class="q-dur">${dur}</span>
+      </button>
+      ${isCurrent ? '' : `<button type="button" class="q-remove" data-idx="${i}" aria-label="从队列移除 ${escHtml(name)}" title="从队列移除">×</button>`}
+    </div>`;
   }).join('');
   list.querySelectorAll('.queue-item').forEach(el => {
     el.addEventListener('click', () => { playIndex(parseInt(el.dataset.idx)); toggleQueue(false); });
   });
-  const cur = list.querySelector('.queue-item.current');
-  if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+  if (!_queueScrolled) {
+    _queueScrolled = true;
+    const cur = list.querySelector('.queue-item.current');
+    if (cur) setTimeout(() => cur.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+  }
 }
+
+// ── Editing the queue (app/queue-ops.js keeps the playing song in place) ──
+let _queueScrolled = false;   // scroll to the playing song once per opening, not after every edit
+function applyQueue({ list, current }, focusIdx) {
+  state.playlist = list;
+  state.currentIndex = current;
+  saveResume();
+  const nextSong = state.playlist[state.currentIndex + 1];
+  if (!state.shuffle && nextSong) prefetchSong(nextSong);
+  renderQueue();
+  if (focusIdx != null) {
+    const rows = document.querySelectorAll('#queue-list .queue-item');
+    rows[Math.max(0, Math.min(rows.length - 1, focusIdx))]?.focus();
+  }
+}
+function removeFromQueue(i, { refocus = false } = {}) {
+  const song = state.playlist[i];
+  if (!song || i === state.currentIndex) return;
+  applyQueue(removeAt(state.playlist, state.currentIndex, i), refocus ? i : null);
+  showToast(`已从队列移除：${song.name || ''}`);
+}
+document.getElementById('queue-list').addEventListener('click', (e) => {
+  const rm = e.target.closest('.q-remove');
+  if (!rm) return;
+  e.stopPropagation();
+  removeFromQueue(parseInt(rm.dataset.idx), { refocus: e.detail === 0 });   // keyboard press: keep focus in the list
+});
+document.getElementById('queue-list').addEventListener('keydown', (e) => {
+  const item = e.target.closest('.queue-item');
+  if (!item) return;
+  const i = parseInt(item.dataset.idx);
+  if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault(); e.stopPropagation();
+    const to = i + (e.key === 'ArrowUp' ? -1 : 1);
+    if (to < 0 || to >= state.playlist.length) return;
+    applyQueue(moveItem(state.playlist, state.currentIndex, i, to), to);
+  } else if ((e.key === 'Delete' || e.key === 'Backspace') && i !== state.currentIndex) {
+    e.preventDefault(); e.stopPropagation();
+    removeFromQueue(i, { refocus: true });
+  }
+});
+document.getElementById('queue-clear').addEventListener('click', () => {
+  const removed = state.playlist.length - (state.currentIndex >= 0 ? 1 : 0);
+  if (removed <= 0) return;
+  applyQueue(clearExceptCurrent(state.playlist, state.currentIndex));
+  showToast(`已清空队列（${removed} 首）`);
+  document.getElementById('queue-clear').blur();
+  document.getElementById('queue-close').focus();
+});
+// Drag a row to move it; a line shows where it will land.
+(function queueDrag() {
+  const list = document.getElementById('queue-list');
+  let from = -1;
+  const clearMarks = () => list.querySelectorAll('.drop-before, .drop-after, .dragging').forEach(r => r.classList.remove('drop-before', 'drop-after', 'dragging'));
+  const target = e => {
+    const row = e.target.closest?.('.queue-row');
+    if (!row) return null;
+    const r = row.getBoundingClientRect();
+    return { row, idx: parseInt(row.dataset.idx), after: e.clientY > r.top + r.height / 2 };
+  };
+  list.addEventListener('dragstart', (e) => {
+    const row = e.target.closest?.('.queue-row');
+    if (!row) return;
+    from = parseInt(row.dataset.idx);
+    row.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(from));
+  });
+  list.addEventListener('dragover', (e) => {
+    if (from < 0) return;
+    const t = target(e);
+    if (!t) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    list.querySelectorAll('.drop-before, .drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after'));
+    t.row.classList.add(t.after ? 'drop-after' : 'drop-before');
+  });
+  list.addEventListener('drop', (e) => {
+    const t = target(e);
+    if (from < 0 || !t) return;
+    e.preventDefault();
+    let to = t.idx + (t.after ? 1 : 0);
+    if (to > from) to -= 1;   // the row leaves its old place first
+    const src = from;
+    from = -1;
+    clearMarks();
+    if (to !== src) applyQueue(moveItem(state.playlist, state.currentIndex, src, to));
+  });
+  list.addEventListener('dragend', () => { from = -1; clearMarks(); });
+})();
 
 // When a panel closes with keyboard focus inside it, give focus back to the
 // dock button that opens it instead of losing it to the page.
@@ -7315,7 +7434,7 @@ function toggleQueue(show) {
   if (!_queueOpen) returnFocus('queue-panel', 'btn-queue');
   document.getElementById('queue-panel').classList.toggle('hidden', !_queueOpen);
   document.getElementById('btn-queue').setAttribute('aria-expanded', String(_queueOpen));
-  if (_queueOpen) renderQueue();
+  if (_queueOpen) { _queueScrolled = false; renderQueue(); }
 }
 
 document.getElementById('btn-queue').addEventListener('click', () => { toggleComments(false); toggleQueue(); });
