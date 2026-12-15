@@ -138,3 +138,19 @@ test('subscribeResult reads NetEase answers', () => {
   assert.equal(subscribeResult({ code: 501, message: '不能收藏自己的歌单' }, true).message, '没能收藏：不能收藏自己的歌单');
   assert.equal(subscribeResult(undefined, false).message, '没能取消收藏歌单');
 });
+
+test('fetchUserPlaylists follows `more` past the first page and keeps each playlist once', async () => {
+  const { fetchUserPlaylists } = await import('../app/playlists.js');
+  const all = Array.from({ length: 134 }, (_, i) => ({ id: i + 1 }));
+  const calls = [];
+  const got = await fetchUserPlaylists(async (offset, limit) => {
+    calls.push(offset);
+    return { more: offset + limit < all.length, playlist: all.slice(Math.max(0, offset - 1), offset + limit) };   // overlaps by one
+  }, { pageSize: 50 });
+  assert.equal(got.length, 134);
+  assert.deepEqual(calls, [0, 50, 100]);
+  // A later page failing keeps what came; the first failing is an error.
+  const partial = await fetchUserPlaylists(async (offset) => { if (offset) throw new Error('x'); return { more: true, playlist: [{ id: 1 }] }; });
+  assert.deepEqual(partial, [{ id: 1 }]);
+  await assert.rejects(fetchUserPlaylists(async () => { throw new Error('down'); }));
+});
