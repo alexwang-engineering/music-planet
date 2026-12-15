@@ -9903,7 +9903,7 @@ const FM_ICON = {
   trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
   radio: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.9 19.1a10 10 0 010-14.2M19.1 4.9a10 10 0 010 14.2M7.8 16.2a6 6 0 010-8.4M16.2 7.8a6 6 0 010 8.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>',
 };
-const _discover = { day: '', playlists: null, charts: null, chartsAt: 0 };
+const _discover = { day: '', uid: null, playlists: null, charts: null, chartsAt: 0 };
 
 async function fmFetch() {
   const data = await api(`/personal_fm?timestamp=${Date.now()}`);
@@ -10066,7 +10066,8 @@ function renderDiscover() {
   const cal = calendarTile();
   const calHtml = `<div class="cal-tile"><span class="cal-week">${cal.week}</span><span class="cal-day">${cal.day}</span></div>`;
   const openDaily = (playNow) => loadPlaylistTracks('daily', '每日推荐', {
-    host: 'discover', stamp: 'daily:' + dayStamp(), coverHtml: calHtml, info: { trackCount: 30 },
+    // The saved copy is per account: another login on the same day must not see these.
+    host: 'discover', stamp: `daily:${userUid}:${dayStamp()}`, coverHtml: calHtml, info: { trackCount: 30 },
     load: async () => dailySongs(await api(`/recommend/songs?timestamp=${Date.now()}`, { timeout: 15000 })),
   }).then(() => { if (playNow && plView.id === 'daily' && plView.shown.length) playFromBrowse(plView.shown, 0); });
   const daily = document.createElement('div');
@@ -10109,11 +10110,12 @@ function renderDiscover() {
     }
   };
   renderCharts(wrap);
-  if (_discover.playlists && _discover.day === dayStamp()) { drawGrid(_discover.playlists); return; }
+  if (_discover.playlists && _discover.day === dayStamp() && _discover.uid === userUid) { drawGrid(_discover.playlists); return; }
   grid.innerHTML = Array.from({ length: 4 }, () => '<div class="rec-tile skeleton"><div class="rec-cover"></div><div class="sk-line"></div></div>').join('');
   api(`/recommend/resource?timestamp=${Date.now()}`).then(data => {
     _discover.playlists = data?.recommend || [];
     _discover.day = dayStamp();
+    _discover.uid = userUid;
     if (grid.isConnected) drawGrid(_discover.playlists);
   }).catch(e => {
     if (!grid.isConnected) return;
@@ -10366,7 +10368,11 @@ async function logout() {
   clearInterval(refreshTimer);
   for (const k of ['netease_cookie', 'mp_playlists', 'mp_pl_last', 'mp_like_pending']) localStorage.removeItem(k);
   likePending = {};   // hearts waiting to be sent belong to the account that made them
+  // What the account showed goes too: saved playlist copies, today's picks, the FM preview.
+  for (const k of Object.keys(localStorage)) if (k.startsWith('mp_pl_')) localStorage.removeItem(k);
+  _discover.playlists = null; _discover.uid = null;
   if (fm.on) setFm(false);
+  fm.preview = [];
   const btn = document.getElementById('login-btn');
   btn.textContent = '登录';
   btn.classList.remove('logged-in');
