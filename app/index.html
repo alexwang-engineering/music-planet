@@ -6873,6 +6873,28 @@ const deskLyrics = (() => {
   };
 })();
 
+// Dock menu (macOS) and taskbar thumbnail buttons (Windows): tell the main
+// process what is playing, and press the dock's own buttons when told to.
+(() => {
+  const bridge = window.nebulaDesktop?.player;
+  if (!bridge) return;
+  let last = '';
+  const report = () => {
+    const song = currentSong();
+    const st = {
+      title: song?.name || '', artist: (song?.ar || song?.artists || []).map(a => a.name).filter(Boolean).join(' / '),
+      playing: !audio.paused, hasSong: !!song,
+    };
+    const key = JSON.stringify(st);
+    if (key !== last) { last = key; bridge.update(st); }
+  };
+  for (const type of ['play', 'playing', 'pause', 'loadstart', 'emptied']) onDeck(type, report);
+  setInterval(report, 1500);   // a song chosen while paused (no media event) still shows up
+  report();
+  const press = { 'play-pause': 'btn-play-pause', next: 'btn-next', prev: 'btn-prev' };
+  bridge.onCommand(cmd => { if (press[cmd]) document.getElementById(press[cmd]).click(); });
+})();
+
 // ===================================================================
 // CONTROLS
 // ===================================================================
