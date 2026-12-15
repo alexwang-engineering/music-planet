@@ -5934,6 +5934,33 @@ function loadSongUrl(id) {
   } }))));
 }
 const UNREACHABLE = Symbol('unreachable');   // getSongUrl could not reach NetEase at all
+
+// The song that could not start because NetEase was unreachable. Nothing skips past it:
+// it starts by itself once the network is back (checked every 5 s, and at once when the
+// computer says it is online again). Starting any other song cancels the wait.
+let _offlineHold = null;   // { idx, id, timer, check }
+function releaseOfflineHold() {
+  if (_offlineHold) clearTimeout(_offlineHold.timer);
+  _offlineHold = null;
+}
+function holdForNetwork(idx, song) {
+  releaseOfflineHold();
+  const hold = { idx, id: song.id, timer: 0 };
+  hold.check = async () => {
+    if (_offlineHold !== hold) return;
+    songUrlCache.drop(hold.id);
+    const r = await getSongUrl(hold.id).catch(e => (e?.unreachable ? UNREACHABLE : null));
+    if (_offlineHold !== hold) return;
+    if (r === UNREACHABLE) { hold.timer = setTimeout(hold.check, 5000); return; }
+    releaseOfflineHold();
+    if (state.playlist[hold.idx]?.id !== hold.id) return;
+    showToast(`网络恢复了，继续播放「${song.name || ''}」`);
+    playIndex(hold.idx);
+  };
+  hold.timer = setTimeout(hold.check, 5000);
+  _offlineHold = hold;
+}
+window.addEventListener('online', () => { if (_offlineHold) { clearTimeout(_offlineHold.timer); _offlineHold.check(); } });
 async function getSongUrl(id) {
   const r = await loadSongUrl(id);
   lastSongQuality = r ? (r.trial ? TRIAL_QUALITY : r.quality) : null;
@@ -7105,6 +7132,7 @@ function deckMetadata(el) {
 
 async function playIndex(idx, _skipCount = 0, opts = {}) {
   if (idx < 0 || idx >= state.playlist.length) return;
+  releaseOfflineHold();
   const token = ++_playToken;
   _startInFlight = token;
   let started = false, pendingLyrics = null;
@@ -7190,8 +7218,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     if (urlData === UNREACHABLE) {
       // No network (or NetEase is down): say so and stay on this song. Skipping on would
       // only fail the same way and wrongly call each song locked.
-      showToast(`连不上网易云音乐，「${song.name}」没能播放。网络恢复后再点一次`);
-      if (!audio.ended && !audio.paused) { /* keep whatever is already playing */ }
+      showToast(`连不上网易云音乐。网络恢复后会自动播放「${song.name}」`);
+      holdForNetwork(idx, song);
       return;
     }
     if (!urlData) {
@@ -7218,6 +7246,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     setDeckLevel(incoming, 0);
     incoming.crossOrigin = 'anonymous';  // re-arm viz even after a per-song CORS fallback
     if (incoming.src !== urlData) incoming.src = urlData;   // already buffered when preloaded
+    else if (incoming.error) incoming.load();               // the same link failed earlier (offline): load it afresh
     else if (incoming.currentTime > 0) incoming.currentTime = 0;
     incoming.defaultPlaybackRate = incoming.playbackRate = playSpeed.rate;
     incoming.preservesPitch = !playSpeed.pitch;
@@ -7265,7 +7294,18 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   } catch (err) {
     if (!current()) return;
     console.error(err);
-    // The audio itself failed to load: move on, as a mid-song error does.
+    // The audio failed to load. If NetEase cannot be reached right now, that is the
+    // network, not the song: wait for it instead of skipping (and failing) song after song.
+    songUrlCache.drop(songId);
+    const again = await getSongUrl(songId).catch(e => (e?.unreachable ? UNREACHABLE : null));
+    if (!current()) return;
+    if (again === UNREACHABLE) {
+      if (audioStandby.src && !audioStandby.paused) stopDeck(audioStandby);
+      showToast(`连不上网易云音乐。网络恢复后会自动播放「${song.name}」`);
+      holdForNetwork(idx, song);
+      return;
+    }
+    // Otherwise move on, as a mid-song error does.
     if (_skipCount < 4 && idx + 1 < state.playlist.length) {
       showToast('这首歌没能加载出来，跳到下一首');
       setTimeout(() => { if (current()) playIndex(idx + 1, _skipCount + 1); }, 800);
@@ -7328,7 +7368,7 @@ onDeck('pause', () => {
 // Start the next song a little before this one ends, so the two overlap
 // (or, with 歌曲衔接 at 0, so there is no silence between them).
 function maybeAutoAdvance() {
-  if (!audio.src || _autoAdvancedFor === audio.src || _startInFlight || sleepAtSongEnd()) return;
+  if (!audio.src || _autoAdvancedFor === audio.src || _startInFlight || _offlineHold || sleepAtSongEnd()) return;
   const hasNext = state.playlist.length > 0 && (state.shuffle || state.repeat === 1 || state.currentIndex < state.playlist.length - 1);
   const overlap = autoAdvanceNow({
     paused: audio.paused, duration: audio.duration, currentTime: audio.currentTime, rate: audio.playbackRate,
@@ -7367,7 +7407,7 @@ onDeck('ended', () => {
   }
   // The overlap path normally got here first; this is the fallback (for
   // example when the next song's link was slow to arrive).
-  if (_startInFlight) return;
+  if (_startInFlight || _offlineHold) return;
   if (fm.on) { fmNext(); return; }
   const next = getNextIndex();
   if (next !== -1) playIndex(next);
