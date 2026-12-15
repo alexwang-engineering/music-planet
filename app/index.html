@@ -6335,7 +6335,7 @@ function enqueueEnd(song) {
 // A song list is one stop for Tab: once a song has focus, Tab leaves the list (instead of
 // visiting every one of up to thousands of songs) and ↑/↓, Home/End, PageUp/PageDown move
 // between songs. Coming back with Tab or Shift+Tab lands on the song last focused.
-const SONG_ROW = '.song-item[role="button"]:not(.skeleton)';
+const SONG_ROW = '.song-item[role="button"]:not(.skeleton), .my-playlist-item[role="button"]';
 const songListOf = el => el.closest('#pl-rows, #playlist-wrap, #discover-wrap, #mylist-wrap') || el.parentElement;
 function moveInSongList(el, e) {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
@@ -6349,10 +6349,15 @@ function moveInSongList(el, e) {
   rows[to].scrollIntoView({ block: 'nearest' });
   return true;
 }
+// Rows of 我的歌单 (playlists, 听歌排行) move the same way; their own handler takes Enter/Space.
+document.addEventListener('keydown', (e) => {
+  const row = e.target.closest?.('.my-playlist-item[role="button"]');
+  if (row && e.target === row && moveInSongList(row, e)) { e.preventDefault(); e.stopPropagation(); }
+});
 document.addEventListener('focusin', (e) => {
   const row = e.target.closest?.(SONG_ROW);
   if (!row || row.tabIndex === 0 && row.dataset.stop === '1') return;
-  for (const r of songListOf(row).querySelectorAll('.song-item[role="button"]')) { r.tabIndex = -1; delete r.dataset.stop; }
+  for (const r of songListOf(row).querySelectorAll('.song-item[role="button"], .my-playlist-item[role="button"]')) { r.tabIndex = -1; delete r.dataset.stop; }
   row.tabIndex = 0; row.dataset.stop = '1';
 });
 
