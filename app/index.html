@@ -1339,6 +1339,13 @@
   #queue-save.hidden { display: none; }
   #queue-save, #queue-clear { border: 0; background: none; color: rgba(255,255,255,0.45); font: inherit; font-size: 11.5px; cursor: pointer; padding: 3px 7px; border-radius: 6px; }
   #queue-save:hover, #queue-save:focus-visible, #queue-clear:hover, #queue-clear:focus-visible { color: #fff; background: rgba(255,255,255,0.08); outline: none; }
+  .search-more {
+    display: block; width: calc(100% - 16px); margin: 8px auto 14px; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.78);
+    font: inherit; font-size: 12.5px; cursor: pointer;
+  }
+  .search-more:hover, .search-more:focus-visible { background: rgba(255,255,255,0.11); color: #fff; outline: none; box-shadow: 0 0 0 2px var(--accent); }
+  .search-more[aria-busy="true"] { opacity: 0.6; cursor: progress; }
   #queue-clear[disabled] { opacity: 0.35; pointer-events: none; }
   /* A row: the song (a button) and, for songs not playing, a remove button that shows on hover or focus. */
   .queue-row { display: flex; align-items: center; position: relative; }
@@ -5912,18 +5919,23 @@ async function api(path, { timeout = 8000 } = {}) {
   return res.json();
 }
 
-async function searchSongs(q) {
+const SEARCH_PAGE = 30;
+// One page of song results: { songs, total } (total = how many NetEase says it has).
+async function searchSongs(q, offset = 0) {
   // /cloudsearch returns each song with its album cover (al.picUrl) and
   // duration; the older /search has neither cover nor dt, which left the
   // result list without thumbnails. It stays as the fallback.
   const kw = encodeURIComponent(q);
+  const page = `keywords=${kw}&limit=${SEARCH_PAGE}&offset=${offset}&type=1`;
   try {
-    const data = await api(`/cloudsearch?keywords=${kw}&limit=30&type=1`);
+    const data = await api(`/cloudsearch?${page}`);
     const songs = data.result?.songs;
-    if (songs?.length) return songs;
+    if (songs?.length) return { songs, total: data.result.songCount ?? 0 };
   } catch (_) { /* fall back */ }
-  const data = await api(`/search?keywords=${kw}&limit=30&type=1`);
-  return data.result?.songs || [];
+  const data = await api(`/search?${page}`);
+  // A refusal sent with HTTP 200 (code 405, -460…) is a failure, not "no results".
+  if (data?.code != null && data.code !== 200) throw Object.assign(new Error(`code ${data.code}`), { body: data, reason: data.message || data.msg || '' });
+  return { songs: data.result?.songs || [], total: data.result?.songCount ?? 0 };
 }
 
 // Quality actually obtained for the current song (NetEase risk control can
@@ -9125,6 +9137,44 @@ async function searchExtras(q) {
   };
 }
 
+// 加载更多 under the song results while NetEase has more (it answers 30 at a time).
+// The new songs are added below; keyboard focus moves to the first of them.
+function searchHasMore(r) {
+  return r.songs.length >= SEARCH_PAGE && !r.end && (!r.total || r.songs.length < r.total);
+}
+function appendSearchMore(wrap, r) {
+  if (!searchHasMore(r)) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'search-more';
+  btn.textContent = r.total ? `加载更多（已显示 ${r.songs.length} / ${r.total} 首）` : '加载更多';
+  btn.addEventListener('click', async (e) => {
+    if (btn.getAttribute('aria-busy') === 'true') return;
+    const keyboard = e.detail === 0;
+    btn.setAttribute('aria-busy', 'true'); btn.textContent = '正在加载…';
+    const from = r.songs.length;
+    let page;
+    try { page = await searchSongs(r.q, from); }
+    catch (err) {
+      btn.removeAttribute('aria-busy');
+      btn.textContent = `${friendlyNetError(err)}，点此重试`;
+      return;
+    }
+    if (_lastSearch !== r) return;                         // a new search started meanwhile
+    const seen = new Set(r.songs.map(s => String(s.id)));
+    const fresh = page.songs.filter(s => !seen.has(String(s.id)));
+    if (!fresh.length) r.end = true;                       // NetEase repeats itself at the end of a long list
+    r.songs = r.songs.concat(fresh);
+    if (page.total) r.total = page.total;
+    const top = wrap.scrollTop;
+    showSearchResults();
+    wrap.scrollTop = top;
+    const first = wrap.querySelectorAll('.song-item')[from];
+    if (keyboard) (first || wrap.querySelector('.search-more'))?.focus();
+    if (!fresh.length) showToast('没有更多结果了');
+  });
+  wrap.appendChild(btn);
+}
 function showSearchResults() {
   const wrap = document.getElementById('playlist-wrap');
   const r = _lastSearch;
@@ -9134,7 +9184,7 @@ function showSearchResults() {
     wrap.innerHTML = `<div id="empty-state"><span style="color:rgba(255,255,255,0.35);font-size:13px">没有找到 "${escHtml(r.q)}"</span></div>`;
     return;
   }
-  if (r.songs.length) renderPlaylist(r.songs, artist || playlists.length ? '单曲' : '搜索结果');
+  if (r.songs.length) { renderPlaylist(r.songs, artist || playlists.length ? '单曲' : '搜索结果'); appendSearchMore(wrap, r); }
   else wrap.innerHTML = '';
   const top = document.createDocumentFragment();
   if (artist) {
@@ -9202,10 +9252,10 @@ async function performSearch(q) {
     // play or enqueue a song.
     // Artists and playlists are asked for at the same time; they are extras, so a failure there is ignored.
     const extras = DEMO ? Promise.resolve({}) : searchExtras(q);
-    const songs = await searchSongs(q);
+    const { songs, total } = await searchSongs(q);
     // A slower answer to an earlier query must not replace the newer one's results.
     if (token !== _searchToken) return;
-    _lastSearch = { q, songs, extras: await extras };
+    _lastSearch = { q, songs, total, extras: await extras };
     if (token !== _searchToken) return;
     searchSuggest.remember(q);
     showSearchResults();
