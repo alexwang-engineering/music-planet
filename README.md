@@ -63,6 +63,9 @@ warning. To update later: `git pull && npm run install:mac`.
 - **为你推荐** (a tab next to 我的歌单, once logged in): 私人 FM that plays on and on in your taste, with 不喜欢 to skip a song and steer it (FM picks up again after a restart); 每日推荐 in the same browser as your playlists (search, sort, shuffle, and NetEase's reason for each pick); and today's recommended playlists. Hearts now match your account, so songs liked on your phone show as liked here too.
 
   ![为你推荐: 私人 FM (left) and 每日推荐 (right)](docs/media/for-you.jpg)
+- **桌面歌词** (desktop app). The screen-and-note button in the dock, or `D`, floats the sung line over whatever else is on screen, filling word by word in the cover's colours, with the translation (or the next line) under it. Hover it for A-/A+ (text size), 🔒 and ✕. Unlocked it can be dragged anywhere; locked, clicks go through it to the app underneath (the 🔒 still answers). It stays above full-screen apps, and its place, size, lock and whether it was open are remembered. The player keeps it in time from a timer rather than the drawing loop, so it carries on while Nebula is behind other windows. (Screenshot: as it looks over a wallpaper, and while hovered.)
+
+  ![桌面歌词](docs/media/desktop-lyrics.jpg)
 - **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing: the most-liked hot comments with the comment they replied to, or the newest ones when a song has no hot comments yet. It follows the song as it changes. (Screenshot: sample comments from a test server.)
 
   ![热评 panel](docs/media/comments.jpg)

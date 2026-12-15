@@ -1,7 +1,8 @@
-const { app, BrowserWindow, shell, nativeTheme, net } = require('electron')
+const { app, BrowserWindow, shell, nativeTheme, net, ipcMain, screen } = require('electron')
+const fs = require('fs')
 const { spawn } = require('child_process')
 const path = require('path')
-const { sanitizeApiLog, isSafeExternalUrl, waitForApi, parseVersion, isNewerVersion, pickApiPort } = require('./lib/main-helpers')
+const { sanitizeApiLog, isSafeExternalUrl, waitForApi, parseVersion, isNewerVersion, pickApiPort, restoreLyricsBounds, sanitizeLyricsUpdate } = require('./lib/main-helpers')
 
 let mainWindow = null
 let apiProcess = null
@@ -58,7 +59,9 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
       webSecurity: true,
+      preload: path.join(__dirname, 'lib', 'preload.js'),
     },
   })
 
@@ -71,9 +74,112 @@ function createWindow() {
     return { action: 'deny' }
   })
 
-  mainWindow.on('closed', () => { mainWindow = null })
-  mainWindow.webContents.once('did-finish-load', () => { checkForUpdate() })
+  mainWindow.on('closed', () => { mainWindow = null; closeLyricsWindow({ remember: false }) })
+  mainWindow.webContents.once('did-finish-load', () => {
+    checkForUpdate()
+    if (lyricsPrefs().open) openLyricsWindow()
+  })
+  // A reloaded page starts with the button off: tell it whether 桌面歌词 is open.
+  mainWindow.webContents.on('did-finish-load', () => {
+    mainWindow?.webContents.send('desktop-lyrics:open', !!lyricsWindow)
+  })
 }
+
+// ── 桌面歌词: a floating lyric line over other apps ─────────────────────
+// A frameless, transparent, always-on-top window. The player sends it the
+// sung line; it draws the karaoke fill itself. Unlocked it can be dragged
+// anywhere; locked, clicks go through it to whatever is underneath. Its place,
+// lock, text size and whether it was open are remembered between starts.
+let lyricsWindow = null
+const LYRICS_PREFS = () => path.join(app.getPath('userData'), 'desktop-lyrics.json')
+let _lyricsPrefs = null
+function lyricsPrefs() {
+  if (!_lyricsPrefs) {
+    try { _lyricsPrefs = JSON.parse(fs.readFileSync(LYRICS_PREFS(), 'utf8')) || {} } catch { _lyricsPrefs = {} }
+  }
+  return _lyricsPrefs
+}
+function saveLyricsPrefs(patch) {
+  _lyricsPrefs = { ...lyricsPrefs(), ...patch }
+  try { fs.writeFileSync(LYRICS_PREFS(), JSON.stringify(_lyricsPrefs)) } catch { /* read-only profile: not remembered */ }
+}
+function sendLyricsState() {
+  const p = lyricsPrefs()
+  lyricsWindow?.webContents.send('desktop-lyrics:state', { locked: p.locked === true, scale: p.scale || 1 })
+}
+function applyLyricsLock() {
+  if (!lyricsWindow) return
+  const locked = lyricsPrefs().locked === true
+  lyricsWindow.setIgnoreMouseEvents(locked, { forward: true })
+  sendLyricsState()
+}
+function openLyricsWindow() {
+  if (lyricsWindow) { lyricsWindow.showInactive(); return }
+  const near = mainWindow ? screen.getDisplayMatching(mainWindow.getBounds()) : screen.getPrimaryDisplay()
+  const bounds = restoreLyricsBounds(lyricsPrefs().bounds, screen.getAllDisplays().map(d => d.workArea), near.workArea)
+  lyricsWindow = new BrowserWindow({
+    ...bounds,
+    minWidth: 320, minHeight: 80, maxHeight: 600,
+    frame: false, transparent: true, hasShadow: false, resizable: true,
+    alwaysOnTop: true, skipTaskbar: true, fullscreenable: false, minimizable: false, maximizable: false,
+    show: false, backgroundColor: '#00000000', title: '桌面歌词',
+    webPreferences: {
+      nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true,
+      preload: path.join(__dirname, 'lib', 'lyrics-preload.js'),
+    },
+  })
+  // Above full-screen apps and on every desktop, like a subtitle.
+  lyricsWindow.setAlwaysOnTop(true, 'screen-saver')
+  lyricsWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  lyricsWindow.loadFile(path.join(__dirname, 'app', 'desktop-lyrics.html'))
+  lyricsWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  lyricsWindow.webContents.on('will-navigate', e => e.preventDefault())
+  lyricsWindow.once('ready-to-show', () => { applyLyricsLock(); lyricsWindow?.showInactive() })
+  // 'move'/'resize' fire on every platform ('moved' is macOS and Windows only);
+  // write once the window has settled, and once more as it closes.
+  let settle = null
+  const remember = () => { if (lyricsWindow && !lyricsWindow.isDestroyed()) saveLyricsPrefs({ bounds: lyricsWindow.getBounds() }) }
+  const rememberSoon = () => { clearTimeout(settle); settle = setTimeout(remember, 300) }
+  lyricsWindow.on('move', rememberSoon)
+  lyricsWindow.on('resize', rememberSoon)
+  lyricsWindow.on('close', () => { clearTimeout(settle); remember() })
+  lyricsWindow.on('closed', () => {
+    lyricsWindow = null
+    mainWindow?.webContents.send('desktop-lyrics:open', false)
+  })
+  saveLyricsPrefs({ open: true })
+  mainWindow?.webContents.send('desktop-lyrics:open', true)
+}
+function closeLyricsWindow({ remember = true } = {}) {
+  if (remember) saveLyricsPrefs({ open: false })
+  if (lyricsWindow && !lyricsWindow.isDestroyed()) lyricsWindow.close()
+}
+const fromMain = e => mainWindow && e.sender === mainWindow.webContents
+const fromLyrics = e => lyricsWindow && e.sender === lyricsWindow.webContents
+ipcMain.on('desktop-lyrics:set-open', (e, open) => {
+  if (!fromMain(e) && !fromLyrics(e)) return
+  if (open === true) openLyricsWindow()
+  else closeLyricsWindow()
+})
+ipcMain.on('desktop-lyrics:update', (e, payload) => {
+  if (!fromMain(e) || !lyricsWindow) return
+  const clean = sanitizeLyricsUpdate(payload)
+  if (clean) lyricsWindow.webContents.send('desktop-lyrics:update', clean)
+})
+ipcMain.on('desktop-lyrics:lock', (e, locked) => {
+  if (!fromLyrics(e)) return
+  saveLyricsPrefs({ locked: locked === true })
+  applyLyricsLock()
+})
+ipcMain.on('desktop-lyrics:hover-controls', (e, over) => {
+  if (!fromLyrics(e) || lyricsPrefs().locked !== true) return
+  lyricsWindow.setIgnoreMouseEvents(over !== true, { forward: true })
+})
+ipcMain.on('desktop-lyrics:scale', (e, scale) => {
+  if (!fromLyrics(e) || !Number.isFinite(scale)) return
+  saveLyricsPrefs({ scale: Math.min(Math.max(Math.round(scale * 10) / 10, 0.6), 2) })
+  sendLyricsState()
+})
 
 // ── "A newer version is available" notice ────────────────────────────
 // Packaged builds ask GitHub once per start for the latest release tag and,
