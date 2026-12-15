@@ -87,3 +87,61 @@ export function mergeLikes(favMap, ids) {
   for (const id of remote) if (!out[id]) out[id] = { id: Number(id), remote: true };
   return out;
 }
+
+/**
+ * 心动模式 (/playmode/intelligence/list): starting from one liked song, NetEase mixes
+ * your liked songs with similar ones. The queue is the seed first, then the answer in
+ * order without repeats. Items that come without song details are listed in
+ * `missing` (ids) so the caller can fetch them; `recommended` marks the new finds.
+ */
+export function heartbeatQueue(data, seed) {
+  const songs = [];
+  const missing = [];
+  const seen = new Set();
+  const s0 = normaliseSong(seed);
+  if (s0) { songs.push(s0); seen.add(String(s0.id)); }
+  for (const item of data?.data || []) {
+    const id = item?.id ?? item?.songInfo?.id;
+    if (id == null || seen.has(String(id))) continue;
+    seen.add(String(id));
+    const s = normaliseSong(item.songInfo);
+    if (s) { if (item.recommended) s.reason = '心动推荐'; songs.push(s); }
+    else missing.push(id);
+  }
+  return { songs, missing };
+}
+
+/**
+ * 听歌排行 (/user/record): your most played songs, most played first. type 1 is the
+ * last week (weekData), type 0 all time (allData). NetEase gives a play count for all
+ * time only; it becomes the line under the song ("听了 23 次").
+ */
+export function recordSongs(data, week) {
+  const list = (week ? data?.weekData : data?.allData) || [];
+  const seen = new Set();
+  return list.map(item => {
+    const s = normaliseSong(item?.song);
+    if (!s || seen.has(String(s.id))) return null;
+    seen.add(String(s.id));
+    if (item.playCount > 0) s.reason = `听了 ${item.playCount} 次`;
+    return s;
+  }).filter(Boolean);
+}
+
+/**
+ * /toplist/detail → the official charts that come with a preview of their top
+ * songs (飙升榜, 新歌榜, 热歌榜, 原创榜…), as
+ * [{ id, name, cover, update, top: [{ name, artist }] }], at most `limit`.
+ */
+export function shapeToplists(data, limit = 4) {
+  return (Array.isArray(data?.list) ? data.list : [])
+    .filter(c => c && c.id != null && typeof c.name === 'string' && Array.isArray(c.tracks) && c.tracks.length)
+    .slice(0, limit)
+    .map(c => ({
+      id: c.id,
+      name: c.name,
+      cover: typeof c.coverImgUrl === 'string' ? c.coverImgUrl : '',
+      update: typeof c.updateFrequency === 'string' ? c.updateFrequency : '',
+      top: c.tracks.slice(0, 3).map(t => ({ name: String(t?.first ?? ''), artist: String(t?.second ?? '') })).filter(t => t.name),
+    }));
+}

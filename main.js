@@ -1,8 +1,8 @@
-const { app, BrowserWindow, shell, nativeTheme, net, ipcMain, screen } = require('electron')
+const { app, BrowserWindow, shell, nativeTheme, net, ipcMain, screen, Menu, nativeImage } = require('electron')
 const fs = require('fs')
 const { spawn } = require('child_process')
 const path = require('path')
-const { sanitizeApiLog, isSafeExternalUrl, waitForApi, parseVersion, isNewerVersion, pickApiPort, restoreLyricsBounds, sanitizeLyricsUpdate } = require('./lib/main-helpers')
+const { sanitizeApiLog, isSafeExternalUrl, waitForApi, parseVersion, isNewerVersion, pickApiPort, restoreLyricsBounds, sanitizeLyricsUpdate, PLAYER_COMMANDS, sanitizePlayerUpdate, dockMenuItems, thumbarButtons } = require('./lib/main-helpers')
 
 let mainWindow = null
 let apiProcess = null
@@ -74,7 +74,7 @@ function createWindow() {
     return { action: 'deny' }
   })
 
-  mainWindow.on('closed', () => { mainWindow = null; closeLyricsWindow({ remember: false }) })
+  mainWindow.on('closed', () => { mainWindow = null; closeLyricsWindow({ remember: false }); refreshPlayerControls() })
   mainWindow.webContents.once('did-finish-load', () => {
     checkForUpdate()
     if (lyricsPrefs().open) openLyricsWindow()
@@ -83,6 +83,9 @@ function createWindow() {
   mainWindow.webContents.on('did-finish-load', () => {
     mainWindow?.webContents.send('desktop-lyrics:open', !!lyricsWindow)
   })
+  refreshPlayerControls()
+  // Windows drops the thumbnail buttons when the window is hidden and shown again.
+  mainWindow.on('show', refreshPlayerControls)
 }
 
 // ── 桌面歌词: a floating lyric line over other apps ─────────────────────
@@ -146,9 +149,11 @@ function openLyricsWindow() {
   lyricsWindow.on('closed', () => {
     lyricsWindow = null
     mainWindow?.webContents.send('desktop-lyrics:open', false)
+    refreshPlayerControls()
   })
   saveLyricsPrefs({ open: true })
   mainWindow?.webContents.send('desktop-lyrics:open', true)
+  refreshPlayerControls()
 }
 function closeLyricsWindow({ remember = true } = {}) {
   if (remember) saveLyricsPrefs({ open: false })
@@ -179,6 +184,41 @@ ipcMain.on('desktop-lyrics:scale', (e, scale) => {
   if (!fromLyrics(e) || !Number.isFinite(scale)) return
   saveLyricsPrefs({ scale: Math.min(Math.max(Math.round(scale * 10) / 10, 0.6), 2) })
   sendLyricsState()
+})
+
+// ── Player controls outside the window ───────────────────────────────
+// macOS: right-click Nebula in the Dock for play/pause, next, previous and
+// 桌面歌词. Windows: the same three buttons under the taskbar thumbnail.
+// The page reports what is playing; a click sends the page a command.
+let player = { title: '', artist: '', playing: false, hasSong: false }
+const thumbIcons = {}
+function thumbIcon(name) {
+  if (!thumbIcons[name]) thumbIcons[name] = nativeImage.createFromPath(path.join(__dirname, 'app', 'icons', `thumb-${name}.png`))
+  return thumbIcons[name]
+}
+function sendPlayerCommand(cmd) {
+  if (!PLAYER_COMMANDS.includes(cmd)) return
+  if (cmd === 'lyrics') { if (lyricsWindow) closeLyricsWindow(); else openLyricsWindow(); return }
+  mainWindow?.webContents.send('player:command', cmd)
+}
+function refreshPlayerControls() {
+  if (app.dock) {
+    const template = dockMenuItems(player, !!lyricsWindow).map(i =>
+      i.type === 'separator' ? i : { label: i.label, enabled: i.enabled !== false && (!!mainWindow || !i.cmd), click: i.cmd ? () => sendPlayerCommand(i.cmd) : undefined })
+    app.dock.setMenu(Menu.buildFromTemplate(template))
+  }
+  if (mainWindow && !mainWindow.isDestroyed() && typeof mainWindow.setThumbarButtons === 'function') {
+    try {
+      mainWindow.setThumbarButtons(thumbarButtons(player).map(b => ({ icon: thumbIcon(b.icon), tooltip: b.tooltip, flags: b.flags, click: () => sendPlayerCommand(b.cmd) })))
+    } catch { /* not supported on this system */ }
+  }
+}
+ipcMain.on('player:update', (e, update) => {
+  if (!fromMain(e)) return
+  const next = sanitizePlayerUpdate(update)
+  if (!next || JSON.stringify(next) === JSON.stringify(player)) return
+  player = next
+  refreshPlayerControls()
 })
 
 // ── "A newer version is available" notice ────────────────────────────
