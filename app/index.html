@@ -925,6 +925,7 @@
   }
 
   .vol-icon { color: rgba(255,255,255,0.55); flex-shrink: 0; }
+  button.vol-icon { display: inline-flex; background: none; border: 0; padding: 0; cursor: pointer; }
 
   #volume-slider {
     -webkit-appearance: none;
@@ -2462,7 +2463,7 @@
     </div>
     <div class="progress-area">
       <span id="time-current">0:00</span>
-      <div id="progress-bar-wrap">
+      <div id="progress-bar-wrap" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
         <div class="progress-track">
           <div id="progress-fill"></div>
         </div>
@@ -2495,7 +2496,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
     </button>
     <div class="volume-wrap">
-      <svg class="vol-icon" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M2 5h2.5L8 2v10L4.5 9H2V5zm9-2.5a6 6 0 010 9M8.5 5a3 3 0 010 4"/></svg>
+      <button type="button" class="vol-icon" id="btn-mute" title="静音 (M)" aria-label="静音" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M2 5h2.5L8 2v10L4.5 9H2V5zm9-2.5a6 6 0 010 9M8.5 5a3 3 0 010 4"/></svg></button>
       <input type="range" id="volume-slider" aria-label="音量" min="0" max="100" value="80">
     </div>
     <button class="ctrl-btn" id="btn-like" title="喜欢" aria-label="喜欢">
@@ -6315,6 +6316,7 @@ function fadeDeck(el, to, secs) {
 // the slider / mute too (it used to keep the old volume until it had faded out).
 function applyVolume() {
   for (const el of DECKS) el.volume = deckGain.has(el) ? state.volume : state.volume * (el._level ?? 1);
+  document.getElementById('btn-mute').setAttribute('aria-pressed', String(state.volume === 0));
 }
 function stopDeck(el) {
   setDeckLevel(el, 0);
@@ -6513,6 +6515,13 @@ onDeck('timeupdate', () => {
   document.getElementById('progress-fill').style.width = pct + '%';
   document.getElementById('time-current').textContent = formatTime(audio.currentTime);
   document.getElementById('time-total').textContent = dur > 0 ? formatTime(dur) : '--:--';
+  // The bar is a slider for screen readers (← → seek 5 s): its value moves once a second.
+  const now = Math.floor(audio.currentTime), bar = document.getElementById('progress-bar-wrap');
+  if (bar.getAttribute('aria-valuenow') !== String(now) || bar.getAttribute('aria-valuemax') !== String(Math.floor(dur))) {
+    bar.setAttribute('aria-valuemax', String(Math.floor(dur)));
+    bar.setAttribute('aria-valuenow', String(now));
+    bar.setAttribute('aria-valuetext', dur > 0 ? `${formatTime(audio.currentTime)} / ${formatTime(dur)}` : formatTime(audio.currentTime));
+  }
 });
 
 function syncPlayUI() {
@@ -7171,6 +7180,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target.matches('input, textarea')) return;
+  // Space presses a button that has keyboard focus, as everywhere else; it only
+  // means play/pause when nothing is focused from the keyboard (after a mouse
+  // click the focus isn't :focus-visible, so Space still plays and pauses).
+  if (e.code === 'Space' && e.target.matches?.(':focus-visible')
+      && e.target.closest('button, a[href], select, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"]')) return;
   // Cmd+M (minimise), Cmd+L, Ctrl+Space… belong to the system or the app menu, not to the player.
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key.toLowerCase() === 'm') { toggleMute(); return; }
@@ -7403,11 +7417,8 @@ function toggleMute() {
   savePrefs();
   showToast(state.volume === 0 ? '静音 🔇' : `音量 ${Math.round(state.volume * 100)}%`);
 }
-const _volIcon = document.querySelector('.vol-icon');
-if (_volIcon) {
-  _volIcon.style.cursor = 'pointer';
-  _volIcon.addEventListener('click', toggleMute);
-}
+// A real button (it was a clickable icon), so mute works from the keyboard too.
+document.getElementById('btn-mute').addEventListener('click', toggleMute);
 
 // ── Favorites: per-song, persisted, synced to NetEase when logged in ──
 // (The old handler was a single global boolean — the heart lied to the user.)
