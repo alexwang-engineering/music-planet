@@ -69,6 +69,7 @@ warning. To update later: `git pull && npm run install:mac`.
 - **音效.** The `1×` popover also holds a five-band equaliser with eight presets (原声, 低音增强, 人声, 流行, 摇滚, 电子, 原木, 轻柔) and a live curve of what each one does (hover to preview). The bands are Web Audio biquads on the output path, after the analysers, so the visuals keep following the music itself; boosts come with matching headroom so loud songs do not clip, and switching glides instead of clicking. The curve is computed in `app/equalizer.js` with the same formulas Chrome's filters use (checked against `getFrequencyResponse`). A dot on `1×` shows a preset is on; it is remembered.
 
   ![音效](docs/media/equalizer.png)
+- **System media controls.** Media keys, AirPods, macOS Now Playing / Control Center and the Windows media overlay can play, pause, skip, drag the progress bar and jump ⏪ / ⏩ (10 s, or whatever the system asks for). The system progress bar stays in step after seeks, speed changes and pauses.
 - A custom 3D visualiser with user-tunable rhythm and motion controls.
 - In 流光 mode the lyrics are the centre-piece: centred and large, tinted with the cover's colours, drifting slowly with the flow, the sung line lifting on each kick. In every mode the lyrics carry a little of the cover's colour.
 - One set of interaction rules: every control answers a press in about a tenth of a second, popovers grow from where they were asked for, tab highlights slide, song titles change softly, and all of it switches off under reduced motion.
