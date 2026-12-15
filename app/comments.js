@@ -53,3 +53,42 @@ export function pickComments(data) {
   if (hot.length) return { kind: 'hot', title: '热门评论', items: hot, total };
   return { kind: 'recent', title: '最新评论', items: recent, total };
 }
+
+export const COMMENT_PAGE = 20;
+
+/** The API path for a page of comments: kind 'hot' (most liked) or 'recent' (newest). */
+export function commentPath(kind, id, offset = 0) {
+  return kind === 'hot'
+    ? `/comment/hot?id=${id}&type=0&limit=${COMMENT_PAGE}&offset=${offset}`
+    : `/comment/music?id=${id}&limit=${COMMENT_PAGE}&offset=${offset}`;
+}
+
+/**
+ * Both lists from the first /comment/music answer, which carries the top hot comments
+ * and the first page of the newest. Each list is { items, more, seen }; `kind` is the
+ * one to show first (热门 when there are any).
+ */
+export function commentLists(data) {
+  const hot = { items: [], more: false, seen: new Set() };
+  const recent = { items: [], more: false, seen: new Set() };
+  addPage(hot, data, 'hot');
+  addPage(recent, data, 'recent');
+  // /comment/music sends no "more" for its hot comments: a full first batch means
+  // /comment/hot probably has more (an empty answer there settles it).
+  hot.more = hot.items.length >= 10;
+  recent.more = !!data?.more;
+  return { total: Number(data?.total) || 0, kind: hot.items.length ? 'hot' : 'recent', hot, recent };
+}
+
+/** Adds a page to a list, skipping comments already in it. Returns how many were new. */
+export function addPage(list, data, kind) {
+  const raw = kind === 'hot' ? data?.hotComments : data?.comments;
+  let added = 0;
+  for (const c of (raw || []).map(shape).filter(Boolean)) {
+    const key = String(c.id);
+    if (list.seen.has(key)) continue;
+    list.seen.add(key); list.items.push(c); added++;
+  }
+  list.more = added > 0 && (kind === 'hot' ? !!data?.hasMore : !!data?.more);
+  return added;
+}
