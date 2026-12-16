@@ -262,6 +262,9 @@ unit-tested in `test/audio-analysis.test.mjs`.
   next song is buffered on the standby deck about 15 s ahead and starts as the
   last one ends. Picking another song by hand blends over 0.7 s instead of
   fading to silence first. Pausing during a blend stops both.
+- **A-B 循环.** Press `A` to mark where a part starts, `A` again where it ends, and
+  that part repeats (shown as a band on the progress bar) until you press `A` a third
+  time, seek well past it, or change songs. For learning a riff or a line.
   An album played in order (track n, then n+1 from the same album and disc)
   joins without a blend, so live albums and run-on tracks stay seamless;
   shuffle and 私人FM still blend.
