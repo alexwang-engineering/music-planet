@@ -257,6 +257,10 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Pronunciation line.** When NetEase has a romanisation for a song (for
   example romaji for Japanese), it is shown under each lyric line and in full
   screen, alongside the translation. `R` turns it on or off.
+- **即将播放.** In a song's last seconds (a little before the blend starts), a
+  small note above the controls names the next song and its artists, also for
+  screen readers. Not before an album's next track (it follows on without a
+  gap), on 单曲循环, during A-B 循环 or in 私人FM.
 - **Songs overlap.** Two audio decks share one Web Audio graph. A few seconds
   before a song ends (节奏调节器 → 歌曲衔接, 0–12 s, default 5) the next one
   starts on the other deck and the two blend on equal-power curves, so the

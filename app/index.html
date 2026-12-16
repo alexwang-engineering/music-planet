@@ -2294,6 +2294,19 @@
     overflow: visible;
     align-items: center;
   }
+  /* 即将播放: the next song's name, just above the dock, in a song's last seconds */
+  #up-next {
+    position: absolute; left: 50%; bottom: calc(100% + 12px); max-width: min(420px, 60%);
+    display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 999px;
+    background: rgba(12,8,24,0.78); border: 1px solid rgba(255,255,255,0.10);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    font-size: 12px; color: rgba(255,255,255,0.88); pointer-events: none;
+    opacity: 1; transform: translate(-50%, 0); transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  #up-next.hidden { opacity: 0; transform: translate(-50%, 6px); visibility: hidden; transition: opacity 0.35s ease, transform 0.35s ease, visibility 0s 0.35s; }
+  #up-next .label { color: rgba(255,255,255,0.5); flex: none; font-size: 11px; }
+  #up-next .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  @media (prefers-reduced-motion: reduce) { #up-next, #up-next.hidden { transition: none; transform: translate(-50%, 0); } }
   #bottom-bar::before {
     content: ''; position: absolute; z-index: -1; pointer-events: none;
     left: -16px; right: -16px; bottom: -16px; top: -64px;
@@ -2716,6 +2729,7 @@
       <div id="bar-artist">—</div>
     </div>
   </div>
+  <div id="up-next" class="hidden" role="status"><span class="label">即将播放</span><span class="name"></span></div>
 
   <!-- Center: controls + progress -->
   <div class="bar-center">
@@ -3008,7 +3022,7 @@ import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations
 import { extractPalette } from './palette.js';
 import { mixScene } from './colour-mixer.js';
 import { bestOf, UrlCache, QUALITY_PREFS, levelsFor, qualityOf, isUnreachable } from './song-loader.js';
-import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP, continuesAlbum } from './crossfade.js';
+import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP, continuesAlbum, upNextDue } from './crossfade.js';
 import { ABLoop } from './ab-loop.js';
 import { createGalaxy, createAurora, easePresence, createVinyl } from './visual-modes.js';
 import { loudnessOf, matchGain } from './loudness.js';
@@ -8004,6 +8018,30 @@ function maybeAutoAdvance() {
   if (next !== -1) playIndex(next, 0, { overlap });
 }
 onDeck('timeupdate', maybeAutoAdvance);   // also runs each frame in animate()
+
+// 即将播放: in a song's last seconds (a little before the blend), the dock names the
+// next song. Not before an album's next track (it follows on without a gap), on
+// repeat-one or in 私人FM (its next song is not chosen yet).
+let _upNextFor = '';
+function updateUpNext() {
+  const el = document.getElementById('up-next');
+  if (!el) return;
+  const cur = currentSong();
+  const next = !fm.on && cur ? peekNextSong() : null;
+  const due = !!next && next !== cur && abLoop.a == null && upNextDue({
+    duration: audio.duration, currentTime: audio.currentTime, rate: audio.playbackRate, overlap: VIZ.xfade, paused: audio.paused,
+  }) && !(!state.shuffle && continuesAlbum(cur, next));
+  const key = due ? `${audio.src}|${next.id}` : '';
+  if (key === _upNextFor) return;
+  _upNextFor = key;
+  el.classList.toggle('hidden', !due);
+  if (due) {   // after showing it, so screen readers hear the change
+    const who = (next.ar || next.artists || []).map(a => a.name).filter(Boolean).join(' / ');
+    el.querySelector('.name').textContent = who ? `${next.name || ''} · ${who}` : (next.name || '');
+  }
+}
+onDeck('timeupdate', updateUpNext);
+onDeck('pause', updateUpNext);
 
 // ── A-B 循环 ──────────────────────────────────────────────────────
 // A marks the start, A again the end (the part then loops), A a third time stops.

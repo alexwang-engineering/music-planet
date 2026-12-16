@@ -52,3 +52,15 @@ test('continuesAlbum: next track of the same album and disc only', async () => {
   assert.equal(continuesAlbum(t(1, 3, null), t(2, 4, null)), false);
   assert.equal(continuesAlbum(null, t(2, 4)), false);
 });
+
+test('upNextDue: a few seconds before the blend, only on full songs', async () => {
+  const { upNextDue } = await import('../app/crossfade.js');
+  assert.equal(upNextDue({ duration: 200, currentTime: 185, overlap: 5 }), false);   // 15 s left
+  assert.equal(upNextDue({ duration: 200, currentTime: 191, overlap: 5 }), true);    // 9 s left
+  assert.equal(upNextDue({ duration: 200, currentTime: 187, overlap: 12 }), true);   // 13 s left, 12 s blend
+  assert.equal(upNextDue({ duration: 200, currentTime: 199.9, overlap: 5 }), false); // ending now
+  assert.equal(upNextDue({ duration: 200, currentTime: 195, overlap: 5, paused: true }), false);
+  assert.equal(upNextDue({ duration: 20, currentTime: 15 }), false);                 // a jingle
+  assert.equal(upNextDue({ duration: Infinity, currentTime: 15 }), false);
+  assert.equal(upNextDue({ duration: 200, currentTime: 180, overlap: 5, rate: 2 }), true);   // 20 s at 2× = 10 s
+});

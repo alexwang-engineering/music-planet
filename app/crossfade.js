@@ -59,3 +59,15 @@ export function continuesAlbum(a, b) {
   if (!(na > 0) || nb !== na + 1) return false;
   return String(a.cd ?? '') === String(b.cd ?? '');
 }
+
+/**
+ * 即将播放: show the next song's name this many seconds before it starts. The note
+ * comes in a few seconds before the blend (歌曲衔接) begins, and only on songs long
+ * enough to have an ending worth announcing.
+ */
+export const UP_NEXT_LEAD = 6;
+export function upNextDue({ duration, currentTime, rate = 1, overlap = 0, paused = false }) {
+  if (paused || !Number.isFinite(duration) || !(duration >= 30)) return false;
+  const left = (duration - currentTime) / (rate || 1);
+  return left > 0.3 && left <= Math.max(10, (overlap > 0 ? overlap : 0) + UP_NEXT_LEAD);
+}
