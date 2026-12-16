@@ -2915,6 +2915,7 @@
     <h3 id="shortcut-help-title">键盘快捷键</h3>
     <div class="row">播放 / 暂停<span><kbd>空格</kbd></span></div>
     <div class="row">快退 / 快进 5 秒<span><kbd>←</kbd><kbd>→</kbd></span></div>
+    <div class="row">快退 / 快进 30 秒<span><kbd>⇧</kbd><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="row">上一首 / 下一首<span><kbd class="mod-key">⌘</kbd><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="row">播放队列<span><kbd>Q</kbd></span></div>
     <div class="row">撤销（提示里有「撤销」时）<span><kbd class="mod-key">⌘</kbd><kbd>Z</kbd></span></div>
@@ -9300,12 +9301,19 @@ window.addEventListener('keydown', (e) => {
     else if (audio.paused) audio.play().catch(() => {});
     else audio.pause();
   } else if (e.key === 'ArrowLeft') {
+    // Shift: a bigger step (30 s), for podcasts and long mixes.
     e.preventDefault();
-    if (isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Math.max(0, audio.currentTime - 5);
+    if (isFinite(audio.duration) && audio.duration > 0) {
+      audio.currentTime = Math.max(0, audio.currentTime - (e.shiftKey ? 30 : 5));
+      if (e.shiftKey) showToast(`后退 30 秒（${formatTime(audio.currentTime)}）`);
+    }
   } else if (e.key === 'ArrowRight') {
     e.preventDefault();
     // While a song is still loading its length is unknown; seeking then used to jump back to 0:00.
-    if (isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+    if (isFinite(audio.duration) && audio.duration > 0) {
+      audio.currentTime = Math.min(audio.duration, audio.currentTime + (e.shiftKey ? 30 : 5));
+      if (e.shiftKey) showToast(`前进 30 秒（${formatTime(audio.currentTime)}）`);
+    }
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
     state.volume = Math.min(1, Math.round((state.volume + 0.05) * 20) / 20);
