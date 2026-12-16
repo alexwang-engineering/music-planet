@@ -3010,7 +3010,7 @@ import { ListenClock } from './scrobble.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { followTarget, fetchSublist, followLabels, followResult } from './follows.js';
 import { FramePacer } from './frame-pacer.js';
-import { pickArtist, shapePlaylists, shapeArtistAlbums, albumFacts, shapeAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
+import { pickArtist, shapePlaylists, shapeArtistAlbums, albumFacts, artistIntro, shapeAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from './queue-ops.js';
@@ -7248,10 +7248,13 @@ function openAlbum(id, name, song, { back } = {}) {
     },
   });
 }
-// An album page's intro under its title: release date, label, kind, and NetEase's
-// description in two lines with 展开 for the rest.
+// An album or artist page's intro under its title: an album's release date, label and
+// kind; NetEase's description or bio in two lines with 展开 for the rest.
 function showAlbumIntro({ year, facts, desc }) {
   plView.metaPrefix = year ? `${year} 年` : '';
+  showPageIntro({ facts, desc });
+}
+function showPageIntro({ facts = '', desc = '' }) {
   const head = document.getElementById('pl-head');
   if (!head || (!facts && !desc)) return;
   head.querySelector('.pl-intro')?.remove();
@@ -7273,7 +7276,7 @@ function showAlbumIntro({ year, facts, desc }) {
     intro.appendChild(more);
     requestAnimationFrame(() => { if (p.scrollHeight <= p.clientHeight + 1) more.remove(); });   // short: nothing to open
   }
-  head.querySelector('.pl-actions')?.before(intro);
+  head.querySelector('.pl-top')?.after(intro);
 }
 // 相似的歌: NetEase's songs like this one, opened like a playlist (play all starts a radio-like run).
 function openSimilar(song) {
@@ -7299,6 +7302,11 @@ function openArtist(id, name, pic = '', { tab = 'songs' } = {}) {
   // The albums are asked for at once too: they bring the artist's picture for the header.
   const albums = api(`/artist/album?id=${id}&limit=100`, { timeout: 15000 }).then(shapeArtistAlbums);
   albums.catch(() => {});
+  // The bio comes on its own; a slow or missing one just leaves the header as it is.
+  api(`/artist/desc?id=${id}`).then(body => {
+    const { desc } = artistIntro(body);
+    if (desc && plView.id === 'artist-' + id) showPageIntro({ desc });
+  }).catch(() => {});
   return loadPlaylistTracks('artist-' + id, name, {
     host: 'search', store: false, info: { coverImgUrl: pic || '', trackCount: 50 },
     artist: { id, name, pic, albums, tab },

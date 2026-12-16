@@ -137,3 +137,17 @@ export function albumFacts(album) {
   const desc = String(album.description || '').replace(/\r\n?/g, '\n').replace(/[ \t　]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();   // one paragraph per line: the two-line preview shows text, not a gap
   return { year, facts, desc };
 }
+
+/**
+ * An artist's intro from /artist/desc: the short bio first, then NetEase's
+ * sections (个人经历, 主要成就…) as 「title：text」 lines, tidied like album text.
+ */
+export function artistIntro(body) {
+  const tidy = (s) => String(s || '').replace(/\r\n?/g, '\n').replace(/[ \t　]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  const brief = tidy(body?.briefDesc);
+  const sections = (body?.introduction || []).map(x => ({ title: tidy(x?.ti), text: tidy(x?.txt) })).filter(x => x.text);
+  const lines = [brief, ...sections.map(x => (x.title ? `${x.title}：${x.text}` : x.text))].filter(Boolean);
+  // The brief is often the first section again, word for word.
+  const desc = lines.filter((l, i) => i === 0 || !lines[0] || !l.endsWith(lines[0])).join('\n');
+  return { desc };
+}
