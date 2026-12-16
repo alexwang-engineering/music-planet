@@ -2078,6 +2078,12 @@
   .pl-filter input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink-1); font: inherit; font-size: 12.5px; }
   .pl-filter input::placeholder { color: var(--ink-3); }
   .pl-status { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+  .pl-intro { margin-top: 10px; font-size: 12px; color: var(--ink-2); line-height: 1.6; }
+  .pl-facts { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .pl-desc { margin: 4px 0 0; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pl-desc.open { display: block; max-height: 28vh; overflow-y: auto; }
+  .pl-more-desc { border: 0; background: none; padding: 0; margin-top: 2px; font: inherit; font-size: 12px; color: var(--ink-1); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .pl-more-desc:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; border-radius: 3px; }
   .pl-status.hidden, #pl-locate.hidden { display: none; }
   #pl-locate { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 6; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--hair); background: rgba(22,18,36,0.9); color: var(--ink-1); font: inherit; font-size: 12px; cursor: pointer; box-shadow: 0 8px 22px rgba(0,0,0,0.45); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   #pl-locate:hover { background: rgba(40,34,60,0.95); }
@@ -3004,7 +3010,7 @@ import { ListenClock } from './scrobble.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { followTarget, fetchSublist, followLabels, followResult } from './follows.js';
 import { FramePacer } from './frame-pacer.js';
-import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
+import { pickArtist, shapePlaylists, shapeArtistAlbums, albumFacts, shapeAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from './queue-ops.js';
@@ -7236,10 +7242,38 @@ function openAlbum(id, name, song, { back } = {}) {
     host: 'search', store: false, info: { coverImgUrl: pic, trackCount: song?.al?.size || 0 }, back,
     load: async () => {
       const data = await api(`/album?id=${id}`);
+      if (plView.id === 'album-' + id) showAlbumIntro(albumFacts(data.album));
       const cover = data.album?.picUrl || pic;
       return (data.songs || []).map(s => slimSong({ ...s, al: { ...(s.al || {}), picUrl: s.al?.picUrl || cover } }));
     },
   });
+}
+// An album page's intro under its title: release date, label, kind, and NetEase's
+// description in two lines with 展开 for the rest.
+function showAlbumIntro({ year, facts, desc }) {
+  plView.metaPrefix = year ? `${year} 年` : '';
+  const head = document.getElementById('pl-head');
+  if (!head || (!facts && !desc)) return;
+  head.querySelector('.pl-intro')?.remove();
+  const intro = document.createElement('div');
+  intro.className = 'pl-intro';
+  if (facts) { const f = document.createElement('div'); f.className = 'pl-facts'; f.textContent = facts; intro.appendChild(f); }
+  if (desc) {
+    const p = document.createElement('p'); p.className = 'pl-desc'; p.id = 'pl-desc'; p.textContent = desc;
+    intro.appendChild(p);
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'pl-more-desc'; more.textContent = '展开';
+    more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-controls', 'pl-desc');
+    more.addEventListener('click', () => {
+      const open = !p.classList.contains('open');
+      p.classList.toggle('open', open);
+      more.textContent = open ? '收起' : '展开';
+      more.setAttribute('aria-expanded', String(open));
+    });
+    intro.appendChild(more);
+    requestAnimationFrame(() => { if (p.scrollHeight <= p.clientHeight + 1) more.remove(); });   // short: nothing to open
+  }
+  head.querySelector('.pl-actions')?.before(intro);
 }
 // 相似的歌: NetEase's songs like this one, opened like a playlist (play all starts a radio-like run).
 function openSimilar(song) {
@@ -10441,7 +10475,7 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   const focusedId = keepScroll && listEl.contains(document.activeElement) ? document.activeElement.closest('.song-item')?.dataset.songId : null;
   plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
   const meta = document.getElementById('pl-meta');
-  if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} 首 / 共 ${plView.all.length} 首` : summarise(plView.all);
+  if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} 首 / 共 ${plView.all.length} 首` : (plView.metaPrefix ? `${plView.metaPrefix} · ` : '') + summarise(plView.all);
   if (plView.mode === 'albums') return;                   // the artist's albums are showing; songs draw when that tab is chosen
   listEl.innerHTML = '';
   if (!plView.shown.length) {
@@ -10565,7 +10599,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const back = document.getElementById('back-to-playlists');
   const pl = opts.info || userPlaylists.find(p => String(p.id) === String(playlistId));
   const stamp = opts.stamp || playlistStamp(pl);
-  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs' });
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs', metaPrefix: '' });
   if (host === 'mylist' && opts.store !== false) { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
   wrap.innerHTML = '';
