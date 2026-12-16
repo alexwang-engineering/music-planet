@@ -2629,6 +2629,14 @@
   .search-pl-row::-webkit-scrollbar { height: 6px; }
   .search-pl-row::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
   .search-pl-row:hover::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); }
+  /* ‹ › over a sideways row of tiles (mouse only: keyboard focus already scrolls the row). */
+  #row-pager { position: fixed; inset: 0 auto auto 0; z-index: 30; pointer-events: none; }
+  #row-pager.hidden, #row-pager button.hidden { display: none; }
+  #row-pager button { position: fixed; pointer-events: auto; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; display: grid; place-items: center;
+    border: 1px solid rgba(255,255,255,0.16); background: rgba(22,18,36,0.88); color: var(--ink-1); cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: background .15s, transform .15s; }
+  #row-pager button:hover { background: rgba(48,40,74,0.95); transform: scale(1.06); }
+  #row-pager button:active { transform: scale(0.94); }
 </style>
 </head>
 <body>
@@ -11693,6 +11701,56 @@ document.getElementById('phone-submit').addEventListener('click', async () => {
     statusEl.textContent = '登录失败：' + (e.reason || (/^HTTP 4/.test(e.message) ? '账号或密码错误，请重试' : friendlyNetError(e)));
   }
 });
+
+// ‹ › on a sideways row of tiles (search 歌单 / 专辑 / 播客, 推荐播客…): a mouse with
+// only a vertical wheel could not move these rows. They appear while the pointer is over
+// a row that has more to either side, at its edges, and page by what fits.
+(() => {
+  const pager = document.createElement('div');
+  pager.id = 'row-pager'; pager.className = 'hidden';
+  pager.setAttribute('aria-hidden', 'true');
+  const chev = d => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="${d < 0 ? '15 18 9 12 15 6' : '9 18 15 12 9 6'}"/></svg>`;
+  pager.innerHTML = `<button type="button" tabindex="-1" data-dir="-1" title="向左">${chev(-1)}</button><button type="button" tabindex="-1" data-dir="1" title="向右">${chev(1)}</button>`;
+  document.body.appendChild(pager);
+  const [prev, next] = pager.querySelectorAll('button');
+  let row = null;
+  const watched = new WeakSet();
+  const hide = () => { row = null; pager.classList.add('hidden'); };
+  const place = () => {
+    if (!row?.isConnected) { hide(); return; }
+    const r = row.getBoundingClientRect();
+    const box = row.closest('#playlist-wrap, #discover-wrap, #mylist-wrap')?.getBoundingClientRect() || r;
+    const cover = row.querySelector('.rec-cover')?.getBoundingClientRect();
+    const y = cover ? cover.top + cover.height / 2 : r.top + r.height / 2;
+    // Off the list's visible part (scrolled under the header or the dock): nothing to show.
+    if (y < box.top + 12 || y > box.bottom - 12) { pager.classList.add('hidden'); return; }
+    const left = row.scrollLeft > 2, right = row.scrollLeft + row.clientWidth < row.scrollWidth - 2;
+    prev.classList.toggle('hidden', !left);
+    next.classList.toggle('hidden', !right);
+    prev.style.left = `${r.left + 18}px`; next.style.left = `${r.right - 18}px`;
+    prev.style.top = next.style.top = `${y}px`;
+    pager.classList.toggle('hidden', !left && !right);
+  };
+  document.addEventListener('mouseover', (e) => {
+    if (pager.contains(e.target)) return;
+    const over = e.target.closest?.('.search-pl-row');
+    if (!over) { if (row) hide(); return; }
+    if (over === row) return;
+    row = over;
+    if (!watched.has(row)) { watched.add(row); row.addEventListener('scroll', () => { if (row === over) place(); }, { passive: true }); }
+    place();
+  }, { passive: true });
+  // The list itself scrolling, or the window changing size, moves the row away from the buttons.
+  document.addEventListener('scroll', (e) => { if (row && e.target !== row && e.target.contains?.(row)) place(); }, { capture: true, passive: true });
+  window.addEventListener('resize', () => { if (row) place(); });
+  document.documentElement.addEventListener('mouseleave', () => { if (row) hide(); });
+  pager.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !row) return;
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollBy({ left: Number(b.dataset.dir) * Math.max(120, row.clientWidth - 60), behavior: smooth ? 'smooth' : 'auto' });
+  });
+})();
 
 </script>
 </body>
