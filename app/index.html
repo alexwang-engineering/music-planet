@@ -11361,7 +11361,7 @@ function renderDiscover() {
   fresh.innerHTML = `
     <button type="button" class="row-open">
       <div class="pl-icon">${newHtml}</div>
-      <div class="pl-info"><div class="pl-name">新歌速递</div><div class="pl-count">最近发行的 100 首 · 每天更新</div></div>
+      <div class="pl-info"><div class="pl-name">新歌速递</div><div class="pl-count">100 首新歌 · 每天更新</div></div>
     </button>
     <button type="button" class="pl-round daily-play" aria-label="播放新歌速递" title="播放新歌速递">${PL_ICON.play}</button>`;
   fresh.addEventListener('click', (e) => openNew(!!e.target.closest('.daily-play')));
