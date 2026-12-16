@@ -83,6 +83,8 @@ export function programSongs(body, radio = {}) {
     fee: 0,
     ar: [{ id: undefined, name: p.dj?.nickname || radio.host || p.radio?.name || '' }],
     al: { id: undefined, name: p.radio?.name || radio.name || '', picUrl: p.coverUrl || p.radio?.picUrl || radio.pic || '' },
+    // Shown in the lyric panel, which an episode has nothing else for.
+    ...(String(p.description || '').trim() ? { desc: String(p.description).trim().slice(0, 3000) } : {}),
   }));
 }
 /** The pill's text, spoken name and tooltip. */

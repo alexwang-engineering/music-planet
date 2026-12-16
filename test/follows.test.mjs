@@ -93,3 +93,13 @@ test('programSongs: episodes play their mainSong, host as artist, podcast as alb
   ]);
   assert.deepEqual(programSongs(null), []);
 });
+
+test('programSongs keeps the episode notes (trimmed, capped)', () => {
+  const [a, b] = programSongs({ programs: [
+    { name: 'E1', mainSong: { id: 1 }, description: '  本期聊了旅行。\n\n嘉宾：小王  ' },
+    { name: 'E2', mainSong: { id: 2 }, description: '   ' },
+  ] });
+  assert.equal(a.desc, '本期聊了旅行。\n\n嘉宾：小王');
+  assert.equal('desc' in b, false);
+  assert.equal(programSongs({ programs: [{ mainSong: { id: 3 }, description: 'x'.repeat(5000) }] })[0].desc.length, 3000);
+});
