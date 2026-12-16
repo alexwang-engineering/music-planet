@@ -206,3 +206,16 @@ test('matchPlaylists: every word, ignoring case and full-width letters', async (
   assert.equal(matchPlaylists(list, '  ').length, 3);
   assert.deepEqual(matchPlaylists(list, '爵士'), []);
 });
+
+test('sourceOf names the page the queue came from and how to reopen it', async () => {
+  const { sourceOf } = await import('../app/playlists.js');
+  assert.deepEqual(sourceOf({ id: 4, name: '深夜开车', host: 'mylist' }), { label: '歌单「深夜开车」', page: { id: '4', name: '深夜开车', host: 'mylist' } });
+  assert.deepEqual(sourceOf({ id: 99, name: '华语经典', host: 'discover' }).page.host, 'discover');
+  assert.equal(sourceOf({ id: 'album-501', name: '范特西' }).label, '专辑「范特西」');
+  assert.deepEqual(sourceOf({ id: 'album-501', name: '专辑 · 范特西' }), { label: '专辑「范特西」', page: { id: 'album-501', name: '范特西', host: 'search' } });
+  assert.equal(sourceOf({ id: 'artist-6452', name: '周杰伦' }).label, '歌手「周杰伦」');
+  assert.equal(sourceOf({ id: 'daily', name: '每日推荐' }).label, '每日推荐');
+  assert.deepEqual(sourceOf({ id: 'similar-5', name: '和「晴天」相似的歌' }), { label: '和「晴天」相似的歌', page: null });
+  assert.equal(sourceOf({ id: null }), null);
+  assert.equal(sourceOf(null), null);
+});
