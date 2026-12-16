@@ -40,7 +40,9 @@ export function parseLRC(lrc, { blanks = false } = {}) {
 }
 
 const YRC_LINE = /^\[(\d+),(\d+)\](.*)$/;
-const YRC_WORD = /\((\d+),(\d+),\d+\)([^(]*)/g;
+// A word's text runs up to the next (start,duration,0) group, so text that
+// itself holds a bracket, like "(oh " or "Live (2019)", stays whole.
+const YRC_WORD = /\((\d+),(\d+),\d+\)((?:(?!\(\d+,\d+,\d+\))[^])*)/g;
 
 /** Parses NetEase YRC word-timed lyrics. Metadata (JSON) lines are skipped. */
 export function parseYRC(yrc) {
