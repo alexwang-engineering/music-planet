@@ -26,3 +26,14 @@ test('indicator, label and toast for each kind of step', () => {
   assert.equal(sleepToast(45), '45 分钟后停止播放');
   assert.equal(sleepToast('song'), '这首歌播完后停止');
 });
+
+test('sleepGain: untouched until the last minute, then down 40 dB evenly', async () => {
+  const { sleepGain } = await import('../app/sleep-timer.js');
+  assert.equal(sleepGain(600), 1);
+  assert.equal(sleepGain(60), 1);
+  assert.ok(Math.abs(sleepGain(30) - 0.1) < 1e-9);   // halfway: -20 dB
+  assert.ok(Math.abs(sleepGain(0) - 0.01) < 1e-9);   // the end: -40 dB, then it stops
+  assert.ok(sleepGain(45) > sleepGain(44));
+  assert.ok(Math.abs(sleepGain(10, 20) - 0.1) < 1e-9);   // 本曲: over 20 s
+  assert.equal(sleepGain(NaN), 1);
+});

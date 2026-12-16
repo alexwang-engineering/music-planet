@@ -30,3 +30,17 @@ export function sleepToast(step) {
   if (step === 'song') return '这首歌播完后停止';
   return `${step} 分钟后停止播放`;
 }
+
+/**
+ * 渐弱入睡: over the last minute before the timer stops (or the last 20 s of the song
+ * with 本曲), the music fades out evenly in loudness, down 40 dB, rather than
+ * cutting off. Returns the factor for the listener's volume (1 = untouched).
+ */
+export const SLEEP_FADE = 60;
+export const SLEEP_FADE_SONG = 20;
+export const SLEEP_FADE_DB = 40;
+export function sleepGain(secsLeft, over = SLEEP_FADE) {
+  if (!(secsLeft < over)) return 1;
+  const left = Math.max(0, secsLeft) / over;
+  return Math.pow(10, (-SLEEP_FADE_DB * (1 - left)) / 20);
+}

@@ -3034,7 +3034,7 @@ import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, che
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists } from './playlists.js';
-import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast } from './sleep-timer.js';
+import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast, sleepGain, SLEEP_FADE, SLEEP_FADE_SONG } from './sleep-timer.js';
 import { ShuffleOrder } from './shuffle.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -7575,8 +7575,8 @@ const _deckTimers = new Map();   // element → { fade, stop }
 function setDeckLevel(el, v) {
   const g = deckGain.get(el);
   const t = _deckTimers.get(el); if (t) { clearInterval(t.fade); clearTimeout(t.stop); _deckTimers.delete(el); }
-  if (g) { g.gain.cancelScheduledValues(audioCtx.currentTime); g.gain.setValueAtTime(v, audioCtx.currentTime); el.volume = state.volume; }
-  else el.volume = state.volume * v;
+  if (g) { g.gain.cancelScheduledValues(audioCtx.currentTime); g.gain.setValueAtTime(v, audioCtx.currentTime); el.volume = outVolume(); }
+  else el.volume = outVolume() * v;
   el._level = v;
 }
 // Equal-power fade of one deck to `to` (0..1) over `secs`; resolves when done.
@@ -7592,15 +7592,24 @@ function fadeDeck(el, to, secs) {
   } else {
     // No audio graph (visuals unavailable): fade the element volume instead.
     const curve = fadeCurve(from, to, Math.max(8, Math.round(secs * 30))); let i = 0;
-    entry.fade = setInterval(() => { el.volume = state.volume * curve[Math.min(++i, curve.length - 1)]; if (i >= curve.length - 1) clearInterval(entry.fade); }, secs * 1000 / curve.length);
+    entry.fade = setInterval(() => { el.volume = outVolume() * curve[Math.min(++i, curve.length - 1)]; if (i >= curve.length - 1) clearInterval(entry.fade); }, secs * 1000 / curve.length);
   }
   el._level = to;
   return new Promise(resolve => { entry.stop = setTimeout(resolve, secs * 1000 + 30); _deckTimers.set(el, entry); });
 }
 // The listener's volume, on both decks: during a blend the outgoing song must follow
 // the slider / mute too (it used to keep the old volume until it had faded out).
+// What the decks play at: the listener's volume, lowered only by 睡眠定时's last-minute
+// fade (the slider keeps showing the listener's own setting).
+let _sleepGain = 1;
+const outVolume = () => state.volume * _sleepGain;
+function setSleepGain(g) {
+  if (g === _sleepGain) return;
+  _sleepGain = g;
+  applyVolume();
+}
 function applyVolume() {
-  for (const el of DECKS) el.volume = deckGain.has(el) ? state.volume : state.volume * (el._level ?? 1);
+  for (const el of DECKS) el.volume = deckGain.has(el) ? outVolume() : outVolume() * (el._level ?? 1);
   document.getElementById('btn-mute').setAttribute('aria-pressed', String(state.volume === 0));
   // Every way of changing the volume (slider, ↑ ↓, M, wheel, restore) keeps the slider in step.
   const pct = Math.round(state.volume * 100), slider = document.getElementById('volume-slider');
@@ -8651,25 +8660,6 @@ document.addEventListener('click', (e) => {
 });
 
 // ===================================================================
-// CROSSFADE
-// ===================================================================
-let _cfTimer = null;
-function fadeTo(targetVol, durationMs) {
-  clearInterval(_cfTimer);
-  return new Promise(resolve => {
-    const start = audio.volume;
-    const steps = 20;
-    const stepMs = durationMs / steps;
-    let s = 0;
-    _cfTimer = setInterval(() => {
-      s++;
-      audio.volume = Math.max(0, Math.min(1, start + (targetVol - start) * s / steps));
-      if (s >= steps) { clearInterval(_cfTimer); audio.volume = targetVol; resolve(); }
-    }, stepMs);
-  });
-}
-
-// ===================================================================
 // PERSIST PREFERENCES + RESUME
 // ===================================================================
 function savePrefs() {
@@ -9170,22 +9160,30 @@ function updateSleepUI() {
 function setSleep(step) {
   clearInterval(_sleepTimer);
   _sleepStep = step;
+  setSleepGain(1);   // a new choice (or 关) brings the volume straight back
   if (typeof step === 'number' && step > 0) {
     _sleepEnd = Date.now() + step * 60_000;
     let warned = false;
+    // Four times a second, so the last minute's fade moves in small steps.
     _sleepTimer = setInterval(() => {
-      const left = secondsLeft(_sleepEnd, Date.now());
+      const ms = _sleepEnd - Date.now(), left = secondsLeft(_sleepEnd, Date.now());
       updateSleepUI();
-      if (!warned && left <= 60 && left > 0) { warned = true; showToast('即将停止播放 (1分钟)'); }
-      if (left <= 0) {
+      if (!warned && left <= SLEEP_FADE && left > 0) { warned = true; showToast('1 分钟后停止播放，音量会慢慢降低'); }
+      if (!audio.paused) setSleepGain(sleepGain(ms / 1000));
+      if (ms <= 0) {
         setSleep(0);
-        fadeTo(0, 2500).then(() => { audio.pause(); applyVolume(); });
+        audio.pause();
         showToast('已停止播放 · 晚安');
       }
-    }, 1000);
+    }, 250);
   }
   updateSleepUI();
 }
+// 本曲: the song's last 20 s fade out the same way.
+onDeck('timeupdate', () => {
+  if (!sleepAtSongEnd() || !(audio.duration > 0)) return;
+  setSleepGain(sleepGain((audio.duration - audio.currentTime) / (audio.playbackRate || 1), SLEEP_FADE_SONG));
+});
 
 // 本曲: the song ended (or would now blend into the next one), so stop here.
 function sleepAfterSong() {
