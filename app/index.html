@@ -2858,6 +2858,7 @@
     <div class="row">快退 / 快进 5 秒<span><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="row">上一首 / 下一首<span><kbd class="mod-key">⌘</kbd><kbd>←</kbd><kbd>→</kbd></span></div>
     <div class="row">播放队列<span><kbd>Q</kbd></span></div>
+    <div class="row">撤销（提示里有「撤销」时）<span><kbd class="mod-key">⌘</kbd><kbd>Z</kbd></span></div>
     <div class="row">跳到 0%–90%（0 = 从头）<span><kbd>0</kbd>–<kbd>9</kbd></span></div>
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
     <div class="row">在歌曲列表里移动（焦点在列表上时）<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
@@ -3007,7 +3008,7 @@ import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
-import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from './queue-ops.js';
+import { removeAt, moveItem, clearExceptCurrent, resumeWindow, undoQueue } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, isOffShelf, withPrivileges, fetchUserPlaylists, subscriptionOf, withSubscription, subscribeResult } from './playlists.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast } from './sleep-timer.js';
 import { ShuffleOrder } from './shuffle.js';
@@ -6462,7 +6463,8 @@ function maybeShowFirstRunHint() {
     if (localStorage.getItem('mp_hint_v1')) return;
     localStorage.setItem('mp_hint_v1', '1');
   } catch (_) { return; }
-  setTimeout(() => showToast('小提示：按 F 进入沉浸模式，按 ? 查看全部快捷键'), 2500);
+  // Never over a notice with 撤销 in it: that one matters more.
+  setTimeout(() => { if (!document.querySelector('#toast.show.has-action')) showToast('小提示：按 F 进入沉浸模式，按 ? 查看全部快捷键'); }, 2500);
 }
 // Icon-only buttons get their tooltip as an accessible name for VoiceOver.
 // Buttons with words keep those words as their name (WCAG 2.5.3); their
@@ -9098,8 +9100,20 @@ function applyQueue({ list, current }, focusIdx) {
 function removeFromQueue(i, { refocus = false } = {}) {
   const song = state.playlist[i];
   if (!song || i === state.currentIndex) return;
+  const before = { list: [...state.playlist], current: state.currentIndex };
   applyQueue(removeAt(state.playlist, state.currentIndex, i), refocus ? i : null);
-  showToast(`已从队列移除：${song.name || ''}`);
+  offerQueueUndo(`已从队列移除：${song.name || ''}`, before, refocus ? i : null);
+}
+// 撤销 in the notice after a queue edit. It only puts the old queue back while nothing
+// else has changed the queue; playback may have moved on, and keeps playing.
+function offerQueueUndo(msg, before, focusIdx = null) {
+  const after = [...state.playlist];
+  showToastAction(msg, '撤销', () => {
+    const back = undoQueue(before, after, state.playlist, state.currentIndex);
+    if (!back) { showToast('队列已经变了，没能撤销'); return; }
+    applyQueue(back, _queueOpen && focusIdx != null ? focusIdx : null);
+    showToast('已撤销');
+  });
 }
 // The song menu on a queue row. The queue may have changed while the menu was open
 // (a song ended), so the row is found again by the song itself.
@@ -9167,8 +9181,9 @@ document.getElementById('queue-list').addEventListener('focusin', (e) => {
 document.getElementById('queue-clear').addEventListener('click', () => {
   const removed = state.playlist.length - (state.currentIndex >= 0 ? 1 : 0);
   if (removed <= 0) return;
+  const before = { list: [...state.playlist], current: state.currentIndex };
   applyQueue(clearExceptCurrent(state.playlist, state.currentIndex));
-  showToast(`已清空队列（${removed} 首）`);
+  offerQueueUndo(`已清空队列（${removed} 首）`, before);
   document.getElementById('queue-clear').blur();
   document.getElementById('queue-close').focus();
 });
@@ -9910,6 +9925,14 @@ function showToast(msg) {
 }
 
 // A toast with one button (撤销). It stays a little longer, and only it takes clicks.
+// ⌘Z (Ctrl+Z) presses it while it shows, so keyboard users can undo without reaching it.
+window.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || typingIn(e.target)) return;
+  const b = document.querySelector('#toast.show.has-action .toast-action');
+  if (!b || b.textContent !== '撤销') return;
+  e.preventDefault();
+  b.click();
+});
 function showToastAction(msg, label, fn) {
   const t = document.getElementById('toast');
   const b = document.createElement('button');
