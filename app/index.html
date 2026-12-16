@@ -2112,6 +2112,9 @@
   .pl-status { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
   .pl-intro { margin-top: 10px; font-size: 12px; color: var(--ink-2); line-height: 1.6; }
   .pl-facts { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .pl-artist-link { border: 0; background: none; padding: 0; font: inherit; color: var(--ink-1); cursor: pointer; }
+  .pl-artist-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .pl-artist-link:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; border-radius: 3px; }
   .pl-desc { margin: 4px 0 0; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .pl-desc.open { display: block; max-height: 28vh; overflow-y: auto; }
   .pl-more-desc { border: 0; background: none; padding: 0; margin-top: 2px; font: inherit; font-size: 12px; color: var(--ink-1); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
@@ -7332,7 +7335,9 @@ function openAlbum(id, name, song, { back } = {}) {
     host: 'search', store: false, info: { coverImgUrl: pic, trackCount: song?.al?.size || 0 }, back,
     load: async () => {
       const data = await api(`/album?id=${id}`);
-      if (plView.id === 'album-' + id) showAlbumIntro(albumFacts(data.album));
+      // The album's artists link to their pages; back there returns to this album.
+      const again = () => openAlbum(id, name, song, { back });
+      if (plView.id === 'album-' + id) showAlbumIntro(albumFacts(data.album), { onArtist: a => openArtist(a.id, a.name, '', { back: again }) });
       const cover = data.album?.picUrl || pic;
       return (data.songs || []).map(s => slimSong({ ...s, al: { ...(s.al || {}), picUrl: s.al?.picUrl || cover } }));
     },
@@ -7340,17 +7345,30 @@ function openAlbum(id, name, song, { back } = {}) {
 }
 // An album or artist page's intro under its title: an album's release date, label and
 // kind; NetEase's description or bio in two lines with 展开 for the rest.
-function showAlbumIntro({ year, facts, desc }) {
+function showAlbumIntro({ year, facts, desc, artists = [] }, { onArtist } = {}) {
   plView.metaPrefix = year ? `${year} 年` : '';
-  showPageIntro({ facts, desc });
+  showPageIntro({ facts, desc, artists: onArtist ? artists : [], onArtist });
 }
-function showPageIntro({ facts = '', desc = '' }) {
+function showPageIntro({ facts = '', desc = '', artists = [], onArtist = null }) {
   const head = document.getElementById('pl-head');
-  if (!head || (!facts && !desc)) return;
+  if (!head || (!facts && !desc && !artists.length)) return;
   head.querySelector('.pl-intro')?.remove();
   const intro = document.createElement('div');
   intro.className = 'pl-intro';
-  if (facts) { const f = document.createElement('div'); f.className = 'pl-facts'; f.textContent = facts; intro.appendChild(f); }
+  // One line: the album's artists (each a link to their page), then the facts.
+  if (facts || artists.length) {
+    const f = document.createElement('div'); f.className = 'pl-facts';
+    artists.forEach((a, i) => {
+      if (i) f.append(' / ');
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'pl-artist-link'; b.textContent = a.name;
+      b.title = `打开 ${a.name} 的歌手页`;
+      b.addEventListener('click', () => onArtist(a));
+      f.appendChild(b);
+    });
+    if (facts) f.append(`${artists.length ? ' · ' : ''}${facts}`);
+    intro.appendChild(f);
+  }
   if (desc) {
     const p = document.createElement('p'); p.className = 'pl-desc'; p.id = 'pl-desc'; p.textContent = desc;
     intro.appendChild(p);
@@ -7379,7 +7397,7 @@ function openSimilar(song) {
     load: async () => ((await api(`/simi/song?id=${song.id}&limit=50`, { timeout: 15000 })).songs || []).map(normaliseSong).filter(Boolean).map(slimSong),
   });
 }
-function openArtist(id, name, pic = '', { tab = 'songs' } = {}) {
+function openArtist(id, name, pic = '', { tab = 'songs', back } = {}) {
   if (id == null) {   // no NetEase id (the demo tracks): search by name instead
     const input = document.getElementById('search-input');
     input.value = name;
@@ -7398,7 +7416,7 @@ function openArtist(id, name, pic = '', { tab = 'songs' } = {}) {
     if (desc && plView.id === 'artist-' + id) showPageIntro({ desc });
   }).catch(() => {});
   return loadPlaylistTracks('artist-' + id, name, {
-    host: 'search', store: false, info: { coverImgUrl: pic || '', trackCount: 50 },
+    host: 'search', store: false, info: { coverImgUrl: pic || '', trackCount: 50 }, back,
     artist: { id, name, pic, albums, tab },
     load: async () => ((await api(`/artist/top/song?id=${id}`)).songs || []).map(slimSong),
   });

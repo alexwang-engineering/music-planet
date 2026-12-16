@@ -125,7 +125,7 @@ export function shapeAlbums(list, q = '', max = 6) {
  * and the description with NetEase's blank lines tidied. Missing parts are empty.
  */
 export function albumFacts(album) {
-  if (!album) return { year: '', facts: '', desc: '' };
+  if (!album) return { year: '', facts: '', desc: '', artists: [] };
   let date = '', year = '';
   if (Number(album.publishTime) > 0) {
     const d = new Date(Number(album.publishTime) + 8 * 3600000);   // NetEase dates are midnight in Beijing
@@ -135,7 +135,12 @@ export function albumFacts(album) {
   const kind = album.subType && !/^录音室版$/.test(album.subType) ? album.subType : (album.type && /^(EP|Single|EP\/Single|单曲)$/i.test(album.type) ? album.type : '');
   const facts = [date && `发行 ${date}`, (album.company || '').trim(), kind].filter(Boolean).join(' · ');
   const desc = String(album.description || '').replace(/\r\n?/g, '\n').replace(/[ \t　]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();   // one paragraph per line: the two-line preview shows text, not a gap
-  return { year, facts, desc };
+  // The album's artists (a link to each page); NetEase's "Various Artists" stand-in (id 0) is not a page.
+  const seen = new Set();
+  const artists = (Array.isArray(album.artists) && album.artists.length ? album.artists : [album.artist])
+    .filter(a => a && Number(a.id) > 0 && a.name && !seen.has(String(a.id)) && seen.add(String(a.id)))
+    .slice(0, 4).map(a => ({ id: a.id, name: a.name }));
+  return { year, facts, desc, artists };
 }
 
 /**
