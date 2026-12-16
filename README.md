@@ -71,7 +71,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
   ![歌曲信息 sheet](docs/media/song-info.jpg)
 
-- **Your own playlists** have a **⋯** on their page: 重命名… (a small form, NetEase's refusal shown as it comes) and 删除歌单…, which asks first, with 取消 focused so a stray Enter deletes nothing. 我喜欢的音乐 and playlists you follow don't get it.
+- **Your own playlists** have a **⋯** on their page: 重命名… (a small form, NetEase's refusal shown as it comes), 编辑简介… (the description NetEase shows under the title; ⌘Enter saves, empty clears it) and 删除歌单…, which asks first, with 取消 focused so a stray Enter deletes nothing. 我喜欢的音乐 and playlists you follow don't get it.
 - **Right-click a lyric line** to copy it (with its translation), copy it as a picture card in the song's colours with its cover (ready to paste into a chat), copy all the lyrics, or play from that line.
 
   ![The lyric menu, and a 歌词卡片](docs/media/lyric-card.jpg)
