@@ -103,7 +103,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
 - **我的云盘** in 我的歌单: the songs you uploaded to NetEase's cloud drive (often the ones NetEase has no rights to), opened like a playlist. Uploads NetEase couldn't match keep their own tags, or the file name. The row only shows when the drive has songs.
 - **收藏的专辑 and 关注的歌手** in 我的歌单, under 收藏与关注: everything the 收藏 / 关注 pills on album and artist pages follow, as a page of covers. A cover opens the album or the artist, and back returns to the same cover (or the one now in its place, if you just let it go).
-- **我的播客** in the same section: the podcasts (电台) you subscribed to in NetEase. A podcast opens like a playlist with its episodes, newest first (up to 1000), with 订阅 / 已订阅 at the top and a find box for an episode.
+- **我的播客** in the same section: the podcasts (电台) you subscribed to in NetEase. A podcast opens like a playlist with its episodes, newest first (up to 1000), with 订阅 / 已订阅 at the top and a find box for an episode. Search finds podcasts too: a 播客 row of covers above the songs, opening the same episode page.
 - **我的歌单 in two groups**, as in NetEase's app: 创建的歌单 (我喜欢的音乐 first) and 收藏的歌单. With more than 10 playlists a box finds one by name as you type (every word, case and full-width letters ignored); ↓ goes to the first match, Enter opens it, Esc clears. The groups also show when NetEase is unreachable (the saved list now remembers who made each playlist).
 
   ![我的歌单: the find box and the two groups](docs/media/playlist-groups.jpg)
