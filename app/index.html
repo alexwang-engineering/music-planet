@@ -291,6 +291,7 @@
     font-size: 13px;
   }
   .history-header {
+    display: flex; align-items: center; justify-content: space-between;
     padding: 12px 14px 4px;
     font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
     color: rgba(255,255,255,0.25); text-transform: uppercase;
@@ -1881,6 +1882,10 @@
   .lyric-line { padding-left: 0; padding-right: 8px; font-weight: 650; letter-spacing: 0; }
   #right-metrics { display: none; }   /* the four hairline meters read as stray lines */
   .history-header { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3); padding: 10px 12px 6px; }
+  .hist-clear { border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 11.5px; cursor: pointer; padding: 2px 7px; border-radius: 6px; }
+  .hist-clear:hover, .hist-clear:focus-visible { color: var(--ink-1, #fff); background: rgba(255,255,255,0.08); outline: none; }
+  .hist-clear.confirm { color: #ff8a8a; }
+  .dev-badge { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 15px; color: var(--ink-3); border: 1px solid var(--hair); vertical-align: 1px; }
   .tuner-row label { font-size: 12px; color: var(--ink-2); }
   .tuner-row output { font-size: 11px; color: var(--ink-2); }
   @media (max-width: 760px) {
@@ -2991,9 +2996,10 @@ import { apiPortFromSearch } from './api-port.js';
 import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
-import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric, localSong, decodeLegacy } from './local-files.js';
+import { remoteRecent, mergeHistory, deviceLabel } from './history.js';
 import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath, CUSTOM_ID, CUSTOM_RANGE, cleanGains, eqPreset, curveRange, bandText } from './equalizer.js';
+import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric, localSong, decodeLegacy } from './local-files.js';
 import { ListenClock } from './scrobble.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { FramePacer } from './frame-pacer.js';
@@ -6928,7 +6934,9 @@ function showContextMenu(x, y, song, { fromKeyboard = false, returnTo = null, qu
   ctx.returnTo = returnTo;
   ctx.queue = queue;
   const menu = document.getElementById('ctx-menu');
-  fillContextMenu(songMenuFor(song));
+  const items = songMenuFor(song);
+  if (returnTo?.matches?.('[data-hist-idx]')) items.push({ sep: true }, { act: 'forget', label: '从最近播放中删除' });
+  fillContextMenu(items);
   menu.classList.remove('hidden');
   placeContextMenu(x, y);
   if (fromKeyboard) ctxItems()[0]?.focus();
@@ -7410,6 +7418,7 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   else if (item.act === 'album') openAlbum(item.id, item.label.replace(/^专辑：/, ''), song);
   else if (item.act === 'artist') openArtist(item.id, item.name);
   else if (item.act === 'copylink') copySongLink(song);
+  else if (item.act === 'forget') forgetHistory(song);
 });
 document.getElementById('ctx-menu').addEventListener('keydown', (e) => {
   // In the 新建歌单 form keys type and press as usual; none of them reach the
@@ -9899,7 +9908,7 @@ function addToHistory(song) {
   if (DEMO || song.local) return;   // the demo keeps its three tracks; local files can't be reopened later
   playHistory = playHistory.filter(s => s.id !== song.id);
   playHistory.unshift({
-    id: song.id, name: song.name,
+    id: song.id, name: song.name, at: Date.now(),
     artists: song.artists || song.ar || [],
     al: song.al || {}, dt: song.dt || 0, fee: song.fee || 0
   });
@@ -9915,17 +9924,73 @@ function addToHistory(song) {
   }
 }
 
+// Plays on the account's other devices (NetEase's own record), refreshed at most once a minute.
+let remoteHistory = [], remoteHistoryAt = 0, remoteHistoryFor = null;
+let historyClearedAt = Number(localStorage.getItem('mp_history_cleared')) || 0;
+let historyHidden = (() => { try { return JSON.parse(localStorage.getItem('mp_history_hidden') || '{}') || {}; } catch { return {}; } })();
+function shownHistory() {
+  return mergeHistory(playHistory, sessionCookie ? remoteHistory : [], { clearedAt: historyClearedAt, hidden: historyHidden, max: 50 });
+}
+function historyOnShow() {
+  return !searchShowing() && !(plView.host === 'search' && plView.id != null) && !!document.querySelector('#playlist-wrap .history-header, #playlist-wrap .rec-header');
+}
+async function refreshRemoteHistory() {
+  if (DEMO || !sessionCookie || !userUid || Date.now() - remoteHistoryAt < 60000) return;
+  remoteHistoryAt = Date.now();
+  const uid = userUid;
+  try {
+    const list = remoteRecent(await api(`/record/recent/song?limit=100&timestamp=${Date.now()}`));
+    if (uid !== userUid) return;
+    const before = shownHistory().map(s => s.id).join();
+    remoteHistory = list;
+    if (shownHistory().map(s => s.id).join() !== before && historyOnShow()) renderHistory();
+  } catch (_) { remoteHistoryAt = 0; /* try again next time the list is drawn */ }
+}
+// 清除 asks once more in place ("确定清除？") instead of a dialog; it only hides what was
+// played up to now, here and on NetEase's record, which this app cannot edit.
+function bindHistoryClear(btn) {
+  if (!btn) return;
+  let armed = null;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!armed) {
+      btn.textContent = '确定清除？'; btn.classList.add('confirm');
+      armed = setTimeout(() => { armed = null; btn.textContent = '清除'; btn.classList.remove('confirm'); }, 4000);
+      return;
+    }
+    clearTimeout(armed);
+    historyClearedAt = Date.now();
+    localStorage.setItem('mp_history_cleared', String(historyClearedAt));
+    playHistory = [];
+    localStorage.setItem('mp_history', '[]');
+    historyHidden = {}; localStorage.removeItem('mp_history_hidden');
+    renderHistory();
+    showToast('已清除最近播放');
+    document.querySelector('#playlist-wrap .song-item, #search-input')?.focus();
+  });
+}
+function forgetHistory(song) {
+  historyHidden[String(song.id)] = Date.now();
+  localStorage.setItem('mp_history_hidden', JSON.stringify(historyHidden));
+  playHistory = playHistory.filter(s => String(s.id) !== String(song.id));
+  localStorage.setItem('mp_history', JSON.stringify(playHistory));
+  if (historyOnShow()) renderHistory();
+  showToast(`已从最近播放中删除：${song.name || ''}`);
+}
+
 function renderHistory() {
   releaseSearchHost();
   const wrap = document.getElementById('playlist-wrap');
-  if (!playHistory.length) {
+  setTimeout(refreshRemoteHistory);   // (the first draw runs before the login state is declared)
+  const shown = shownHistory();
+  if (!shown.length) {
     // Cold start: nothing played yet → surface recommendations so the very
     // first open always has something to play instead of a blank panel.
     renderRecommendations();
     return;
   }
-  wrap.innerHTML = `<div class="history-header">最近播放</div>` +
-    playHistory.map((s, i) => {
+  wrap.innerHTML = `<div class="history-header"><span>最近播放</span><button type="button" class="hist-clear" title="清除最近播放（不影响网易云里的记录）">清除</button></div>` +
+    shown.map((s, i) => {
       const artist = (s.artists || s.ar || []).map(a => a.name).join(' / ') || '未知';
       const artUrl = s.al?.picUrl ? s.al.picUrl + '?param=60y60' : '';
       const dur = formatTime((s.dt || 0) / 1000);
@@ -9936,7 +10001,7 @@ function renderHistory() {
           : `<div class="song-thumb-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`}
         <div class="song-info">
           <div class="song-name">${escHtml(s.name || '未知')}${fee}</div>
-          <div class="song-artist">${escHtml(artist)}</div>
+          <div class="song-artist">${escHtml(artist)}${deviceLabel(s.device) ? ` <span class="dev-badge" title="在${escHtml(deviceLabel(s.device))}上播放">${escHtml(deviceLabel(s.device))}</span>` : ''}</div>
         </div>
         <div class="eq-icon"><span></span><span></span><span></span></div>
         <div class="song-dur">${dur}</div>
@@ -9945,8 +10010,9 @@ function renderHistory() {
   wrap.querySelectorAll('.song-item[data-hist-idx]').forEach(el => {
     // Playing from history makes the whole history list the queue.
     const idx = parseInt(el.dataset.histIdx);
-    bindSongItem(el, playHistory[idx], () => playFromBrowse(playHistory, idx));
+    bindSongItem(el, shown[idx], () => playFromBrowse(shown, idx));
   });
+  bindHistoryClear(wrap.querySelector('.hist-clear'));
   appendRecsBelowHistory();
 }
 
@@ -10078,7 +10144,7 @@ function markLoggedIn(uid) {
   if (uid) userUid = uid;
   // Show panel tabs and load playlists
   document.getElementById('panel-tabs').classList.remove('hidden');
-  if (userUid) { loadUserPlaylists(userUid); syncLikes(userUid); }
+  if (userUid) { loadUserPlaylists(userUid); syncLikes(userUid); if (remoteHistoryFor !== userUid) { remoteHistory = []; remoteHistoryFor = userUid; } remoteHistoryAt = 0; refreshRemoteHistory(); }
   if (document.getElementById('discover-wrap').style.display === 'block') renderDiscover();
   // 30-min heartbeat to keep cookie alive
   clearInterval(refreshTimer);
@@ -11070,6 +11136,7 @@ async function logout() {
   try { await api(`/logout?timestamp=${Date.now()}`); } catch (_) { /* offline: forgetting the cookie here is what matters */ }
   sessionCookie = '';
   userUid = null; userProfile = null; userPlaylists = [];
+  remoteHistory = []; remoteHistoryAt = 0;
   clearInterval(refreshTimer);
   for (const k of ['netease_cookie', 'mp_playlists', 'mp_pl_last', 'mp_like_pending']) localStorage.removeItem(k);
   likePending = {};   // hearts waiting to be sent belong to the account that made them
