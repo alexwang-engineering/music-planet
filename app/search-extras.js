@@ -1,6 +1,8 @@
 // Search beyond single songs: the artist you most likely meant and playlists
 // that match. Free of the DOM so it can be unit-tested.
 
+import { formatPlayCount } from './discover.js';
+
 const norm = t => String(t || '').toLowerCase().normalize('NFKC').replace(/[\s·・.\-_'’]/g, '');
 
 /**
@@ -23,6 +25,7 @@ export function shapePlaylists(list, max = 6) {
   return (list || []).filter(p => p && p.id != null && p.name).slice(0, max).map(p => ({
     id: p.id, name: p.name, picUrl: p.coverImgUrl || p.picUrl || '',
     trackCount: p.trackCount || 0, playcount: p.playCount || p.playcount || 0, by: p.creator?.nickname || '',
+    ...(p.description ? { description: p.description } : {}), ...(p.tags?.length ? { tags: p.tags } : {}),
   }));
 }
 
@@ -167,4 +170,21 @@ export function shapeSimilarArtists(body, selfId) {
     seen.add(String(a.id));
     return { id: a.id, name: a.name || '', pic: a.picUrl || a.img1v1Url || '' };
   }).filter(Boolean).slice(0, 30);
+}
+
+/**
+ * The line under a playlist's title, from what the list of playlists already brings
+ * (/user/playlist, search, 推荐歌单): who made it (not when it is yours), how often it
+ * was played, its tags, and its description tidied like an album's. No extra request.
+ */
+export function playlistIntro(pl, selfUid) {
+  if (!pl) return { facts: '', desc: '' };
+  const creatorId = pl.creator?.userId ?? pl.userId;
+  const mine = selfUid != null && creatorId != null && String(creatorId) === String(selfUid);
+  const by = mine || pl.specialType === 5 ? '' : String(pl.creator?.nickname || pl.by || '').trim();
+  const plays = Number(pl.playCount ?? pl.playcount) || 0;
+  const tags = (Array.isArray(pl.tags) ? pl.tags : []).map(t => String(t || '').trim()).filter(Boolean).slice(0, 3);
+  const facts = [by && `${by} 创建`, plays > 0 && `播放 ${formatPlayCount(plays)} 次`, tags.join(' / ')].filter(Boolean).join(' · ');
+  const desc = String(pl.description || '').replace(/\r\n?/g, '\n').replace(/[ \t　]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  return { facts, desc };
 }
