@@ -98,3 +98,29 @@ test('setCommentLiked updates the comment in both lists and keeps the count in s
   assert.equal(commentLikePath(186016, 7, true), '/comment/like?id=186016&cid=7&t=1&type=0');
   assert.equal(commentLikePath(186016, 7, false), '/comment/like?id=186016&cid=7&t=0&type=0');
 });
+
+test('commentPostPath builds add, reply and delete requests', async () => {
+  const { commentPostPath, COMMENT_MAX } = await import('../app/comments.js');
+  assert.equal(commentPostPath(5, { text: '  好听 & 喜欢 ' }), '/comment?t=1&type=0&id=5&content=%E5%A5%BD%E5%90%AC%20%26%20%E5%96%9C%E6%AC%A2');
+  assert.equal(commentPostPath(5, { text: 'hi', replyTo: 9 }), '/comment?t=2&type=0&id=5&commentId=9&content=hi');
+  assert.equal(commentPostPath(5, { del: 9 }), '/comment?t=0&type=0&id=5&commentId=9');
+  assert.equal(commentPostPath(5, { text: '   ' }), null);
+  assert.equal(commentPostPath(5, { text: '好'.repeat(COMMENT_MAX) })?.startsWith('/comment?t=1'), true);
+  assert.equal(commentPostPath(5, { text: '好'.repeat(COMMENT_MAX + 1) }), null);
+});
+
+test('postedComment fills in what the answer leaves out; removeComment drops it everywhere', async () => {
+  const { postedComment, removeComment } = await import('../app/comments.js');
+  const me = { nickname: '我', avatarUrl: 'a.jpg', userId: 42 };
+  const r = postedComment({ code: 200, comment: { commentId: 77 } }, { text: '真好听', me, now: 1000, replyTo: { name: '听众1', text: '原评论' } });
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.comment.cid, r.comment.text, r.comment.name, r.comment.uid, r.comment.time, r.comment.likes], [77, '真好听', '我', 42, 1000, 0]);
+  assert.deepEqual(r.comment.reply, { name: '听众1', text: '原评论' });
+  assert.deepEqual(postedComment({ code: 250, message: '内容含有敏感词' }, { text: 'x', me }), { ok: false, message: '没能发布：内容含有敏感词' });
+  assert.equal(postedComment(undefined, { text: 'x', me }).ok, false);
+  const hot = { items: [{ cid: 1 }, { cid: 77 }], seen: new Set(['1', '77']) };
+  const recent = { items: [{ cid: 77 }], seen: new Set(['77']) };
+  assert.equal(removeComment([hot, recent], '77'), 2);
+  assert.deepEqual(hot.items, [{ cid: 1 }]);
+  assert.equal(recent.seen.has('77'), false);
+});

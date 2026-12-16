@@ -2571,6 +2571,25 @@
   button.cm-like[aria-pressed="true"] svg path { fill: currentColor; }
   button.cm-like:active svg { transform: scale(0.85); }
   button.cm-like svg { transition: transform .12s; }
+  .cm-acts { display: flex; gap: 2px; margin: 4px 0 0 -6px; }
+  .cm-act { height: 22px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); font: inherit; font-size: 11px; cursor: pointer; }
+  .cm-act:hover { color: var(--ink-1); background: rgba(255,255,255,0.08); }
+  .cm-act:focus-visible { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 1px; }
+  .cm-del[data-armed="1"] { color: #ff7a8f; }
+  .cm-compose { flex: none; border-top: 1px solid var(--hair); padding: 8px 10px 10px; }
+  .cm-compose.hidden { display: none; }
+  .cm-replying { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11.5px; color: var(--accent2, #b070ff); }
+  .cm-replying.hidden { display: none; }
+  .cm-replying button { border: 0; background: none; color: var(--ink-3); font-size: 15px; line-height: 1; cursor: pointer; padding: 0 2px; }
+  .cm-compose-row { display: flex; align-items: flex-end; gap: 8px; }
+  #cm-input { flex: 1; min-width: 0; resize: none; max-height: 96px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--hair); background: rgba(255,255,255,0.06);
+    color: var(--ink-1); font: inherit; font-size: 13px; line-height: 1.45; }
+  #cm-input:focus { outline: none; border-color: rgba(255,255,255,0.35); background: rgba(255,255,255,0.09); }
+  .cm-count { flex: none; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; padding-bottom: 8px; }
+  #cm-send { flex: none; height: 32px; padding: 0 14px; border-radius: 999px; border: 0; background: rgba(255,255,255,0.9); color: #0c0916; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  #cm-send:hover { background: #fff; }
+  #cm-send[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+  #cm-send:focus-visible { outline: 2px solid rgba(255,255,255,0.6); outline-offset: 2px; }
   body.immersive #comments-panel { display: none; }
 
   /* ── 音效 (in the speed popover) ─────────────────────────────────── */
@@ -2973,6 +2992,15 @@
   </div>
   <!-- Focusable so the keyboard can scroll it (↑ ↓ Page Up/Down); the comments themselves are text. -->
   <div id="comments-list" tabindex="0" role="region" aria-labelledby="comments-title"></div>
+  <!-- 写评论: logged in, under a NetEase song. -->
+  <form id="cm-compose" class="cm-compose hidden" autocomplete="off">
+    <div id="cm-replying" class="cm-replying hidden"><span></span><button type="button" id="cm-reply-cancel" aria-label="取消回复" title="取消回复">×</button></div>
+    <div class="cm-compose-row">
+      <textarea id="cm-input" rows="1" maxlength="140" placeholder="说点什么…" aria-label="写评论" aria-describedby="cm-count"></textarea>
+      <span id="cm-count" class="cm-count" aria-live="polite"></span>
+      <button type="submit" id="cm-send">发布</button>
+    </div>
+  </form>
 </div>
 
 <!-- PLAY QUEUE PANEL -->
@@ -3082,7 +3110,7 @@ import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, 
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { remoteRecent, mergeHistory, deviceLabel } from './history.js';
-import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE, commentLikePath, setCommentLiked } from './comments.js';
+import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE, commentLikePath, setCommentLiked, commentPostPath, postedComment, removeComment, COMMENT_MAX } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath, CUSTOM_ID, CUSTOM_RANGE, cleanGains, eqPreset, curveRange, bandText } from './equalizer.js';
 import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric, localSong, decodeLegacy } from './local-files.js';
 import { ListenClock } from './scrobble.js';
@@ -9645,9 +9673,17 @@ function commentHtml(c) {
         <div class="cm-head"><span class="cm-name">${escHtml(c.name)}</span><span class="cm-time">${commentTime(c.time)}</span></div>
         <div class="cm-text">${escHtml(c.text)}</div>
         ${c.reply ? `<div class="cm-reply"><b>@${escHtml(c.reply.name)}</b>：${escHtml(c.reply.text)}</div>` : ''}
+        ${commentActs(c)}
       </div>
       ${likeHtml(c)}
     </div>`;
+}
+// 回复 under any real comment, and 删除 under your own (logged in).
+function commentActs(c) {
+  if (c.cid == null || !isLoggedIn() || DEMO) return '';
+  const mine = userUid != null && String(c.uid) === String(userUid);
+  return `<div class="cm-acts"><button type="button" class="cm-act" data-reply="${escHtml(String(c.cid))}" aria-label="回复 ${escHtml(c.name)}">回复</button>${
+    mine ? `<button type="button" class="cm-act cm-del" data-del="${escHtml(String(c.cid))}">删除</button>` : ''}</div>`;
 }
 // The heart and count. A real NetEase comment can be liked (a button); one without an id
 // just shows its count.
@@ -9698,12 +9734,14 @@ async function renderComments() {
   const tabs = document.getElementById('cm-tabs');
   const song = currentSong();
   if (!song) {
+    syncCompose(null);
     title.textContent = '热门评论';
     tabs.classList.add('hidden');
     list.innerHTML = '<div class="cm-note">先播放一首歌，这里会显示大家对它的评论。</div>';
     _comments.shownFor = null;
     return;
   }
+  syncCompose(song);
   if (_comments.shownFor === song.id) return;
   _comments.shownFor = song.id;
   if (song.local) {
@@ -9794,6 +9832,93 @@ function toggleComments(show) {
   document.getElementById('btn-comments').setAttribute('aria-expanded', String(_comments.open));
   if (_comments.open) renderComments();
 }
+// 写评论 / 回复 / 删除. Posting is what the listener does on their own NetEase account; the
+// new comment shows at the top of 最新 at once.
+const _compose = { replyTo: null, busy: false };
+function syncCompose(song) {
+  const form = document.getElementById('cm-compose');
+  const on = !!song && !song.local && !DEMO && isLoggedIn() && song.id != null;
+  form.classList.toggle('hidden', !on);
+  if (!on || String(_compose.songId) !== String(song?.id)) setReplyTo(null);
+  _compose.songId = song?.id;
+}
+function setReplyTo(c) {
+  _compose.replyTo = c ? { cid: c.cid, name: c.name, text: c.text } : null;
+  const bar = document.getElementById('cm-replying');
+  bar.classList.toggle('hidden', !c);
+  bar.querySelector('span').textContent = c ? `回复 @${c.name}` : '';
+  document.getElementById('cm-input').placeholder = c ? `回复 @${c.name}…` : '说点什么…';
+  document.getElementById('cm-input').setAttribute('aria-label', c ? `回复 ${c.name}` : '写评论');
+}
+function updateCount() {
+  const input = document.getElementById('cm-input');
+  const n = [...input.value].length;
+  // Shown only near the limit, like NetEase.
+  document.getElementById('cm-count').textContent = n >= COMMENT_MAX - 20 ? `${n}/${COMMENT_MAX}` : '';
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 96) + 'px';
+}
+document.getElementById('cm-input').addEventListener('input', updateCount);
+document.getElementById('cm-input').addEventListener('keydown', (e) => {
+  // Enter posts, Shift+Enter starts a new line. (While composing Chinese, Enter picks the candidate.)
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); document.getElementById('cm-compose').requestSubmit(); }
+  // Esc drops the reply first, then (next press) closes the panel as usual.
+  else if (e.key === 'Escape' && _compose.replyTo) { e.preventDefault(); e.stopPropagation(); setReplyTo(null); }
+});
+document.getElementById('cm-reply-cancel').addEventListener('click', () => { setReplyTo(null); document.getElementById('cm-input').focus(); });
+document.getElementById('cm-compose').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('cm-input'), send = document.getElementById('cm-send');
+  const song = currentSong();
+  const data = song && _comments.cache.get(song.id);
+  if (!song || _compose.busy) return;
+  const text = input.value.trim();
+  const reply = _compose.replyTo;
+  const path = commentPostPath(song.id, { text, replyTo: reply?.cid });
+  if (!path) { showToast(text ? `评论最多 ${COMMENT_MAX} 个字` : '先写点什么'); input.focus(); return; }
+  _compose.busy = true; send.setAttribute('aria-busy', 'true'); send.textContent = '发布中…';
+  let body;
+  try { body = await api(path); } catch (err) { body = err.body || { message: friendlyNetError(err) }; }
+  _compose.busy = false; send.removeAttribute('aria-busy'); send.textContent = '发布';
+  const r = postedComment(body, { text, replyTo: reply, me: { nickname: userProfile?.nickname, avatarUrl: userProfile?.avatarUrl, userId: userUid } });
+  if (!r.ok) { showToast(r.message); return; }
+  input.value = ''; updateCount(); setReplyTo(null);
+  showToast(reply ? '回复已发布' : '评论已发布');
+  if (!data || currentSong()?.id !== song.id) return;
+  data.recent.items.unshift(r.comment);
+  data.recent.seen.add(String(r.comment.cid));
+  data.total++;
+  showCommentList(song, data, 'recent');
+});
+document.getElementById('comments-list').addEventListener('click', async (e) => {
+  const rb = e.target.closest('.cm-act[data-reply]');
+  const db = e.target.closest('.cm-act[data-del]');
+  if (!rb && !db) return;
+  const song = currentSong();
+  const data = song && _comments.cache.get(song.id);
+  if (!data) return;
+  const cid = (rb || db).dataset.reply ?? db.dataset.del;
+  const c = [...data.hot.items, ...data.recent.items].find(x => String(x.cid) === String(cid));
+  if (!c) return;
+  if (rb) { setReplyTo(c); document.getElementById('cm-input').focus(); return; }
+  // Deleting cannot be undone: the first press asks, a second within 4 s deletes.
+  if (db.dataset.armed !== '1') {
+    db.dataset.armed = '1'; db.textContent = '确认删除？';
+    setTimeout(() => { if (db.isConnected) { db.dataset.armed = ''; db.textContent = '删除'; } }, 4000);
+    return;
+  }
+  if (db.getAttribute('aria-busy') === 'true') return;
+  db.setAttribute('aria-busy', 'true');
+  let body;
+  try { body = await api(commentPostPath(song.id, { del: cid })); } catch (err) { body = err.body || { message: friendlyNetError(err) }; }
+  const b = body?.body || body;
+  if (b?.code !== 200) { db.removeAttribute('aria-busy'); showToast(`没能删除：${b?.message || b?.msg || '稍后再试'}`); return; }
+  const kind = document.querySelector('#cm-tabs button[aria-pressed="true"]')?.dataset.cm || data.kind;
+  if (removeComment([data.hot, data.recent], cid)) data.total = Math.max(0, data.total - 1);
+  showToast('评论已删除');
+  showCommentList(song, data, data[kind].items.length ? kind : (data.hot.items.length ? 'hot' : 'recent'));
+  document.getElementById('comments-list').focus({ preventScroll: true });
+});
 document.getElementById('btn-comments').addEventListener('click', () => toggleComments());
 document.getElementById('comments-close').addEventListener('click', () => toggleComments(false));
 
