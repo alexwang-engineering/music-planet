@@ -262,6 +262,11 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Pronunciation line.** When NetEase has a romanisation for a song (for
   example romaji for Japanese), it is shown under each lyric line and in full
   screen, alongside the translation. `R` turns it on or off.
+- **睡眠定时 fades you out.** The moon button stops playback after 15 / 30 / 45 / 60
+  minutes or at the end of this song (本曲). In the last minute (the last 20 s
+  of the song with 本曲) the music gets quieter evenly, down 40 dB, before it
+  stops, instead of cutting off. The volume slider keeps your own setting, and
+  turning the timer off brings the volume straight back (`app/sleep-timer.js`).
 - **即将播放.** In a song's last seconds (a little before the blend starts), a
   small note above the controls names the next song and its artists, also for
   screen readers. Not before an album's next track (it follows on without a
