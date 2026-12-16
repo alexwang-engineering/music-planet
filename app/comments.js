@@ -37,6 +37,9 @@ function shape(c) {
     avatar: c.user?.avatarUrl || '',
     text,
     likes: Number(c.likedCount) || 0,
+    liked: !!c.liked,
+    // Only a real NetEase comment id can be liked (the fallback id is made up here).
+    cid: c.commentId ?? null,
     time: Number(c.time) || 0,
     reply: c.beReplied?.[0]?.content ? { name: c.beReplied[0].user?.nickname || '', text: String(c.beReplied[0].content) } : null,
   };
@@ -91,4 +94,26 @@ export function addPage(list, data, kind) {
   }
   list.more = added > 0 && (kind === 'hot' ? !!data?.hasMore : !!data?.more);
   return added;
+}
+
+/** The API path that likes (on) or unlikes a song's comment. */
+export function commentLikePath(songId, cid, on) {
+  return `/comment/like?id=${encodeURIComponent(songId)}&cid=${encodeURIComponent(cid)}&t=${on ? 1 : 0}&type=0`;
+}
+
+/**
+ * Sets a comment's liked state in every list that holds it (热门 and 最新 can both have
+ * the same comment), keeping the count in step. Returns the comments it changed.
+ */
+export function setCommentLiked(lists, cid, on) {
+  const changed = [];
+  for (const l of lists) {
+    for (const c of l?.items || []) {
+      if (String(c.cid) !== String(cid) || c.liked === on) continue;
+      c.liked = on;
+      c.likes = Math.max(0, c.likes + (on ? 1 : -1));
+      changed.push(c);
+    }
+  }
+  return changed;
 }
