@@ -32,6 +32,33 @@ export function clearExceptCurrent(list, current) {
 }
 
 /**
+ * 去重: each song once. The playing entry always stays; of the other copies the first
+ * is kept, unless it is the playing song's (those all go). Songs are the same when their
+ * ids are (local files have their own 'local:n' ids); songs without an id are kept.
+ * Returns { list, current, removed }.
+ */
+export function dedupeQueue(list, current) {
+  const key = s => (s?.id == null ? null : String(s.id));
+  const playing = current >= 0 && current < list.length ? key(list[current]) : null;
+  const seen = new Set(playing != null ? [playing] : []);
+  const next = [];
+  let cur = -1;
+  list.forEach((s, i) => {
+    const k = key(s);
+    if (i === current) { cur = next.length; next.push(s); return; }
+    if (k != null && seen.has(k)) return;
+    if (k != null) seen.add(k);
+    next.push(s);
+  });
+  return { list: next, current: cur, removed: list.length - next.length };
+}
+
+/** How many entries 去重 would take out (0: the button stays hidden). */
+export function duplicateCount(list, current) {
+  return dedupeQueue(list, current).removed;
+}
+
+/**
  * Which part of a long queue to save for the next launch, when only `cap` songs
  * fit. The window always holds the playing song: a fifth of the room goes to
  * songs already played (so 上一首 still works), the rest to what comes next.

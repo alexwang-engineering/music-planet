@@ -2975,6 +2975,7 @@
     <span class="queue-actions">
       <button type="button" id="queue-save" class="hidden" title="把队列里的歌存成一个新歌单" aria-haspopup="dialog">存为歌单</button>
       <button type="button" id="queue-local" title="把电脑里的歌放进队列（也可以直接拖进窗口）">本地文件…</button>
+      <button type="button" id="queue-dedupe" class="hidden" title="同一首歌只留一次">去重</button>
       <button type="button" id="queue-clear" title="只留下正在播放的歌">清空</button>
       <input type="file" id="local-input" multiple accept="audio/*,.mp3,.flac,.m4a,.aac,.wav,.ogg,.opus,.lrc" hidden>
       <button id="queue-close" aria-label="关闭播放队列">×</button>
@@ -3087,7 +3088,7 @@ import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLy
 import { songFacts } from './song-info.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
-import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue } from './queue-ops.js';
+import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue, dedupeQueue, duplicateCount } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists } from './playlists.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast } from './sleep-timer.js';
 import { ShuffleOrder } from './shuffle.js';
@@ -9383,6 +9384,10 @@ function renderQueue() {
   const n = state.playlist.length;
   document.getElementById('queue-title').innerHTML = `播放队列${n ? ` <span class="q-count">· ${n} 首</span>` : ''}`;
   document.getElementById('queue-clear').disabled = n <= (state.currentIndex >= 0 ? 1 : 0);
+  const dups = duplicateCount(state.playlist, state.currentIndex), dedupe = document.getElementById('queue-dedupe');
+  if (!dups && dedupe === document.activeElement) document.getElementById('queue-close').focus();   // it is about to hide
+  dedupe.classList.toggle('hidden', !dups);
+  dedupe.setAttribute('aria-label', `去重：去掉 ${dups} 首重复的歌`);
   // 存为歌单 needs a NetEase login (the demo has none) and a song with a NetEase id.
   document.getElementById('queue-save').classList.toggle('hidden', DEMO || !sessionCookie || userUid == null || !queueBatches(state.playlist).ids.length);
   updateQueueLeft();
@@ -9539,6 +9544,14 @@ document.getElementById('queue-clear').addEventListener('click', () => {
   offerQueueUndo(`已清空队列（${removed} 首）`, before);
   document.getElementById('queue-clear').blur();
   document.getElementById('queue-close').focus();
+});
+// 去重: each song once (the playing one stays where it is), with 撤销.
+document.getElementById('queue-dedupe').addEventListener('click', () => {
+  const before = { list: [...state.playlist], current: state.currentIndex };
+  const r = dedupeQueue(state.playlist, state.currentIndex);
+  if (!r.removed) return;
+  applyQueue(r);   // 随机播放's order is by id, so it carries on
+  offerQueueUndo(`已去掉 ${r.removed} 首重复的歌`, before);
 });
 document.getElementById('queue-save').addEventListener('click', (e) => {
   e.stopPropagation();   // the page-wide click that closes menus would close the form at once
