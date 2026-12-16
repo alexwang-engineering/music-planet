@@ -38,3 +38,17 @@ test('auto-advance fires once inside the lead window and only when sensible', ()
   assert.equal(autoAdvanceNow({ ...base, overlap: 0, currentTime: 199 }), 0);
   assert.ok(autoAdvanceNow({ ...base, overlap: 0, currentTime: 199.9 }) > 0);
 });
+
+test('continuesAlbum: next track of the same album and disc only', async () => {
+  const { continuesAlbum } = await import('../app/crossfade.js');
+  const t = (id, no, al = 7, cd = '01') => ({ id, no, cd, al: { id: al } });
+  assert.equal(continuesAlbum(t(1, 3), t(2, 4)), true);
+  assert.equal(continuesAlbum(t(1, 3), t(2, 5)), false);          // skipped a track
+  assert.equal(continuesAlbum(t(1, 4), t(2, 3)), false);          // backwards
+  assert.equal(continuesAlbum(t(1, 3), t(2, 4, 8)), false);       // another album
+  assert.equal(continuesAlbum(t(1, 3, 7, '01'), t(2, 4, 7, '02')), false);   // another disc
+  assert.equal(continuesAlbum({ id: 1, no: 3, album: { id: 7 } }, { id: 2, no: 4, album: { id: 7 } }), true);
+  assert.equal(continuesAlbum({ id: 1, al: { id: 7 } }, { id: 2, al: { id: 7 } }), false);   // no track numbers
+  assert.equal(continuesAlbum(t(1, 3, null), t(2, 4, null)), false);
+  assert.equal(continuesAlbum(null, t(2, 4)), false);
+});

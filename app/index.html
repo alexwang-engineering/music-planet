@@ -2991,8 +2991,8 @@ import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations
 import { extractPalette } from './palette.js';
 import { mixScene } from './colour-mixer.js';
 import { bestOf, UrlCache, QUALITY_PREFS, levelsFor, qualityOf, isUnreachable } from './song-loader.js';
-import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP } from './crossfade.js';
-import { createGalaxy, createAurora, createVinyl, easePresence } from './visual-modes.js';
+import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP, continuesAlbum } from './crossfade.js';
+import { createGalaxy, createAurora, easePresence, createVinyl } from './visual-modes.js';
 import { FluidSpin } from './fluid-drag.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
@@ -7882,9 +7882,12 @@ onDeck('pause', () => {
 function maybeAutoAdvance() {
   if (!audio.src || _autoAdvancedFor === audio.src || _startInFlight || _offlineHold || sleepAtSongEnd()) return;
   const hasNext = state.playlist.length > 0 && (state.shuffle || state.repeat === 1 || state.currentIndex < state.playlist.length - 1);
+  // An album played in order (track n → n+1) joins without a crossfade: live and
+  // concept albums run one song into the next, and a fade would smear the join.
+  const seamless = !state.shuffle && !fm.on && continuesAlbum(state.playlist[state.currentIndex], state.playlist[state.currentIndex + 1]);
   const overlap = autoAdvanceNow({
     paused: audio.paused, duration: audio.duration, currentTime: audio.currentTime, rate: audio.playbackRate,
-    overlap: VIZ.xfade, repeatOne: state.repeat === 2, hasNext, alreadyFor: false,
+    overlap: seamless ? 0 : VIZ.xfade, repeatOne: state.repeat === 2, hasNext, alreadyFor: false,
   });
   if (!overlap) {
     // ~15 s before the end, buffer the next song on the standby deck so it can

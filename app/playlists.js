@@ -28,6 +28,7 @@ export function slimSong(s) {
     ar: (s.ar || []).map(a => ({ id: a.id, name: a.name || '' })),
     al: { id: s.al?.id, name: s.al?.name || '', picUrl: s.al?.picUrl || '' },
     ...(s.reason ? { reason: s.reason } : {}),   // 每日推荐 says why it picked a song
+    ...(s.no > 0 ? { no: s.no, cd: s.cd || '' } : {}),   // track number: an album played in order joins gaplessly
   };
 }
 
