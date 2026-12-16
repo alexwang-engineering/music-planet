@@ -10848,7 +10848,7 @@ function playlistSongRow(song, i) {
   div.className = 'song-item' + (isOffShelf(song) ? ' unplayable' : '');
   div.dataset.idx = i;
   div.dataset.songId = song.id;
-  if (plView.reorder) { div.draggable = true; div.setAttribute('aria-description', '拖动或按 Alt+上下方向键调整顺序'); }
+  if (plView.reorder) { div.draggable = true; div.setAttribute('aria-description', '拖动或按 Alt+上下方向键调整顺序'); div.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown'); }
   const thumbHtml = picUrl
     ? `<img class="song-thumb" src="${escHtml(picUrl)}?param=80y80" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="song-thumb-placeholder" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`
     : `<div class="song-thumb-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`;
