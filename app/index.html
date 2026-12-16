@@ -8597,7 +8597,6 @@ function renderQueue() {
   // Redrawn while the listener is tabbing through it (a song finished loading):
   // keep keyboard focus on the same row instead of dropping it to the page.
   const focusedIdx = list.contains(document.activeElement) ? document.activeElement.closest('[data-idx]')?.dataset.idx : null;
-<<<<<<< HEAD
   list.innerHTML = state.playlist.map((s, i) => queueRowHtml(s, i, i === state.currentIndex)).join('');
   if (focusedIdx != null) list.querySelector(`.queue-item[data-idx="${focusedIdx}"]`)?.focus({ preventScroll: true });
   if (!_queueScrolled && focusedIdx == null) {
@@ -8611,17 +8610,8 @@ function queueRowHtml(s, i, isCurrent) {
   const name = s.name || '未知歌曲';
   const artist = (s.artists || s.ar || []).map(a => a.name).join(' / ') || '未知歌手';
   const dur = formatTime((s.dt || 0) / 1000);
-  // Real buttons, so the queue works from the keyboard. Alt+↑/↓ moves a song; Delete removes it.
+  // Real buttons, so the queue works from the keyboard. ↑/↓ move between songs, Alt+↑/↓ moves a song; Delete removes it.
   return `<div class="queue-row" data-idx="${i}" draggable="true">
-=======
-  list.innerHTML = state.playlist.map((s, i) => {
-    const name = s.name || '未知歌曲';
-    const artist = (s.artists || s.ar || []).map(a => a.name).join(' / ') || '未知歌手';
-    const dur = formatTime((s.dt || 0) / 1000);
-    const isCurrent = i === state.currentIndex;
-    // Real buttons, so the queue works from the keyboard. ↑/↓ move between songs, Alt+↑/↓ moves a song; Delete removes it.
-    return `<div class="queue-row" data-idx="${i}" draggable="true">
->>>>>>> origin/feature/queue-arrow-keys
       <button type="button" class="queue-item${isCurrent ? ' current' : ''}" data-idx="${i}"${isCurrent ? ' aria-current="true"' : ''} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown${isCurrent ? '' : ' Delete'}">
         <span class="q-num" aria-hidden="true">${isCurrent ? '▶' : i + 1}</span>
         <span class="q-name">${escHtml(name)}</span>
