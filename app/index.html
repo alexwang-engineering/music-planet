@@ -3065,6 +3065,7 @@ import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP, continuesAlbum, upNextDue } 
 import { ABLoop } from './ab-loop.js';
 import { createGalaxy, createAurora, easePresence, createVinyl } from './visual-modes.js';
 import { loudnessOf, matchGain } from './loudness.js';
+import { parsePositions, rememberAt, resumePoint } from './long-resume.js';
 import { FluidSpin } from './fluid-drag.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
@@ -7803,8 +7804,24 @@ function deckMetadata(el) {
   });
 }
 
+// 长音频续播 (app/long-resume.js): where each long track was left, saved every few
+// seconds while it plays and when it is left; played again, it starts there.
+let longPos = parsePositions(localStorage.getItem('mp_long_pos'));
+let _longSavedAt = 0, _longSong = null;   // the track `audio` holds (the queue may already point elsewhere)
+function saveLongPos(force = false) {
+  const song = _longSong;
+  if (!song || song.local || !audio.src || !(audio.duration > 0)) return;
+  const now = Date.now();
+  if (!force && now - _longSavedAt < 5000) return;
+  _longSavedAt = now;
+  const next = rememberAt(longPos, song.id, audio.currentTime, audio.duration, now);
+  if (next === longPos) return;
+  longPos = next;
+  try { localStorage.setItem('mp_long_pos', JSON.stringify(longPos)); } catch (_) {}
+}
 async function playIndex(idx, _skipCount = 0, opts = {}) {
   if (idx < 0 || idx >= state.playlist.length) return;
+  saveLongPos(true);   // the track being left: keep its place
   releaseOfflineHold();
   const token = ++_playToken;
   _startInFlight = token;
@@ -7819,6 +7836,9 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
   const song = state.playlist[idx];
   const songId = song.id;
+  // A long track left part-way picks up there (the reopen resume brings its own place).
+  const longAt = !(opts.startAt > 0) && !song.local ? resumePoint(longPos, songId) : 0;
+  if (longAt) opts = { ...opts, startAt: longAt };
 
   // Everything already known shows at once: title, artist, and the cover the
   // list already has. The audio link, full details and lyrics load in parallel.
@@ -7968,6 +7988,12 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     flushListen();
     listenClock.start(song);
     addToHistory(song);
+    _longSong = song; _longSavedAt = Date.now();
+    if (longAt && incoming.currentTime > 1) {
+      showToastAction(`从 ${formatTime(longAt)} 继续播放（上次听到这里）`, '从头播放', () => {
+        if (state.playlist[state.currentIndex]?.id === songId) { audio.currentTime = 0; saveLongPos(true); }
+      });
+    }
     // Warm the next song so it starts at once.
     const upNext = peekNextSong();
     if (upNext) prefetchSong(upNext);
@@ -8030,6 +8056,7 @@ document.getElementById('time-total').addEventListener('click', (e) => {
 });
 document.getElementById('time-total').title = timeLeft ? '点一下显示总时长' : '点一下显示剩余时间';
 onDeck('timeupdate', () => {
+  saveLongPos();
   syncLyrics();
   listenClock.tick(audio.currentTime, audio.duration);
   const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
@@ -8273,7 +8300,7 @@ function flushListen({ leaving = false } = {}) {
   // Closing the window: a beacon outlives the page where a fetch would be cut off.
   try { navigator.sendBeacon(`${API}${path}&cookie=${encodeURIComponent(sessionCookie)}`); } catch (_) { /* best effort */ }
 }
-window.addEventListener('pagehide', () => flushListen({ leaving: true }));
+window.addEventListener('pagehide', () => { flushListen({ leaving: true }); saveLongPos(true); });
 function syncScrobbleToggle() {
   document.getElementById('scrobble-toggle').setAttribute('aria-checked', String(scrobbleOn));
 }

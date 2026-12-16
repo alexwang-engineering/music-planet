@@ -279,6 +279,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
   compressor, and the bar moves with the volume, so a quiet setting never cuts
   a quiet ending; muted, it never skips. Songs under a minute are left alone.
   节奏调节器 → 跳过结尾静音 turns it off (`app/tail-silence.js`).
+- **长音频续播.** A track of 10 minutes or more (a podcast episode, a DJ mix) that you leave part-way starts where you left it the next time you play it, with a 从头播放 button in the note that says so. Its last 45 seconds count as finished. The 60 most recent places are kept for 60 days.
 - **A-B 循环.** Press `A` to mark where a part starts, `A` again where it ends, and
   that part repeats (shown as a band on the progress bar) until you press `A` a third
   time, seek well past it, or change songs. For learning a riff or a line.
