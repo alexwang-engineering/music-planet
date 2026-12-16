@@ -19,3 +19,17 @@ export function readSaved(key, fallback, ok = () => true, storage = globalThis.l
 
 /** A plain object (not an array, not null). */
 export const isRecord = v => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Stores `text` at `key`. When storage is full, `makeRoom()` is asked to free
+ * something (it returns false when it has nothing left to give) and the write is
+ * tried again. True when stored. Never throws: a value that cannot be kept is
+ * not worth stopping the song, the heart or the login that wanted to keep it.
+ */
+export function writeSaved(key, text, { storage = globalThis.localStorage, makeRoom = () => false } = {}) {
+  for (let tries = 0; tries < 50; tries++) {
+    try { storage.setItem(key, text); return true; }
+    catch { if (!makeRoom()) return false; }
+  }
+  return false;
+}

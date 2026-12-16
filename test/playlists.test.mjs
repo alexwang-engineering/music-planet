@@ -206,3 +206,15 @@ test('matchPlaylists: every word, ignoring case and full-width letters', async (
   assert.equal(matchPlaylists(list, '  ').length, 3);
   assert.deepEqual(matchPlaylists(list, '爵士'), []);
 });
+
+test('PlaylistStore.dropOldest: the playlist opened longest ago goes first', () => {
+  const st = new PlaylistStore(fakeStorage());
+  st.set(1, 'a', [{ id: 1, name: 'x' }]);
+  st.set(2, 'b', [{ id: 2, name: 'y' }]);
+  st.get(1);   // 1 is now the most recent
+  assert.equal(st.dropOldest(), true);
+  assert.equal(st.peek(2), null);
+  assert.ok(st.peek(1));
+  assert.equal(st.dropOldest(), true);
+  assert.equal(st.dropOldest(), false);
+});

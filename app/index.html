@@ -3094,7 +3094,7 @@ import { songFacts } from './song-info.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName, pageLink } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue } from './queue-ops.js';
-import { readSaved, isRecord } from './saved.js';
+import { readSaved, isRecord, writeSaved } from './saved.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists } from './playlists.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast, sleepGain, SLEEP_FADE, SLEEP_FADE_SONG } from './sleep-timer.js';
 import { ShuffleOrder } from './shuffle.js';
@@ -4788,7 +4788,7 @@ const lyricOffset = {
       if (this.s) all[this.id] = this.s; else delete all[this.id];
       const keys = Object.keys(all);
       if (keys.length > 300) delete all[keys[0]];   // keep the store small
-      localStorage.setItem('mp_lyric_offset', JSON.stringify(all));
+      keepSaved('mp_lyric_offset', JSON.stringify(all));
     } catch (_) { /* storage full or blocked: the offset still applies for now */ }
   },
 };
@@ -6561,7 +6561,7 @@ window.addEventListener('keydown', (e) => {
 function maybeShowFirstRunHint() {
   try {
     if (localStorage.getItem('mp_hint_v1')) return;
-    localStorage.setItem('mp_hint_v1', '1');
+    keepSaved('mp_hint_v1', '1');
   } catch (_) { return; }
   // Never over a notice with 撤销 in it: that one matters more.
   setTimeout(() => { if (!document.querySelector('#toast.show.has-action')) showToast('小提示：按 F 进入沉浸模式，按 ? 查看全部快捷键'); }, 2500);
@@ -8049,7 +8049,7 @@ function showTimeEnd(dur = isFinite(audio?.duration) && audio.duration > 0 ? aud
 }
 document.getElementById('time-total').addEventListener('click', (e) => {
   timeLeft = !timeLeft;
-  localStorage.setItem('mp_time_left', timeLeft ? '1' : '0');
+  keepSaved('mp_time_left', timeLeft ? '1' : '0');
   e.currentTarget.title = timeLeft ? '点一下显示总时长' : '点一下显示剩余时间';
   e.currentTarget.textContent = '';   // redraw the text and its name now
   showTimeEnd();
@@ -8306,7 +8306,7 @@ function syncScrobbleToggle() {
 syncScrobbleToggle();
 document.getElementById('scrobble-toggle').addEventListener('click', () => {
   scrobbleOn = !scrobbleOn;
-  localStorage.setItem('mp_scrobble', scrobbleOn ? '1' : '0');
+  keepSaved('mp_scrobble', scrobbleOn ? '1' : '0');
   syncScrobbleToggle();
   showToast(scrobbleOn ? '听歌记录会同步到网易云' : '不再同步听歌记录');
 });
@@ -8853,7 +8853,7 @@ document.addEventListener('click', (e) => {
 // PERSIST PREFERENCES + RESUME
 // ===================================================================
 function savePrefs() {
-  localStorage.setItem('mp_prefs', JSON.stringify({
+  keepSaved('mp_prefs', JSON.stringify({
     shuffle: state.shuffle, repeat: state.repeat,
     theme: state.theme, volume: state.volume,
     visualMode: state.visualMode,
@@ -9091,7 +9091,7 @@ async function refreshOutputs({ announce = false } = {}) {
     const id = b.dataset.out, name = b.textContent;
     outputDevice.saved = id; outputDevice.savedName = id ? name : '';
     try {
-      if (id) { localStorage.setItem('mp_output', id); localStorage.setItem('mp_output_name', name); }
+      if (id) { keepSaved('mp_output', id); keepSaved('mp_output_name', name); }
       else { localStorage.removeItem('mp_output'); localStorage.removeItem('mp_output_name'); }
     } catch (_) { /* storage blocked: the choice still holds for now */ }
     renderOutputs();
@@ -9125,7 +9125,7 @@ function saveResume() {
     dt: s.dt || 0, fee: s.fee || 0,
   }));
   try {
-    localStorage.setItem('mp_resume', JSON.stringify({
+    keepSaved('mp_resume', JSON.stringify({
       queue,
       idx: playing?.local
         ? Math.min(slice.slice(0, win.current).filter(s => !s.local).length, queue.length - 1)
@@ -9845,11 +9845,17 @@ document.getElementById('btn-mute').addEventListener('click', toggleMute);
 // (The old handler was a single global boolean — the heart lied to the user.)
 let favMap = readSaved('mp_favs', {}, isRecord);
 
-function saveFavs() { try { localStorage.setItem('mp_favs', JSON.stringify(favMap)); } catch (_) {} }
+// Keeps a value between runs. When storage is full (most of it is the playlists kept
+// for opening offline), the playlist opened longest ago makes room; a value that
+// still does not fit is skipped rather than thrown into the code that saved it.
+function keepSaved(key, text) {
+  return writeSaved(key, text, { makeRoom: () => { try { return playlistStore.dropOldest(); } catch { return false; } } });
+}
+function saveFavs() { keepSaved('mp_favs', JSON.stringify(favMap)); }
 // Hearts changed while NetEase could not be reached: { songId: true (like) | false (unlike) },
 // sent when the network is back (on the next sync, or when the system says it is online).
 let likePending = (() => { try { return JSON.parse(localStorage.getItem('mp_like_pending') || '{}'); } catch { return {}; } })();
-function savePending() { try { localStorage.setItem('mp_like_pending', JSON.stringify(likePending)); } catch (_) {} }
+function savePending() { keepSaved('mp_like_pending', JSON.stringify(likePending)); }
 // Sends one heart to NetEase. Returns 'sent', 'waiting' (no network: kept for later) or 'refused'.
 async function pushLike(id, like) {
   try {
@@ -10379,7 +10385,7 @@ function addToHistory(song) {
     al: song.al || {}, dt: song.dt || 0, fee: song.fee || 0
   });
   if (playHistory.length > MAX_HISTORY) playHistory.length = MAX_HISTORY;
-  localStorage.setItem('mp_history', JSON.stringify(playHistory));
+  keepSaved('mp_history', JSON.stringify(playHistory));
   // Redraw the home list, unless a list opened from it (an album, artist or 相似的歌) is showing there.
   if (!searchShowing() && !(plView.host === 'search' && plView.id != null)) {
     // Keyboard focus on a row stays on that song, which may have moved to the top.
@@ -10426,9 +10432,9 @@ function bindHistoryClear(btn) {
     }
     clearTimeout(armed);
     historyClearedAt = Date.now();
-    localStorage.setItem('mp_history_cleared', String(historyClearedAt));
+    keepSaved('mp_history_cleared', String(historyClearedAt));
     playHistory = [];
-    localStorage.setItem('mp_history', '[]');
+    keepSaved('mp_history', '[]');
     historyHidden = {}; localStorage.removeItem('mp_history_hidden');
     renderHistory();
     showToast('已清除最近播放');
@@ -10437,9 +10443,9 @@ function bindHistoryClear(btn) {
 }
 function forgetHistory(song) {
   historyHidden[String(song.id)] = Date.now();
-  localStorage.setItem('mp_history_hidden', JSON.stringify(historyHidden));
+  keepSaved('mp_history_hidden', JSON.stringify(historyHidden));
   playHistory = playHistory.filter(s => String(s.id) !== String(song.id));
-  localStorage.setItem('mp_history', JSON.stringify(playHistory));
+  keepSaved('mp_history', JSON.stringify(playHistory));
   if (historyOnShow()) renderHistory();
   showToast(`已从最近播放中删除：${song.name || ''}`);
 }
@@ -11568,7 +11574,7 @@ async function startQrLogin() {
           closeLoginModal();
           if (check.cookie) {
             sessionCookie = cleanCookieString(check.cookie);
-            localStorage.setItem('netease_cookie', sessionCookie);
+            keepSaved('netease_cookie', sessionCookie);
           }
           let qrUid = null;
           try {
@@ -11732,7 +11738,7 @@ document.getElementById('phone-submit').addEventListener('click', async () => {
     if (data.code === 200 || data.profile) {
       if (data.cookie) {
         sessionCookie = cleanCookieString(data.cookie);
-        localStorage.setItem('netease_cookie', sessionCookie);
+        keepSaved('netease_cookie', sessionCookie);
       }
       closeLoginModal();
       markLoggedIn(data.profile?.userId ?? data.account?.id ?? null);
