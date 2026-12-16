@@ -95,6 +95,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
   ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
 - **最近播放 across devices.** Once logged in, 最近播放 also lists what the account played elsewhere (NetEase's own record, `/record/recent/song`), merged with this computer's plays, newest first, each song once; songs last played on a phone carry a small iPhone / Android tag. 清除 (it asks once more in place) and 从最近播放中删除 in the song menu hide plays up to that moment; NetEase's record itself is not changed, so anything played later shows again (`app/history.js`).
+- **接力.** Open Nebula after listening on your phone and it offers 「刚才在 iPhone 上听「…」 · 接着听」 for a few seconds: one press plays that song here, ahead of what was queued on this computer. Only when the phone played after this computer last did, within the last 6 hours, and once per play.
 
 - **本地音乐.** Drop songs from the computer onto the window (or 本地文件… in the queue) and they play next, with the visuals, crossfades and everything else. Title, artist, album and cover come from the file's own tags (ID3 in MP3, Vorbis comments in FLAC; old GBK-encoded Chinese tags read correctly), or from a name like `周杰伦 - 晴天.mp3`. A `.lrc` with the same name dropped along with it (UTF-8 or GBK), or timed lyrics inside the tags, scroll like NetEase lyrics. Files are not copied: they stay for this session only, so they are left out of 最近播放 and the queue restored at the next start. ♥, comments and the NetEase song menu items don't apply to them (`app/local-files.js`).
 
