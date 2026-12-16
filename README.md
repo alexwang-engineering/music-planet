@@ -106,6 +106,8 @@ warning. To update later: `git pull && npm run install:mac`.
 - **音质.** The same popover chooses the level asked for first: 极高 (320k, the default), 无损 (FLAC) or Hi-Res. 无损 and Hi-Res need a NetEase 黑胶 VIP; without one NetEase sends 320k instead, and the badge by the time always shows what actually arrived. A change applies from the next song.
 
   ![音质 in the speed popover](docs/media/audio-quality.jpg)
+
+- **输出.** When more than one output is plugged in (speakers, AirPods, a display), the `1×` popover lists them: pick one and Nebula plays there without changing the system's sound setting. The choice is remembered; if the device goes away, music carries on through the system output and returns to the device when it is back. 跟随系统 (the default) follows whatever macOS or Windows uses. Device names come from `app/output-device.js`.
 - A custom 3D visualiser with user-tunable rhythm and motion controls.
 - In 流光 mode the lyrics are the centre-piece: centred and large, tinted with the cover's colours, drifting slowly with the flow, the sung line lifting on each kick. In every mode the lyrics carry a little of the cover's colour.
 - One set of interaction rules: every control answers a press in about a tenth of a second, popovers grow from where they were asked for, tab highlights slide, song titles change softly, and all of it switches off under reduced motion.
