@@ -253,6 +253,9 @@
   .sg-word { flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
   .sg-note { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: rgba(255,255,255,0.4); }
   .sg-icon { flex-shrink: 0; opacity: 0.5; }
+  .sg-del { margin-left: auto; flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; font-size: 15px; line-height: 1; color: rgba(255,255,255,0.4); opacity: 0; }
+  .sg-item:hover .sg-del, .sg-item[aria-selected="true"] .sg-del { opacity: 1; }
+  .sg-del:hover { color: #fff; background: rgba(255,255,255,0.12); }
   .sg-hot-tag { font-size: 10px; padding: 0 4px; border-radius: 4px; color: #fff; background: var(--accent, #ff5a12); flex-shrink: 0; }
   #search-input::placeholder { color: rgba(255,255,255,0.35); }
   #search-input:focus {
@@ -9936,10 +9939,12 @@ const searchSuggest = (() => {
       : kind === 'suggest'
         ? '<svg class="sg-icon" width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="5.5" cy="5.5" r="4"/><line x1="9" y1="9" x2="13" y2="13"/></svg>'
         : `<span class="sg-rank" aria-hidden="true">${rank}</span>`;
-    el.innerHTML = `${icon}<span class="sg-word">${escHtml(word)}</span>${hotTag ? '<span class="sg-hot-tag" aria-hidden="true">热</span>' : ''}${note ? `<span class="sg-note">${escHtml(note)}</span>` : ''}`;
+    el.innerHTML = `${icon}<span class="sg-word">${escHtml(word)}</span>${hotTag ? '<span class="sg-hot-tag" aria-hidden="true">热</span>' : ''}${note ? `<span class="sg-note">${escHtml(note)}</span>` : ''}${
+      kind === 'recent' ? '<span class="sg-del" aria-hidden="true" title="从最近搜索中删除（Shift+Delete）">×</span>' : ''}`;
     if (kind === 'hot') el.setAttribute('aria-label', `热搜第 ${rank}：${word}${note ? '，' + note : ''}`);
+    if (kind === 'recent') { el.dataset.recent = '1'; el.setAttribute('aria-description', '按 Shift+Delete 删除'); }
     el.addEventListener('mousedown', e => e.preventDefault());   // keep focus in the box
-    el.addEventListener('click', () => pick(word));
+    el.addEventListener('click', (e) => { if (e.target.closest('.sg-del')) forget(word); else pick(word); });
     return el;
   };
   const head = (text, button) => {
@@ -9990,6 +9995,16 @@ const searchSuggest = (() => {
       show(words.map((w, i) => item(w, i, { kind: 'suggest' })));
     }, 150);
   };
+  // One recent search out of the list (× on it, or Shift+Delete while it is highlighted).
+  // The highlight stays on the entry that takes its place, so several can go in a row.
+  function forget(word, { keyboard = false } = {}) {
+    const at = options().findIndex(o => o.dataset.recent && o.dataset.word === word);
+    recent = recent.filter(q => q !== word);
+    save();
+    renderEmpty();
+    const recentLeft = options().filter(o => o.dataset.recent).length;
+    if (keyboard && at >= 0 && recentLeft) highlight(Math.min(at, recentLeft - 1));
+  }
   function pick(word) {
     input.value = word;
     close();
@@ -10018,6 +10033,9 @@ const searchSuggest = (() => {
     } else if (e.key === 'Escape' && open) {
       e.preventDefault(); e.stopImmediatePropagation();
       token++; close();
+    } else if (e.key === 'Delete' && e.shiftKey && open && active >= 0 && options()[active]?.dataset.recent) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      forget(options()[active].dataset.word, { keyboard: true });
     }
   }, true);
   return {
