@@ -1752,6 +1752,12 @@
   #account-menu .acct-sub { color: var(--ink-3); font-size: 11px; }
   #account-menu button { width: 100%; height: 30px; border-radius: 8px; border: 1px solid var(--hair); background: transparent; color: var(--ink-2); cursor: pointer; font-size: 12px; }
   #account-menu button:hover { background: rgba(255,80,80,0.12); color: #ff8a8a; border-color: rgba(255,80,80,0.35); }
+  #account-menu #scrobble-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; padding: 0 10px; color: var(--ink-2); }
+  #account-menu #scrobble-toggle:hover { background: rgba(255,255,255,0.06); color: var(--ink-1, #fff); border-color: var(--hair); }
+  #scrobble-toggle .sw { flex: none; width: 26px; height: 15px; border-radius: 8px; background: rgba(255,255,255,0.18); position: relative; transition: background .2s; }
+  #scrobble-toggle .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  #scrobble-toggle[aria-checked="true"] .sw { background: var(--accent, #c86bff); }
+  #scrobble-toggle[aria-checked="true"] .sw::after { transform: translateX(11px); }
   #login-btn.logged-in::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #4cde80; margin-right: 6px; vertical-align: 1px; }
 
   /* Tabs: a segmented control */
@@ -2605,6 +2611,7 @@
   </div>
   <div id="account-menu" class="hidden" role="dialog" aria-label="网易云账号">
     <div class="acct-row"><img alt=""><div><div class="acct-name"></div><div class="acct-sub">网易云音乐账号</div></div></div>
+    <button type="button" id="scrobble-toggle" role="switch" aria-checked="true" title="听完的歌会记进网易云的听歌排行，每日推荐和私人FM也会参考">同步听歌记录<span class="sw" aria-hidden="true"></span></button>
     <button type="button" id="logout-btn">退出登录</button>
   </div>
   <div id="login-hint" class="hidden" role="note">
@@ -2979,8 +2986,9 @@ import { apiPortFromSearch } from './api-port.js';
 import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
+import { ListenClock } from './scrobble.js';
 import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE } from './comments.js';
-import { EQ_BANDS, EQ_PRESETS, preampDb, curvePath, CUSTOM_ID, CUSTOM_RANGE, cleanGains, eqPreset, curveRange, bandText, presetById } from './equalizer.js';
+import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath, CUSTOM_ID, CUSTOM_RANGE, cleanGains, eqPreset, curveRange, bandText } from './equalizer.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
@@ -7615,6 +7623,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     _songTransAt = time;
     if (pendingLyrics) { pendingLyrics(); pendingLyrics = null; }
     if (immersive.on) showImmersiveTitle();
+    flushListen();
+    listenClock.start(song);
     addToHistory(song);
     // Warm the next song so it starts at once.
     const upNext = peekNextSong();
@@ -7679,6 +7689,7 @@ document.getElementById('time-total').addEventListener('click', (e) => {
 document.getElementById('time-total').title = timeLeft ? '点一下显示总时长' : '点一下显示剩余时间';
 onDeck('timeupdate', () => {
   syncLyrics();
+  listenClock.tick(audio.currentTime, audio.duration);
   const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
   const pct = dur > 0 ? (audio.currentTime / dur) * 100 : 0;
   if (!_scrub) {   // while dragging, the bar shows where the finger or pointer is
@@ -7776,6 +7787,7 @@ onDeck('timeupdate', maybeAutoAdvance);   // also runs each frame in animate()
 onDeck('ended', () => {
   if (sleepAtSongEnd()) { sleepAfterSong(); return; }
   if (state.repeat === 2) {
+    flushListen();   // each time round counts as a play
     audio.currentTime = 0;
     audio.play().catch(() => {});
     return;
@@ -7818,6 +7830,35 @@ onDeck('error', () => {
 // playing saved it, so "pause → quit" lost up to the whole last session.
 onDeck('pause', saveResume);
 window.addEventListener('beforeunload', saveResume);
+
+// ── 听歌打卡 ──────────────────────────────────────────────────────
+// Songs heard to (at least) half way are reported to NetEase, as the official app
+// does, so 听歌排行, 每日推荐 and 私人FM learn from listening here too. Logged-in only;
+// it can be switched off in the account menu.
+const listenClock = new ListenClock();
+let scrobbleOn = localStorage.getItem('mp_scrobble') !== '0';
+onDeck('seeking', () => listenClock.gap());
+onDeck('pause', () => listenClock.gap());
+onDeck('waiting', () => listenClock.gap());
+function flushListen({ leaving = false } = {}) {
+  const q = listenClock.take();
+  if (!q || !scrobbleOn || !sessionCookie || DEMO) return;
+  const path = `${q}&timestamp=${Date.now()}`;   // the API caches identical GETs for 2 min
+  if (!leaving) { api(path).catch(() => {}); return; }
+  // Closing the window: a beacon outlives the page where a fetch would be cut off.
+  try { navigator.sendBeacon(`${API}${path}&cookie=${encodeURIComponent(sessionCookie)}`); } catch (_) { /* best effort */ }
+}
+window.addEventListener('pagehide', () => flushListen({ leaving: true }));
+function syncScrobbleToggle() {
+  document.getElementById('scrobble-toggle').setAttribute('aria-checked', String(scrobbleOn));
+}
+syncScrobbleToggle();
+document.getElementById('scrobble-toggle').addEventListener('click', () => {
+  scrobbleOn = !scrobbleOn;
+  localStorage.setItem('mp_scrobble', scrobbleOn ? '1' : '0');
+  syncScrobbleToggle();
+  showToast(scrobbleOn ? '听歌记录会同步到网易云' : '不再同步听歌记录');
+});
 
 // ── System media controls (media keys, AirPods, macOS Now Playing) ──
 if ('mediaSession' in navigator) {
