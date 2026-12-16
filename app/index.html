@@ -1265,7 +1265,8 @@
     border-top: 1px solid rgba(255,255,255,0.07);
     font-size: 11.5px; color: rgba(255,255,255,0.6); cursor: pointer;
   }
-  #speed-pitch input { accent-color: var(--accent2, #b070ff); margin: 0; }
+  #loudness-match { display: flex; align-items: center; gap: 7px; margin: 0 4px 3px; padding-top: 9px; font-size: 11.5px; color: rgba(255,255,255,0.6); cursor: pointer; }
+  #speed-pitch input, #loudness-match input { accent-color: var(--accent2, #b070ff); margin: 0; }
   .visual-option {
     height: 30px;
     padding: 0 13px;
@@ -2823,6 +2824,9 @@
   <label id="speed-pitch" title="开：慢放更低沉、快放更明亮（像磁带变速）。关：只变速度，音高不变。">
     <input type="checkbox" id="speed-pitch-box"> 音调跟着速度变
   </label>
+  <label id="loudness-match" title="响度特别大的歌会被调小到和其他歌差不多，切歌时不用总去拧音量。从不调大。">
+    <input type="checkbox" id="loudness-box"> 音量均衡
+  </label>
   <div id="quality-block" role="group" aria-labelledby="quality-head">
     <div class="eq-head"><span id="quality-head">音质</span><em id="quality-hint"></em></div>
     <div class="quality-options"></div>
@@ -2992,6 +2996,7 @@ import { extractPalette } from './palette.js';
 import { mixScene } from './colour-mixer.js';
 import { bestOf, UrlCache, QUALITY_PREFS, levelsFor, qualityOf, isUnreachable } from './song-loader.js';
 import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP, continuesAlbum } from './crossfade.js';
+import { loudnessOf, matchGain } from './loudness.js';
 import { createGalaxy, createAurora, easePresence, createVinyl } from './visual-modes.js';
 import { FluidSpin } from './fluid-drag.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
@@ -4660,6 +4665,11 @@ let audio = document.getElementById('audio');
 let audioStandby = document.getElementById('audio-b');
 const DECKS = [audio, audioStandby];
 const deckGain = new Map();   // element → GainNode (once the audio graph exists)
+// 音量均衡: a second gain per deck, before the fade gain, set from the song's
+// NetEase loudness when it starts (see loudness.js). Fades never touch it.
+const deckNorm = new Map();
+const loudById = new Map();  // song id → { gain, peak } from /song/url
+let loudnessOn = (() => { try { return JSON.parse(localStorage.getItem('mp_prefs') || '{}').loudness !== false; } catch { return true; } })();
 let _startInFlight = 0;        // token of a song that is loading/starting, else 0
 let _autoAdvancedFor = '';     // src of the song whose follow-up has already been started
 let _preloadedFor = '';        // src of the song whose follow-up is already buffered on the standby deck
@@ -4719,11 +4729,14 @@ function initAudio() {
     // while each element's own volume stays at the listener's volume setting.
     sourceNode = audioCtx.createGain();
     for (const el of DECKS) {
-      const g = audioCtx.createGain();
-      audioCtx.createMediaElementSource(el).connect(g);
+      const g = audioCtx.createGain(), n = audioCtx.createGain();
+      audioCtx.createMediaElementSource(el).connect(n);
+      n.connect(g);
       g.connect(sourceNode);
       deckGain.set(el, g);
+      deckNorm.set(el, n);
     }
+    for (const el of DECKS) if (el._loudId != null) applyLoudness(el, el._loudId);
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.82;
@@ -5409,7 +5422,7 @@ window.__nebulaDebug = {
   get fluid() { return { wx: fluid.wx, sx: fluid.sx, sy: fluid.sy, ripple: fluid.ripple }; },
   get animeFrame() { return anime.animFrame; }, get tempoLocked() { return tempoEst.bpm > 0 && !tempo.awaiting; },
   // Both decks: which is current, where it is, and its fade gain right now.
-  get decks() { return DECKS.map(el => ({ current: el === audio, playing: !el.paused && !el.ended, t: +el.currentTime.toFixed(2), gain: +(deckGain.get(el)?.gain.value ?? el._level ?? 1).toFixed(3) })); },
+  get decks() { return DECKS.map(el => ({ current: el === audio, playing: !el.paused && !el.ended, t: +el.currentTime.toFixed(2), gain: +(deckGain.get(el)?.gain.value ?? el._level ?? 1).toFixed(3), norm: +(deckNorm.get(el)?.gain.value ?? 1).toFixed(3), loudId: el._loudId ?? null })); },
 };
 function animate() {
   requestAnimationFrame(animate);
@@ -6127,6 +6140,7 @@ function loadSongUrl(id) {
     { path: `/song/url?id=${id}&br=128000`, fallback: { label: '普通', low: true, note: '网易云这次没有提供高音质，当前为 128k' } },
   ].map(q => ({ quality: q.fallback, run: async () => {
     const item = (await api(q.path)).data?.[0];
+    if (item?.url) { const loud = loudnessOf(item); if (loud) loudById.set(String(id), loud); else loudById.delete(String(id)); }
     // The badge shows the level NetEase actually sent (a non-VIP 无损 request comes back as 320k).
     return item?.url ? { url: item.url, trial: !!item.freeTrialInfo, ...(q.fallback ? {} : { quality: qualityOf(item, q.level) }) } : null;
   } }))));
@@ -7534,6 +7548,18 @@ function applyVolume() {
     slider.setAttribute('aria-valuetext', pct ? `${pct}%` : '静音');
   }
 }
+// The deck's loudness match for the song it now holds; `ramp` eases a change
+// on a playing deck (the toggle), a deck that is about to start jumps.
+function applyLoudness(el, id, ramp = 0) {
+  el._loudId = id;
+  const n = deckNorm.get(el);
+  if (!n) return;
+  const v = matchGain(id == null ? null : loudById.get(String(id)), { on: loudnessOn });
+  const t = audioCtx.currentTime;
+  n.gain.cancelScheduledValues(t);
+  if (ramp > 0) { n.gain.setValueAtTime(n.gain.value, t); n.gain.linearRampToValueAtTime(v, t + ramp); }
+  else n.gain.setValueAtTime(v, t);
+}
 function stopDeck(el) {
   setDeckLevel(el, 0);
   el.pause();
@@ -7709,6 +7735,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     if (incoming.src !== urlData) incoming.src = urlData;   // already buffered when preloaded
     else if (incoming.error) incoming.load();               // the same link failed earlier (offline): load it afresh
     else if (incoming.currentTime > 0) incoming.currentTime = 0;
+    applyLoudness(incoming, songId);
     incoming.defaultPlaybackRate = incoming.playbackRate = playSpeed.rate;
     incoming.preservesPitch = !playSpeed.pitch;
     // Reopening the app: start where the song was left, instead of playing the
@@ -8550,7 +8577,7 @@ function savePrefs() {
     theme: state.theme, volume: state.volume,
     visualMode: state.visualMode,
     speed: playSpeed.rate, speedPitch: playSpeed.pitch,
-    eq: eq.id, eqCustom: eq.custom, quality: audioQuality,
+    eq: eq.id, eqCustom: eq.custom, quality: audioQuality, loudness: loudnessOn,
   }));
 }
 
@@ -8594,6 +8621,12 @@ function applySpeed(rate, { silent = false, pitch = playSpeed.pitch } = {}) {
       const r = btn.getBoundingClientRect();
       panel.style.left = Math.max(8, Math.min(window.innerWidth - panel.offsetWidth - 8, r.left + r.width / 2 - panel.offsetWidth / 2)) + 'px';
     }
+  });
+  document.getElementById('loudness-box').checked = loudnessOn;
+  document.getElementById('loudness-box').addEventListener('change', (e) => {
+    loudnessOn = e.target.checked;
+    for (const el of DECKS) if (el._loudId != null) applyLoudness(el, el._loudId, 0.4);
+    savePrefs();
   });
   document.getElementById('speed-pitch-box').addEventListener('change', (e) => { applySpeed(playSpeed.rate, { silent: true, pitch: e.target.checked }); savePrefs(); });
   document.addEventListener('click', (e) => { if (!panel.classList.contains('hidden') && !panel.contains(e.target) && e.target !== btn) panel.classList.add('hidden'); });

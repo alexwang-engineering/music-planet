@@ -114,6 +114,7 @@ warning. To update later: `git pull && npm run install:mac`.
   ![音效](docs/media/equalizer.png)
 - **System media controls.** Media keys, AirPods, macOS Now Playing / Control Center and the Windows media overlay can play, pause, skip, drag the progress bar and jump ⏪ / ⏩ (10 s, or whatever the system asks for). The system progress bar stays in step after seeks, speed changes and pauses.
 - **音质.** The same popover chooses the level asked for first: 极高 (320k, the default), 无损 (FLAC) or Hi-Res. 无损 and Hi-Res need a NetEase 黑胶 VIP; without one NetEase sends 320k instead, and the badge by the time always shows what actually arrived. A change applies from the next song.
+- **音量均衡.** On by default, in the same popover. NetEase measures each song's loudness (a ReplayGain-style `gain`); songs mastered louder than the reference (-8 dB) are turned down to it, by at most 12 dB, so a playlist of old and new masters plays at an even level. Quiet songs are never boosted, and songs NetEase hasn't measured play as they are. Turning it off takes effect at once.
 
   ![音质 in the speed popover](docs/media/audio-quality.jpg)
 
