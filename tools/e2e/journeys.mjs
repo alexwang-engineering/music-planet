@@ -1,7 +1,8 @@
 // Everyday journeys through the player, logged in against a NetEase stand-in
 // (tools/e2e/stub-api.mjs): the library, opening a playlist and playing from it,
-// lyrics, the song menu, search, comments and the shortcut sheet. Fails on a step
-// that does not happen, on any page error, and on a console error.
+// lyrics, the song menu, search, comments, the shortcut sheet, the queue, 每日推荐
+// and 私人 FM. Fails on a step that does not happen, on any page error, and on a
+// console error.
 //
 // Unit tests cannot see the page, and axe only reads it: these catch the code that
 // is there but no longer runs (a handler that lost its place, a shortcut row that
@@ -182,6 +183,45 @@ await step('下一首 then 上一首 while the next song loads goes back', async
   const now = await page.evaluate(() => document.getElementById('bar-title').textContent.trim())
   await page.unrouteAll()
   if (now !== name) throw new Error(`the player shows 「${now}」, expected 「${name}」 again`)
+})
+
+await step('A song leaves the queue and 撤销 brings it back', async () => {
+  await page.evaluate(() => { if (document.getElementById('queue-panel').classList.contains('hidden')) document.getElementById('btn-queue').click() })
+  await until(() => document.querySelectorAll('#queue-list .queue-row').length > 2)
+  const before = await page.evaluate(() => [...document.querySelectorAll('#queue-list .q-name')].map(n => n.textContent.trim()))
+  await page.evaluate(() => [...document.querySelectorAll('#queue-list .queue-row')].at(-1).querySelector('.q-remove').click())
+  await until(n => document.querySelectorAll('#queue-list .queue-row').length === n - 1, before.length)
+  await press('#toast .toast-action')
+  await until(n => document.querySelectorAll('#queue-list .queue-row').length === n, before.length)
+  const after = await page.evaluate(() => [...document.querySelectorAll('#queue-list .q-name')].map(n => n.textContent.trim()))
+  if (after.join() !== before.join()) throw new Error('the queue after 撤销 is not the queue before')
+  await press('#btn-queue')
+})
+
+await step('为你推荐: 每日推荐 opens and plays', async () => {
+  await press('#tab-discover')
+  await until(() => document.querySelector('#discover-wrap .daily-row') && document.querySelectorAll('#discover-wrap .rec-tile:not(.skeleton)').length >= 2)
+  await page.evaluate(() => document.querySelector('#discover-wrap .daily-row .row-open').click())
+  await until(() => document.querySelectorAll('#discover-wrap #pl-rows .song-item').length === 30)
+  const first = await page.evaluate(() => document.querySelector('#discover-wrap #pl-rows .song-item .song-name').textContent.trim())
+  await press('#discover-wrap #pl-rows .song-item')
+  await until(n => document.getElementById('bar-title')?.textContent.trim() === n, first)
+  await press('#pl-back')
+})
+
+await step('私人 FM plays on, and 下一首 tops it up', async () => {
+  await until(() => document.querySelector('#discover-wrap .fm-card .fm-play'))
+  await press('#discover-wrap .fm-card .fm-play')
+  await until(() => document.body.classList.contains('body-playing') && document.querySelector('.fm-card .fm-title')?.textContent.trim() === document.getElementById('bar-title').textContent.trim())
+  const seen = new Set([await text('#bar-title')])
+  // Three songs come at a time: the fourth 下一首 needs more from NetEase.
+  for (let i = 0; i < 4; i++) {
+    const was = await text('#bar-title')
+    await press('#btn-next')
+    await until(w => { const t = document.getElementById('bar-title').textContent.trim(); return t && t !== w }, was)
+    seen.add(await text('#bar-title'))
+  }
+  if (seen.size < 5) throw new Error(`FM played ${[...seen].join(' / ')}: expected 5 different songs`)
 })
 
 await step('No page or console errors', async () => {

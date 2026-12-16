@@ -456,10 +456,11 @@ node tools/e2e/journeys.mjs   # everyday use, logged in against a NetEase stand-
 
 The journeys start [`tools/e2e/stub-api.mjs`](tools/e2e/stub-api.mjs), a small
 local stand-in for the NetEase API with one account, its playlists, songs,
-lyrics, search and comments, and walk through the library, playing a playlist,
-lyrics, the song menu, search, comments, the shortcut sheet, play/pause and
-pausing a song that is still loading. A step that does not happen, a page error
-or a console error fails the run.
+lyrics, search, comments, 每日推荐 and 私人 FM, and walk through the library, playing
+a playlist, lyrics, the song menu, search, comments, the shortcut sheet,
+play/pause, pausing a song that is still loading, editing the queue (and 撤销),
+每日推荐 and 私人 FM. A step that does not happen, a page error or a console error
+fails the run.
 
 ## Dependencies
 
