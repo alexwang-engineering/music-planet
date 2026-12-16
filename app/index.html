@@ -2473,6 +2473,10 @@
   .simi-artists .rec-cover, .simi-artists .rec-cover img { border-radius: 50%; }
   .rec-grid.simi-artists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
   .simi-artists .rec-name { text-align: center; font-size: 12px; }
+  .search-pl-row.search-ar-row { grid-auto-columns: 92px; }
+  .search-ar-row .rec-cover, .search-ar-row .rec-cover img { border-radius: 50%; }
+  .search-ar-row .rec-cover { display: grid; place-items: center; color: var(--ink-3); }
+  .search-ar-row .rec-name, .search-ar-row .album-meta { text-align: center; }
   .album-meta { margin-top: 2px; font-size: 11px; color: var(--ink-3); }
   .follow-tile { background: linear-gradient(135deg, #f472b6, #a855f7); }
   .song-item.lyric-hit { height: auto; min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
@@ -3084,7 +3088,7 @@ import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { followTarget, fetchSublist, fetchSublistItems, shapeFollowed, followedCount, followLabels, followResult, followPath, sublistRoute, programSongs } from './follows.js';
 import { FramePacer } from './frame-pacer.js';
 import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js';
-import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro } from './search-extras.js';
+import { pickArtist, searchArtists, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro } from './search-extras.js';
 import { songFacts } from './song-info.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
@@ -10066,15 +10070,18 @@ function playFromLyricLine(songs, i, line) {
 async function searchExtras(q) {
   const kw = encodeURIComponent(q);
   const [ar, pl, ly, alb, dj] = await Promise.allSettled([
-    api(`/cloudsearch?keywords=${kw}&limit=3&type=100`),
+    api(`/cloudsearch?keywords=${kw}&limit=10&type=100`),
     api(`/cloudsearch?keywords=${kw}&limit=6&type=1000`),
     // A phrase may be a line you remember: ask which songs sing it.
     looksLikeLyric(q) ? api(`/cloudsearch?keywords=${kw}&limit=10&type=1006`) : Promise.resolve(null),
     api(`/cloudsearch?keywords=${kw}&limit=12&type=10`),
     api(`/cloudsearch?keywords=${kw}&limit=6&type=1009`),
   ]);
+  const artistsFound = ar.status === 'fulfilled' ? ar.value?.result?.artists : [];
+  const artist = pickArtist(q, artistsFound);
   return {
-    artist: ar.status === 'fulfilled' ? pickArtist(q, ar.value?.result?.artists) : null,
+    artist,
+    artists: searchArtists(q, artistsFound, artist?.id),
     playlists: pl.status === 'fulfilled' ? shapePlaylists(pl.value?.result?.playlists) : [],
     lyrics: ly.status === 'fulfilled' ? lyricHits(ly.value, q) : [],
     albums: alb.status === 'fulfilled' ? shapeAlbums(alb.value?.result?.albums, q) : [],
@@ -10124,12 +10131,12 @@ function showSearchResults() {
   const wrap = document.getElementById('playlist-wrap');
   const r = _lastSearch;
   if (!r) return;
-  const { artist, playlists = [], lyrics = [], albums = [], podcasts = [] } = r.extras || {};
-  if (!r.songs.length && !artist && !playlists.length && !lyrics.length && !albums.length && !podcasts.length) {
+  const { artist, artists = [], playlists = [], lyrics = [], albums = [], podcasts = [] } = r.extras || {};
+  if (!r.songs.length && !artist && !artists.length && !playlists.length && !lyrics.length && !albums.length && !podcasts.length) {
     wrap.innerHTML = `<div id="empty-state"><span style="color:rgba(255,255,255,0.35);font-size:13px">没有找到 "${escHtml(r.q)}"</span></div>`;
     return;
   }
-  if (r.songs.length) { renderPlaylist(r.songs, artist || playlists.length || lyrics.length || albums.length || podcasts.length ? '单曲' : '搜索结果'); appendSearchMore(wrap, r); }
+  if (r.songs.length) { renderPlaylist(r.songs, artist || artists.length || playlists.length || lyrics.length || albums.length || podcasts.length ? '单曲' : '搜索结果'); appendSearchMore(wrap, r); }
   else wrap.innerHTML = '';
   const top = document.createDocumentFragment();
   if (artist) {
@@ -10147,6 +10154,33 @@ function showSearchResults() {
     const open = (playNow) => openArtist(artist.id, artist.name, pic).then(() => { if (playNow && plView.id === 'artist-' + artist.id && plView.shown.length) playFromBrowse(plView.shown, 0); });
     card.addEventListener('click', (e) => open(!!e.target.closest('.artist-play')));
     top.appendChild(card);
+  }
+  if (artists.length) {
+    // 歌手: other artists whose name holds the search (周 → 周杰伦, 周深, 周华健…), round
+    // pictures in a sideways row; each opens the artist's page here.
+    const label = document.createElement('div');
+    label.className = 'section-label';
+    label.id = 'search-ar-label';
+    label.textContent = artist ? '相关歌手' : '歌手';
+    top.appendChild(label);
+    const row = document.createElement('div');
+    row.className = 'search-pl-row search-ar-row';
+    row.setAttribute('role', 'list');
+    row.setAttribute('aria-labelledby', 'search-ar-label');
+    for (const a of artists) {
+      const tile = document.createElement('div');
+      tile.className = 'rec-tile';
+      tile.setAttribute('role', 'listitem'); tile.tabIndex = 0;
+      tile.setAttribute('aria-label', `歌手 ${a.name}${a.sub ? `（${a.sub}）` : ''}`);
+      tile.innerHTML = `
+        <div class="rec-cover">${a.pic ? `<img src="${escHtml(a.pic)}?param=200y200" alt="" loading="lazy">` : '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'}</div>
+        <div class="rec-name">${escHtml(a.name)}</div>${a.sub ? `<div class="album-meta">${escHtml(a.sub)}</div>` : ''}`;
+      const open = () => openArtist(a.id, a.name, a.pic);
+      tile.addEventListener('click', open);
+      tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+      row.appendChild(tile);
+    }
+    top.appendChild(row);
   }
   if (lyrics.length) {
     // 歌词里有…: the line that matched under each song; playing one starts at that line.

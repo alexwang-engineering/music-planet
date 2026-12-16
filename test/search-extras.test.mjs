@@ -102,3 +102,22 @@ test('shapeSimilarArtists: picks, without the artist itself or repeats', async (
   const many = { code: 200, artists: Array.from({ length: 50 }, (_, i) => ({ id: i + 10, name: 'a' + i })) };
   assert.equal(shapeSimilarArtists(many, 1).length, 30);
 });
+
+import { searchArtists } from '../app/search-extras.js';
+
+test('searchArtists keeps artists named like the search, minus the top hit', () => {
+  const list = [
+    { id: 1, name: '周杰伦', alias: ['Jay Chou'], img1v1Url: 'a.jpg' },
+    { id: 2, name: '周深', alias: [] },
+    { id: 3, name: '五月天' },                      // NetEase padding: no 周 in it
+    { id: 4, name: '周华健', trans: 'Wakin Chau' },
+    { id: 2, name: '周深' },                        // repeated
+  ];
+  assert.deepEqual(searchArtists('周', list, 1).map(a => [a.id, a.sub]), [[2, ''], [4, 'Wakin Chau']]);
+  assert.deepEqual(searchArtists('周', list).map(a => a.id), [1, 2, 4]);
+  assert.equal(searchArtists('周', list)[0].pic, 'a.jpg');
+  assert.deepEqual(searchArtists('jay', list).map(a => a.id), [1]);        // by alias
+  assert.deepEqual(searchArtists('周深 大鱼', list).map(a => a.id), [2]);   // the query holds the name
+  assert.deepEqual(searchArtists('', list), []);
+  assert.equal(searchArtists('周', list, null, 2).length, 2);
+});
