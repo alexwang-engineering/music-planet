@@ -65,6 +65,18 @@ const queueNames = () => page.evaluate(() => {
   return names
 })
 
+// A slow network: each song takes 0.7 s to arrive. (A fresh address per song, so
+// the browser has nothing of it cached.)
+async function slowSongs() {
+  await page.route(/\/song\/url/, async r => {
+    const res = await r.fetch()
+    const body = await res.json()
+    for (const d of body.data || []) if (d.url) d.url += `?slow=${Date.now()}`
+    await r.fulfill({ response: res, json: body })
+  })
+  await page.route(/\.mp3\?slow=/, async r => { await new Promise(res => setTimeout(res, 700)); await r.continue() })
+}
+
 await page.goto(stub.appUrl)
 
 await step('我的歌单 lists the account\'s playlists', async () => {
@@ -135,14 +147,7 @@ await step('Space pauses and plays', async () => {
 
 await step('Pausing a song while it loads keeps it, paused', async () => {
   // A slow network: the song takes a moment to arrive, and 暂停 comes first.
-  // (A fresh address per song, so the browser has nothing of it cached.)
-  await page.route(/\/song\/url/, async r => {
-    const res = await r.fetch()
-    const body = await res.json()
-    for (const d of body.data || []) if (d.url) d.url += `?slow=${Date.now()}`
-    await r.fulfill({ response: res, json: body })
-  })
-  await page.route(/\.mp3\?slow=/, async r => { await new Promise(res => setTimeout(res, 700)); await r.continue() })
+  await slowSongs()
   await page.evaluate(() => document.querySelector('[aria-label="返回"], #pl-back')?.click())
   await page.evaluate(() => document.getElementById('tab-mylist').click())
   await page.evaluate(() => [...document.querySelectorAll('#mylist-wrap .my-playlist-item')].find(r => r.textContent.includes('深夜开车')).click())
@@ -158,6 +163,25 @@ await step('Pausing a song while it loads keeps it, paused', async () => {
   const now = await page.evaluate(() => ({ title: document.getElementById('bar-title').textContent.trim(), playing: document.body.classList.contains('body-playing') }))
   if (now.title !== name || now.playing) throw new Error(`after 暂停 the player shows 「${now.title}」${now.playing ? ', playing' : ''}; expected 「${name}」, paused`)
   await page.unroute(/\.mp3$/)
+})
+
+await step('下一首 then 上一首 while the next song loads goes back', async () => {
+  await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item')[2].click())
+  await until(() => document.body.classList.contains('body-playing') && !document.getElementById('audio').paused)
+  const name = await page.evaluate(() => {
+    const el = document.getElementById('audio')
+    el.currentTime = 10   // well into the song, where 上一首 alone would restart it
+    return document.getElementById('bar-title').textContent.trim()
+  })
+  await slowSongs()
+  await page.evaluate(() => {
+    document.getElementById('btn-next').click()
+    setTimeout(() => document.getElementById('btn-prev').click(), 150)
+  })
+  await page.waitForTimeout(2000)
+  const now = await page.evaluate(() => document.getElementById('bar-title').textContent.trim())
+  await page.unrouteAll()
+  if (now !== name) throw new Error(`the player shows 「${now}」, expected 「${name}」 again`)
 })
 
 await step('No page or console errors', async () => {
