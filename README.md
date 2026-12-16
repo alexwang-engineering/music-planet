@@ -63,7 +63,7 @@ warning. To update later: `git pull && npm run install:mac`.
 - **为你推荐** (a tab next to 我的歌单, once logged in): 私人 FM that plays on and on in your taste, with 不喜欢 to skip a song and steer it (FM picks up again after a restart); 每日推荐 in the same browser as your playlists (search, sort, shuffle, and NetEase's reason for each pick); and today's recommended playlists. Hearts now match your account, so songs liked on your phone show as liked here too.
 
   ![为你推荐: 私人 FM (left) and 每日推荐 (right)](docs/media/for-you.jpg)
-- **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), 从「歌单」删除 when you are browsing one of your own playlists (with 撤销 in the notice that follows), 相似的歌 (NetEase's songs like it, opened like a playlist), the song's album, its artists' top songs, 歌曲信息 and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.)
+- **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), 从「歌单」删除 when you are browsing one of your own playlists (with 撤销 in the notice that follows), 相似的歌 (NetEase's songs like it, opened like a playlist, with a row of playlists that include the song above them), the song's album, its artists' top songs, 歌曲信息 and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.)
 
   ![The song menu, and 收藏到歌单](docs/media/song-menu.jpg)
 
