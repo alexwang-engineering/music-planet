@@ -10678,6 +10678,7 @@ function renderPlaylistList() {
     const div = document.createElement('div');
     div.className = 'my-playlist-item' + (resume ? ' resume' : '');
     div.setAttribute('role', 'button'); div.tabIndex = 0;
+    div.dataset.pid = pl.id;   // found again after a redraw (its count line changes)
     const coverUrl = pl.coverImgUrl || '';
     const cached = playlistStore.isFresh(pl.id, playlistStamp(pl));
     div.innerHTML = `
@@ -10981,8 +10982,34 @@ async function toggleOtherFollow(btn, { kind, id }, name) {
   if (on) follows[kind].add(id); else follows[kind].delete(id);
   if (btn.isConnected) { showOtherFollow(btn, kind, on); btn.focus({ preventScroll: true }); }
 }
+// Keyboard focus across page changes. Opening a page replaces the list that held what was
+// pressed, which used to drop focus to the page itself (Tab then started from the top):
+// it now goes to the page's back arrow, and back puts it on what opened the page.
+const textKey = el => (el.textContent || '').trim().replace(/\s+/g, ' ');
+function focusKey(el) {
+  if (!el || el === document.body || !el.closest?.('#left-panel')) return null;
+  return { cls: el.className, kind: String(el.className).split(' ')[0], pid: el.dataset?.pid ?? null, text: textKey(el) };
+}
+// The best match for a focus key: same id (or else same text), same classes before same kind.
+function findByKey(key) {
+  const all = [...document.querySelectorAll('#left-panel [tabindex], #left-panel button')].filter(e => e.offsetParent && e.classList.contains(key.kind));
+  const same = key.pid != null ? all.filter(e => e.dataset.pid === key.pid) : all.filter(e => textKey(e) === key.text);
+  return same.find(e => e.className === key.cls) || same[0] || null;
+}
+function restorePageFocus(key, tries = 30) {
+  if (!key) return;
+  const tick = () => {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.id !== 'pl-back') return;   // focus is somewhere on purpose
+    const el = key.kind ? findByKey(key) : null;
+    if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); return; }
+    if (--tries > 0) setTimeout(tick, 50);   // the list may still be drawing
+  };
+  tick();
+}
 async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const host = opts.host || 'mylist';
+  const opener = focusKey(document.activeElement);
   // Only one playlist is open at a time: close one open in the other tab first (the ids are shared).
   if (plView.id != null && plView.host !== host) {
     if (plView.host === 'mylist') { plView.host = 'mylist'; renderPlaylistList(); }
@@ -11060,7 +11087,12 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     e.stopPropagation();   // the window click would close the menu at once
     showPlaylistMenu(e.currentTarget, { id: playlistId, name: plView.name || playlistName }, { fromKeyboard: e.detail === 0 });
   });
-  head.querySelector('#pl-back').addEventListener('click', () => opts.back ? opts.back() : (host === 'mylist' ? renderPlaylistList() : host === 'search' ? leaveSearchHost() : renderDiscover()));
+  head.querySelector('#pl-back').addEventListener('click', () => {
+    if (opts.back) opts.back(); else if (host === 'mylist') renderPlaylistList(); else if (host === 'search') leaveSearchHost(); else renderDiscover();
+    restorePageFocus(opener);
+  });
+  // What was pressed went away with the old list: focus starts at the back arrow.
+  if (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected) head.querySelector('#pl-back').focus({ preventScroll: true });
   head.querySelector('#pl-heart')?.addEventListener('click', () => startHeartbeat(playlistId));
   const followBtn = head.querySelector('#pl-follow');
   if (followBtn && followOther) {
