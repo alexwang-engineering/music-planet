@@ -86,3 +86,41 @@ export function curvePath(gains, w, h, range = 7, steps = 60) {
   }
   return 'M' + pts.join(' L');
 }
+
+// 自定义: the listener's own five gains, tweaked from wherever they started.
+export const CUSTOM_ID = 'custom';
+export const CUSTOM_RANGE = 12;   // ±dB per band
+
+/** Five finite gains within ±12 dB, in half-dB steps; anything else counts as 0. */
+export function cleanGains(gains) {
+  return EQ_BANDS.map((_, i) => {
+    const g = Number(Array.isArray(gains) ? gains[i] : 0);
+    if (!Number.isFinite(g)) return 0;
+    return Math.round(Math.max(-CUSTOM_RANGE, Math.min(CUSTOM_RANGE, g)) * 2) / 2;
+  });
+}
+
+const fmtDb = g => (g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g);
+/** A preset-shaped object for custom gains, with a hint naming the bands that moved. */
+export function customPreset(gains) {
+  const g = cleanGains(gains);
+  const moved = EQ_BANDS.map((b, i) => (g[i] ? `${b.label} ${fmtDb(g[i])}` : '')).filter(Boolean);
+  return { id: CUSTOM_ID, label: '自定义', gains: g, hint: moved.length ? moved.join(' · ') : '五段都在 0' };
+}
+
+/** The preset for an id, custom included. */
+export function eqPreset(id, custom) {
+  return id === CUSTOM_ID ? customPreset(custom) : presetById(id);
+}
+
+/** The dB range the curve shows: ±7, wider when a custom band goes further. */
+export function curveRange(gains) {
+  const top = Math.max(0, ...cleanGains(gains).map(Math.abs));
+  return Math.max(7, Math.ceil(top) + 1);
+}
+
+/** How a band reads aloud and on screen: "80 Hz +3 dB". */
+export function bandText(i, gain) {
+  const b = EQ_BANDS[i];
+  return `${b.label.endsWith('k') ? b.label.replace('k', ' kHz') : b.label + ' Hz'} ${fmtDb(gain) || '0'} dB`;
+}

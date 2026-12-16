@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, responseDb, curvePath } from '../app/equalizer.js';
+import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, responseDb, curvePath, cleanGains, customPreset, eqPreset, curveRange, bandText, CUSTOM_ID } from '../app/equalizer.js';
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a.toFixed(2)} vs ${b}`);
 
@@ -43,4 +43,32 @@ test('curvePath spans the box and stays inside it', () => {
   assert.ok(pts.every(([, y]) => y >= 0 && y <= 60));
   const flat = curvePath([0, 0, 0, 0, 0], 240, 60).slice(1).split(' L').map(p => Number(p.split(',')[1]));
   assert.ok(flat.every(y => y === 30));
+});
+
+test('custom gains are clamped to ±12 dB in half-dB steps, five of them', () => {
+  assert.deepEqual(cleanGains([3.26, -20, 'x', null]), [3.5, -12, 0, 0, 0]);
+  assert.deepEqual(cleanGains(undefined), [0, 0, 0, 0, 0]);
+  assert.deepEqual(cleanGains([1, 2, 3, 4, 5, 6]), [1, 2, 3, 4, 5]);
+});
+
+test('the custom preset names the bands that moved, and eqPreset finds it', () => {
+  const p = customPreset([3, 0, 0, -2.5, 0]);
+  assert.equal(p.id, CUSTOM_ID); assert.equal(p.label, '自定义');
+  assert.equal(p.hint, '80 +3 · 3.5k −2.5');
+  assert.equal(customPreset([]).hint, '五段都在 0');
+  assert.deepEqual(eqPreset(CUSTOM_ID, [1, 1, 1, 1, 1]).gains, [1, 1, 1, 1, 1]);
+  assert.equal(eqPreset('bass').id, 'bass');
+  assert.equal(eqPreset('nope').id, 'flat');
+});
+
+test('the curve widens past ±7 dB only when a band does', () => {
+  assert.equal(curveRange([6, 0, 0, 0, 0]), 7);
+  assert.equal(curveRange([0, -10, 0, 0, 0]), 11);
+  assert.equal(curveRange([12, 0, 0, 0, 0]), 13);
+});
+
+test('band text reads like a spec', () => {
+  assert.equal(bandText(0, 3), '80 Hz +3 dB');
+  assert.equal(bandText(3, -2.5), '3.5 kHz −2.5 dB');
+  assert.equal(bandText(4, 0), '10 kHz 0 dB');
 });
