@@ -10385,6 +10385,10 @@ function offerHandoff(remote) {
     if (shuffling()) shuffleOrder.playNext(c.song.id);
     playIndex(state.currentIndex + 1);
   }, { ms: 12000 });
+  // Starting a song here answers the offer too: it goes then, not 12 s later.
+  const offer = document.getElementById('toast').firstChild;
+  const drop = () => { const t = document.getElementById('toast'); if (t.firstChild === offer) t.classList.remove('show', 'has-action'); };
+  for (const el of DECKS) el.addEventListener('playing', drop, { once: true });
 }
 // 清除 asks once more in place ("确定清除？") instead of a dialog; it only hides what was
 // played up to now, here and on NetEase's record, which this app cannot edit.
