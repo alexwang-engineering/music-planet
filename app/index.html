@@ -3004,6 +3004,7 @@ import { ListenClock } from './scrobble.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { followTarget, fetchSublist, followLabels, followResult } from './follows.js';
 import { FramePacer } from './frame-pacer.js';
+import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js';
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
@@ -4899,6 +4900,7 @@ const VIZ_DEFAULTS = {
   camera:    1,    // 镜头晃动
   scene:     1,    // 环境联动 — rings/comets/nebula/halo strike coupling
   xfade:     5,    // 歌曲衔接 — seconds two songs overlap at the end (0 = no overlap, no gap)
+  skipSilence: 1,  // 跳过结尾静音 — move on when a song's last 40 s go silent (app/tail-silence.js)
 };
 const VIZ = Object.assign({}, VIZ_DEFAULTS, (() => {
   try { return JSON.parse(localStorage.getItem('mp_viz') || '{}'); } catch { return {}; }
@@ -7840,10 +7842,14 @@ onDeck('pause', () => {
 function maybeAutoAdvance() {
   if (!audio.src || _autoAdvancedFor === audio.src || _startInFlight || _offlineHold || sleepAtSongEnd()) return;
   const hasNext = state.playlist.length > 0 && (state.shuffle || state.repeat === 1 || state.currentIndex < state.playlist.length - 1);
-  const overlap = autoAdvanceNow({
+  let overlap = autoAdvanceNow({
     paused: audio.paused, duration: audio.duration, currentTime: audio.currentTime, rate: audio.playbackRate,
     overlap: VIZ.xfade, repeatOne: state.repeat === 2, hasNext, alreadyFor: false,
   });
+  if (!overlap && hasNext && state.repeat !== 2 && tailIsSilent()) {
+    overlap = 0.4;   // the outgoing song is silent: a short fade only hides the click
+    showToast('结尾是静音，直接下一首（调节器里可关）');
+  }
   if (!overlap) {
     // ~15 s before the end, buffer the next song on the standby deck so it can
     // start the instant it is needed (shuffle decides its next song early for this).
@@ -7867,6 +7873,23 @@ function maybeAutoAdvance() {
   if (next !== -1) playIndex(next, 0, { overlap });
 }
 onDeck('timeupdate', maybeAutoAdvance);   // also runs each frame in animate()
+
+// 跳过结尾静音: in a song's last 40 s, read the mix's level (before the volume, EQ and
+// compressor) and say when it has been silent for 3 s. Only the playing deck sounds then.
+const tailSilence = new TailSilence();
+let _tailBuf = null, _tailReadAt = 0;
+function tailIsSilent() {
+  // Muted or nearly: the level says nothing about the music, so never skip on it.
+  if (!VIZ.skipSilence || !analyser || audio.paused || audio.muted || state.volume < 0.02) return false;
+  const at = { currentTime: audio.currentTime, duration: audio.duration, rate: audio.playbackRate };
+  if (!inTail(at)) { tailSilence.update({ key: audio.src, now: 0, ...at, db: 0 }); return false; }
+  const now = performance.now() / 1000;
+  if (now - _tailReadAt < 0.1) return false;   // ten readings a second are plenty
+  _tailReadAt = now;
+  _tailBuf ||= new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(_tailBuf);
+  return tailSilence.update({ key: audio.src, now, ...at, db: rmsDb(_tailBuf), threshold: silenceThreshold(state.volume), playing: true });
+}
 
 onDeck('ended', () => {
   if (sleepAtSongEnd()) { sleepAfterSong(); return; }
@@ -8332,6 +8355,7 @@ const TUNER_ROWS = [
   { key: 'sparks',    label: '鼓点火花', hint: '重拍时从星球表面迸出的火花', min: 0, max: 2, step: 0.05 },
   { group: '播放' },
   { key: 'xfade',     label: '歌曲衔接', hint: '一首歌快结束时，下一首提前进来、两首重叠的秒数；0 = 不重叠但也不留空白', min: 0, max: 12, step: 1, fmt: v => (v > 0 ? v + ' 秒' : '无缝') },
+  { key: 'skipSilence', label: '跳过结尾静音', hint: '歌曲最后 40 秒里如果安静超过 3 秒（很多歌结尾有长段空白或隐藏曲目），直接进入下一首', min: 0, max: 1, step: 1, fmt: v => (v ? '开' : '关') },
   { group: '环境' },
   { key: 'scene',     label: '环境联动', hint: '轨道环、彗星、星云跟着星球一起膨胀的程度', min: 0, max: 2, step: 0.05 },
 ];
@@ -8341,7 +8365,7 @@ const VIZ_PRESETS = {
   standard: {},
   intense:  { beat: 1.5, ring: 1.5, groove: 1.6, spike: 1.4, radius: 1.2, glow: 1.4, spectrum: 1.5, sparks: 1.8, camera: 1.4, scene: 1.4, sens: 1.15 },
 };
-function presetValues(name) { return Object.assign({}, VIZ_DEFAULTS, VIZ_PRESETS[name], { syncMs: VIZ.syncMs, xfade: VIZ.xfade }); }
+function presetValues(name) { return Object.assign({}, VIZ_DEFAULTS, VIZ_PRESETS[name], { syncMs: VIZ.syncMs, xfade: VIZ.xfade, skipSilence: VIZ.skipSilence }); }
 function markActivePreset() {
   document.querySelectorAll('.tuner-presets button').forEach(btn => {
     const want = presetValues(btn.dataset.preset);
@@ -8374,13 +8398,14 @@ function buildTunerPanel() {
     div.className = 'tuner-row';
     const val = VIZ[row.key];
     div.innerHTML = `<label title="${row.hint}">${row.label}</label>
-      <input type="range" min="${row.min}" max="${row.max}" step="${row.step}" value="${val}" aria-label="${row.label}">
+      <input type="range" min="${row.min}" max="${row.max}" step="${row.step}" value="${val}" aria-label="${row.label}" aria-valuetext="${fmt(val)}">
       <output>${fmt(val)}</output>`;
     const input = div.querySelector('input');
     const out = div.querySelector('output');
     input.addEventListener('input', () => {
       VIZ[row.key] = parseFloat(input.value);
       out.textContent = fmt(VIZ[row.key]);
+      input.setAttribute('aria-valuetext', out.textContent);
       saveViz();
       markActivePreset();
     });
@@ -8389,6 +8414,7 @@ function buildTunerPanel() {
       VIZ[row.key] = VIZ_DEFAULTS[row.key];
       input.value = VIZ[row.key];
       out.textContent = fmt(VIZ[row.key]);
+      input.setAttribute('aria-valuetext', out.textContent);
       saveViz();
       markActivePreset();
     });

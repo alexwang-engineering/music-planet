@@ -261,6 +261,12 @@ unit-tested in `test/audio-analysis.test.mjs`.
   next song is buffered on the standby deck about 15 s ahead and starts as the
   last one ends. Picking another song by hand blends over 0.7 s instead of
   fading to silence first. Pausing during a blend stops both.
+- **跳过结尾静音.** Many tracks end in long silence, or a "hidden track" after
+  it. In a song's last 40 s, once the music has been silent for 3 s, the next
+  song starts (a notice says why). The level is read before the volume, EQ and
+  compressor, and the bar moves with the volume, so a quiet setting never cuts
+  a quiet ending; muted, it never skips. Songs under a minute are left alone.
+  节奏调节器 → 跳过结尾静音 turns it off (`app/tail-silence.js`).
 - **星系 and 极光.** Two more centre-pieces (视觉模式). 星系 is a spiral of
   9,000 stars that turns steadily and swells once per kick, with bass lighting
   the core, mids the arms and highs the rim. 极光 is four curtains of light
