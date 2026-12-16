@@ -3091,7 +3091,7 @@ import { FramePacer } from './frame-pacer.js';
 import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js';
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro } from './search-extras.js';
 import { songFacts } from './song-info.js';
-import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
+import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName, pageLink } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists } from './playlists.js';
@@ -7131,7 +7131,8 @@ function showCollectMenu() {
   placeContextMenu(left, top);
   (keyboard ? ctxItems()[2] || ctxItems()[0] : null)?.focus();
 }
-// 管理歌单 (own playlists): 重命名… and 删除歌单…, from the ⋯ on the playlist's page.
+// The ⋯ on a playlist, album or artist page: 重命名… and 删除歌单… for your own playlists,
+// and 复制链接 (the music.163.com page) for any page NetEase has an address for.
 function saveUserPlaylists() {
   // Names, covers, counts and who made each, so the tab (and its two groups) still shows when NetEase is unreachable.
   try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime, userId: p.creator?.userId ?? p.userId, subscribed: !!p.subscribed, specialType: p.specialType })))); } catch (_) {}
@@ -7139,8 +7140,11 @@ function saveUserPlaylists() {
 function showPlaylistMenu(button, playlist, { fromKeyboard = false } = {}) {
   ctx.song = null; ctx.playlist = playlist; ctx.returnTo = button;
   const menu = document.getElementById('ctx-menu');
-  fillContextMenu([{ act: 'pl-rename', icon: 'edit', label: '重命名…' }, { act: 'pl-delete', icon: 'trash', label: '删除歌单…' }], playlist.name);
-  menu.setAttribute('aria-label', '管理歌单');
+  const link = pageLink(playlist.id);
+  const items = playlist.own ? [{ act: 'pl-rename', icon: 'edit', label: '重命名…' }, { act: 'pl-delete', icon: 'trash', label: '删除歌单…' }] : [];
+  if (link) items.push(...(items.length ? [{ sep: true }] : []), { act: 'pl-copylink', icon: 'copylink', label: link.label, url: link.url });
+  fillContextMenu(items, playlist.name);
+  menu.setAttribute('aria-label', playlist.own ? '管理歌单' : '更多');
   menu.classList.remove('hidden');
   const r = button.getBoundingClientRect();
   placeContextMenu(r.right - menu.offsetWidth, r.bottom + 6);
@@ -7522,6 +7526,11 @@ function renderArtistAlbums(rows, a) {
     rows.appendChild(note);
   });
 }
+async function copyPageLink(url) {
+  hideContextMenu({ restoreFocus: true });
+  try { await navigator.clipboard.writeText(url); showToast('已复制链接'); }
+  catch (_) { showToast('没能复制链接'); }
+}
 async function copySongLink(song) {
   try { await navigator.clipboard.writeText(songLink(song.id)); showToast('已复制歌曲链接'); }
   catch (_) { showToast('没能复制链接'); }
@@ -7641,6 +7650,7 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   if (btn && ctx.playlist) {
     if (btn._item.act === 'pl-rename') showRenamePlaylistForm(ctx.playlist);
     else if (btn._item.act === 'pl-delete') showDeletePlaylistForm(ctx.playlist);
+    else if (btn._item.act === 'pl-copylink') copyPageLink(btn._item.url);
     return;
   }
   if (!btn || !ctx.song) return;
@@ -11042,6 +11052,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const follow = !DEMO && sessionCookie && userUid != null ? subscriptionOf(userPlaylists, playlistId, userUid) : null;
   // 收藏 an album / 关注 an artist (pages 'album-N', 'artist-N').
   const followOther = !DEMO && sessionCookie && userUid != null ? followTarget(playlistId) : null;
+  const ownPl = host === 'mylist' && ownPlaylists(userPlaylists, userUid).some(p => String(p.id) === String(playlistId));
   const head = document.createElement('div');
   head.id = 'pl-head';
   head.innerHTML = `
@@ -11053,7 +11064,8 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
         <div class="pl-sub" id="pl-meta">${escHtml(opts.meta ?? `${pl?.trackCount ?? 0} 首`)}</div>
       </div>
       ${follow === 'none' || follow === 'subscribed' || followOther ? `<button type="button" id="pl-follow" class="pl-follow"></button>` : ''}
-      ${host === 'mylist' && ownPlaylists(userPlaylists, userUid).some(p => String(p.id) === String(playlistId)) ? `<button type="button" id="pl-more" class="pl-round" aria-label="管理歌单" aria-haspopup="menu" title="重命名或删除这个歌单">${PL_ICON.more}</button>` : ''}
+      ${ownPl ? `<button type="button" id="pl-more" class="pl-round" aria-label="管理歌单" aria-haspopup="menu" title="重命名、删除或复制链接">${PL_ICON.more}</button>`
+        : !DEMO && pageLink(playlistId) ? `<button type="button" id="pl-more" class="pl-round" aria-label="更多" aria-haspopup="menu" title="${pageLink(playlistId).label}">${PL_ICON.more}</button>` : ''}
       ${pl?.specialType === 5 && host === 'mylist' ? `<button type="button" id="pl-heart" class="pl-round pl-heart" aria-label="心动模式" title="心动模式：从你喜欢的歌出发，混入相似的新歌">${PL_ICON.heart}</button>` : ''}
     </div>
     ${opts.artist ? `<div class="pl-seg" role="tablist" aria-label="歌手">
@@ -11095,7 +11107,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   if (opts.artist) setupArtistTabs(head, rows, opts.artist);
   head.querySelector('#pl-more')?.addEventListener('click', (e) => {
     e.stopPropagation();   // the window click would close the menu at once
-    showPlaylistMenu(e.currentTarget, { id: playlistId, name: plView.name || playlistName }, { fromKeyboard: e.detail === 0 });
+    showPlaylistMenu(e.currentTarget, { id: playlistId, name: plView.name || playlistName, own: ownPl }, { fromKeyboard: e.detail === 0 });
   });
   head.querySelector('#pl-back').addEventListener('click', () => opts.back ? opts.back() : (host === 'mylist' ? renderPlaylistList() : host === 'search' ? leaveSearchHost() : renderDiscover()));
   head.querySelector('#pl-heart')?.addEventListener('click', () => startHeartbeat(playlistId));
