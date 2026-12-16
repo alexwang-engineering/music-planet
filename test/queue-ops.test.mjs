@@ -98,3 +98,12 @@ test('undoQueue puts a cleared or trimmed queue back, following the playing song
   // Nothing was playing (an empty queue stays empty after 清空).
   assert.deepEqual(undoQueue({ list: [], current: -1 }, [], [], -1), { list: [], current: -1 });
 });
+
+import { insertSongs } from '../app/queue-ops.js';
+
+test('insertSongs puts songs right after the playing one, or at the end, in order', () => {
+  assert.deepEqual(insertSongs(['a', 'b', 'c'], 0, ['x', 'y'], { next: true }), { list: ['a', 'x', 'y', 'b', 'c'], current: 0 });
+  assert.deepEqual(insertSongs(['a', 'b', 'c'], 2, ['x', 'y'], { next: true }), { list: ['a', 'b', 'c', 'x', 'y'], current: 2 });
+  assert.deepEqual(insertSongs(['a', 'b', 'c'], 1, ['x']), { list: ['a', 'b', 'c', 'x'], current: 1 });
+  assert.deepEqual(insertSongs([], -1, ['x'], { next: true }), { list: ['x'], current: -1 });
+});

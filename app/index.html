@@ -3085,9 +3085,9 @@ import { FramePacer } from './frame-pacer.js';
 import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js';
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro } from './search-extras.js';
 import { songFacts } from './song-info.js';
-import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
+import { ownPlaylists, songLink, playlistLink, playlistRowItems, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
-import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue } from './queue-ops.js';
+import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue, insertSongs } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists } from './playlists.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast } from './sleep-timer.js';
 import { ShuffleOrder } from './shuffle.js';
@@ -7224,6 +7224,87 @@ function showDeletePlaylistForm(playlist) {
   });
 }
 
+// Right-click (or the ContextMenu key / Shift+F10 on) a playlist in 我的歌单: 播放,
+// 下一首播放, 加入队列 and 复制歌单链接 without opening it; 重命名 / 删除 for your own,
+// 取消收藏 for one you follow.
+function showPlaylistRowMenu(e, pl, row) {
+  e.preventDefault();
+  const keyboard = e.button !== 2 || (e.clientX === 0 && e.clientY === 0);
+  const r = row.getBoundingClientRect();
+  ctx.song = null; ctx.queue = null; ctx.playlist = pl; ctx.returnTo = row;
+  const menu = document.getElementById('ctx-menu');
+  fillContextMenu(playlistRowItems(pl, userUid), pl.name);
+  menu.setAttribute('aria-label', `歌单「${pl.name}」`);
+  menu.classList.remove('hidden');
+  placeContextMenu(keyboard ? r.left + 24 : e.clientX, keyboard ? r.bottom - 4 : e.clientY);
+  if (keyboard) ctxItems()[0]?.focus();
+}
+// A playlist's songs without opening its page: what is remembered when it is still
+// current, otherwise from NetEase (and remembered for when it opens).
+async function playlistSongs(pl) {
+  const entry = userPlaylists.find(p => String(p.id) === String(pl.id)) || pl;
+  const stamp = playlistStamp(entry);
+  const cached = playlistStore.get(pl.id);
+  if (cached && cached.stamp === stamp) return cached.songs;
+  const slow = setTimeout(() => showToast(`正在读取「${pl.name}」…`), 600);
+  try {
+    const songs = await fetchAllTracks(async (offset, limit) =>
+      (d => withPrivileges(d.songs, d.privileges).map(slimSong))(await api(`/playlist/track/all?id=${pl.id}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
+      { total: Number(entry.trackCount) || 0 });
+    playlistStore.set(pl.id, stamp, songs);
+    return songs;
+  } finally { clearTimeout(slow); }
+}
+async function playlistRowAction(act, pl) {
+  hideContextMenu({ restoreFocus: true });
+  if (act === 'pl-link') {
+    try { await navigator.clipboard.writeText(playlistLink(pl.id)); showToast('已复制歌单链接'); }
+    catch (_) { showToast('没能复制链接'); }
+    return;
+  }
+  if (act === 'pl-unfollow') { unfollowPlaylist(pl); return; }
+  if (act !== 'pl-play' && act !== 'pl-next' && act !== 'pl-queue') return;
+  let songs;
+  try { songs = await playlistSongs(pl); }
+  catch (e) { showToast(`没能读取「${pl.name}」：${friendlyNetError(e)}`); return; }
+  // Grey (无版权) songs stay out, as with 播放全部.
+  const playable = songs.filter(s => !isOffShelf(s));
+  if (!playable.length) { showToast(`「${pl.name}」里没有能播放的歌`); return; }
+  if (act === 'pl-play' || !state.playlist.length || state.currentIndex < 0) {
+    playFromBrowse(playable, 0);
+    showToast(`正在播放「${pl.name}」（${playable.length} 首）`);
+    return;
+  }
+  setFm(false);
+  const before = { list: [...state.playlist], current: state.currentIndex };
+  const next = act === 'pl-next';
+  applyQueue(insertSongs(state.playlist, state.currentIndex, playable, { next }));
+  // In 随机播放 the playlist's first song still comes next.
+  if (next && shuffling()) for (const s of [...playable].reverse()) shuffleOrder.playNext(s.id);
+  offerQueueUndo(next ? `「${pl.name}」的 ${playable.length} 首歌接在这首之后` : `已把「${pl.name}」的 ${playable.length} 首歌加入队列`, before);
+}
+// 取消收藏 a playlist you follow: it leaves 我的歌单 at once; NetEase's refusal puts it back.
+async function unfollowPlaylist(pl) {
+  let body;
+  try { body = await api(`/playlist/subscribe?t=2&id=${pl.id}&timestamp=${Date.now()}`); }
+  catch (e) { body = e.body; }
+  const result = subscribeResult(body, false, pl.name);
+  showToast(result.message);
+  if (!result.ok) return;
+  userPlaylists = withSubscription(userPlaylists, pl, false);
+  saveUserPlaylists();
+  if (lastPlaylist() && String(lastPlaylist().id) === String(pl.id)) localStorage.removeItem('mp_pl_last');
+  if (plView.id == null || plView.host !== 'mylist') {
+    const rows = [...document.querySelectorAll('#mylist-wrap .my-playlist-item')];
+    const was = rows.findIndex(r => r === document.activeElement);
+    renderPlaylistList();
+    if (was >= 0) {
+      const now = [...document.querySelectorAll('#mylist-wrap .my-playlist-item')];
+      now[Math.min(was, now.length - 1)]?.focus();
+    }
+  }
+}
+
 // 新建歌单: a small form in place of the menu. Creates the playlist on NetEase,
 // lists it in 我的歌单 at once, and puts the song in it.
 // From the queue (存为歌单) the same form saves every queued song: opts { queue: true, x, y }.
@@ -7635,6 +7716,7 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   if (btn && ctx.playlist) {
     if (btn._item.act === 'pl-rename') showRenamePlaylistForm(ctx.playlist);
     else if (btn._item.act === 'pl-delete') showDeletePlaylistForm(ctx.playlist);
+    else playlistRowAction(btn._item.act, ctx.playlist);
     return;
   }
   if (!btn || !ctx.song) return;
@@ -10690,6 +10772,7 @@ function renderPlaylistList() {
     const open = () => loadPlaylistTracks(pl.id, pl.name);
     div.addEventListener('click', open);
     div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+    div.addEventListener('contextmenu', e => showPlaylistRowMenu(e, pl, div));
     return div;
   };
   if (lastPl) wrap.appendChild(row(lastPl, true));

@@ -102,7 +102,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
 
 - **我的云盘** in 我的歌单: the songs you uploaded to NetEase's cloud drive (often the ones NetEase has no rights to), opened like a playlist. Uploads NetEase couldn't match keep their own tags, or the file name. The row only shows when the drive has songs.
-- **我的歌单 in two groups**, as in NetEase's app: 创建的歌单 (我喜欢的音乐 first) and 收藏的歌单. With more than 10 playlists a box finds one by name as you type (every word, case and full-width letters ignored); ↓ goes to the first match, Enter opens it, Esc clears. The groups also show when NetEase is unreachable (the saved list now remembers who made each playlist).
+- **我的歌单 in two groups**, as in NetEase's app: 创建的歌单 (我喜欢的音乐 first) and 收藏的歌单. With more than 10 playlists a box finds one by name as you type (every word, case and full-width letters ignored); ↓ goes to the first match, Enter opens it, Esc clears. The groups also show when NetEase is unreachable (the saved list now remembers who made each playlist). **Right-click a playlist** there (or press the ContextMenu key / Shift+F10 on it) to 播放 it, put it 下一首播放 or 加入队列 without opening it (with 撤销), or 复制歌单链接; your own also offer 重命名… and 删除歌单…, ones you follow 取消收藏.
 
   ![我的歌单: the find box and the two groups](docs/media/playlist-groups.jpg)
 

@@ -124,3 +124,16 @@ test('rename / delete answers: success, NetEase\'s reason, or a plain failure', 
   assert.deepEqual(playlistOpResult({ code: 400, message: '歌单名包含敏感词' }, m), { ok: false, message: '没能删除歌单：歌单名包含敏感词' });
   assert.deepEqual(playlistOpResult(undefined, m), { ok: false, message: '没能删除歌单' });
 });
+
+import { playlistRowItems, playlistLink } from '../app/song-menu.js';
+
+test('playlistRowItems: play, queue and link for any playlist; manage your own; unfollow followed ones', () => {
+  const acts = items => items.filter(i => !i.sep).map(i => i.act);
+  const base = ['pl-play', 'pl-next', 'pl-queue', 'pl-link'];
+  assert.deepEqual(acts(playlistRowItems({ id: 1, creator: { userId: 42 } }, 42)), [...base, 'pl-rename', 'pl-delete']);
+  assert.deepEqual(acts(playlistRowItems({ id: 2, specialType: 5, creator: { userId: 42 } }, 42)), base);
+  assert.deepEqual(acts(playlistRowItems({ id: 3, subscribed: true, creator: { userId: 7 } }, 42)), [...base, 'pl-unfollow']);
+  assert.deepEqual(acts(playlistRowItems({ id: 4, creator: { userId: 7 } }, 42)), [...base, 'pl-unfollow']);
+  assert.deepEqual(acts(playlistRowItems({ id: 5 }, null)), base);
+  assert.equal(playlistLink(19723756), 'https://music.163.com/playlist?id=19723756');
+});
