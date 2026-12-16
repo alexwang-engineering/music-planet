@@ -2416,7 +2416,7 @@
   @media (max-width: 760px) { #discover-wrap { display: none !important; } }
 
   /* 私人 FM: a small card lit by the cover of what it is playing */
-  .fm-card { position: relative; overflow: hidden; display: flex; gap: 12px; align-items: center; padding: 12px; margin: 2px 8px 8px;
+  .fm-card { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px; margin: 2px 8px 8px;
     border-radius: 16px; background: rgba(255,255,255,0.06); border: 1px solid var(--hair); isolation: isolate; }
   .fm-bg { position: absolute; inset: -30px; z-index: -1; background-size: cover; background-position: center;
     filter: blur(26px) saturate(150%); opacity: 0.55; transform: scale(1.1); transition: opacity 0.6s; }
@@ -2441,6 +2441,11 @@
   .fm-actions .fm-play { background: #fff; color: #0c0916; }
   .fm-actions .fm-play:hover { background: #fff; transform: scale(1.06); }
   .fm-actions button[hidden] { display: none; }
+  .fm-modes { flex-basis: 100%; display: flex; gap: 2px; margin-top: -2px; padding: 2px; border-radius: 9px; background: rgba(0,0,0,0.22); }
+  .fm-modes button { flex: 1; min-width: 0; height: 24px; padding: 0 4px; border: 0; border-radius: 7px; background: none; color: var(--ink-2); font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+  .fm-modes button:hover { color: var(--ink-1); background: rgba(255,255,255,0.08); }
+  .fm-modes button[aria-pressed="true"] { background: rgba(255,255,255,0.18); color: var(--ink-1); font-weight: 600; }
+  .fm-modes button:focus-visible { outline: 2px solid rgba(255,255,255,0.6); outline-offset: 1px; }
   .fm-actions button:disabled, .fm-actions button[aria-busy="true"], #login-hint-btn[aria-busy="true"] { opacity: 0.5; cursor: progress; }
 
   /* 每日推荐: a calendar tile with today's date */
@@ -3071,7 +3076,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes, FM_MODES, fmMode, fmPath } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { remoteRecent, mergeHistory, deviceLabel } from './history.js';
@@ -6795,7 +6800,9 @@ function updatePlaylistActive(idx) {
 
 // 私人 FM: an endless queue that NetEase fills a few songs at a time. While it is on,
 // "next" asks for more instead of stopping at the end, and shuffle has no effect.
-const fm = { on: false, loading: null, preview: [] };
+const fm = { on: false, loading: null, preview: [], token: 0 };
+// The FM mood (推荐 / 熟悉 / 探索 / 运动 / 专注 / 深夜), kept between runs.
+let fmModeId = fmMode(localStorage.getItem('mp_fm_mode')).id;
 function setFm(on) {
   if (fm.on === on) return;
   fm.on = on;
@@ -11173,8 +11180,28 @@ const FM_ICON = {
 const _discover = { day: '', uid: null, playlists: null, charts: null, chartsAt: 0 };
 
 async function fmFetch() {
-  const data = await api(`/personal_fm?timestamp=${Date.now()}`);
+  const data = await api(fmPath(fmModeId));
   return data?.data || [];
+}
+// A new mood: what FM queued in the old one goes; the song playing finishes.
+function setFmMode(id) {
+  const m = fmMode(id);
+  if (m.id === fmModeId) return;
+  fmModeId = m.id;
+  try { localStorage.setItem('mp_fm_mode', m.id); } catch (_) {}
+  document.querySelectorAll('#discover-wrap .fm-modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fmMode === m.id)));
+  fm.preview = [];
+  fm.token++;
+  if (fm.on) {
+    state.playlist.splice(state.currentIndex + 1);
+    if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
+    Promise.resolve(fm.loading).then(() => fmTopUp());   // one already asking was for the old mood
+    showToast(`私人 FM · ${m.label}：${m.note}`);
+  } else {
+    const token = fm.token;
+    renderFmCard();
+    fmFetch().then(list => { if (token === fm.token && !fm.on) { fm.preview = freshFmSongs([], list); renderFmCard(); } }).catch(() => {});
+  }
 }
 // Asks NetEase for the next few FM songs and appends the new ones to the queue.
 function fmTopUp() {
@@ -11182,7 +11209,9 @@ function fmTopUp() {
   fm.loading = (async () => {
     try {
       for (let tries = 0; tries < 3; tries++) {
+        const token = fm.token;
         const fresh = freshFmSongs(state.playlist, await fmFetch());
+        if (token !== fm.token) return 0;   // the mood changed meanwhile: that answer is for the old one
         if (fresh.length) {
           if (!fm.on) return 0;
           state.playlist.push(...fresh);
@@ -11210,7 +11239,7 @@ async function startFm() {
     state.currentIndex = -1;
     setFm(true);
     playIndex(0);
-    showToast('私人 FM · 按你的口味一直播下去');
+    showToast(`私人 FM · ${fmMode(fmModeId).label}：${fmMode(fmModeId).note}`);
   } catch (e) {
     showToast(friendlyNetError(e));
   } finally { setBusy(btn, false); }
@@ -11315,12 +11344,15 @@ function renderDiscover() {
         <button type="button" class="fm-more fm-trash" aria-label="不喜欢这首" title="不喜欢这首">${FM_ICON.trash}</button>
         <button type="button" class="fm-more fm-skip" aria-label="下一首" title="下一首">${FM_ICON.next}</button>
       </div>
-    </div>`;
+    </div>
+    <div class="fm-modes" role="group" aria-label="私人 FM 模式">${FM_MODES.map(m =>
+      `<button type="button" data-fm-mode="${m.id}" aria-pressed="${m.id === fmModeId}" title="${escHtml(m.note)}">${escHtml(m.label)}</button>`).join('')}</div>`;
   card.querySelector('.fm-play').addEventListener('click', () => {
     if (!fm.on) startFm();
     else if (audio.paused) { initAudio(); audio.play().catch(() => {}); }
     else audio.pause();
   });
+  card.querySelector('.fm-modes').addEventListener('click', (e) => { const b = e.target.closest('button[data-fm-mode]'); if (b) setFmMode(b.dataset.fmMode); });
   card.querySelector('.fm-trash').addEventListener('click', fmTrash);
   card.querySelector('.fm-skip').addEventListener('click', fmNext);
   wrap.appendChild(card);
