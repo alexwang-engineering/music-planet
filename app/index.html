@@ -3002,6 +3002,7 @@ import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath, CUSTOM_ID, CUSTO
 import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric, localSong, decodeLegacy } from './local-files.js';
 import { ListenClock } from './scrobble.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
+import { followTarget, fetchSublist, followLabels, followResult } from './follows.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
@@ -10171,7 +10172,7 @@ function markLoggedIn(uid) {
   if (uid) userUid = uid;
   // Show panel tabs and load playlists
   document.getElementById('panel-tabs').classList.remove('hidden');
-  if (userUid) { loadUserPlaylists(userUid); syncLikes(userUid); if (remoteHistoryFor !== userUid) { remoteHistory = []; remoteHistoryFor = userUid; } remoteHistoryAt = 0; refreshRemoteHistory(); }
+  if (userUid) { loadUserPlaylists(userUid); syncLikes(userUid); loadFollows(userUid); if (remoteHistoryFor !== userUid) { remoteHistory = []; remoteHistoryFor = userUid; } remoteHistoryAt = 0; refreshRemoteHistory(); }
   if (document.getElementById('discover-wrap').style.display === 'block') renderDiscover();
   // 30-min heartbeat to keep cookie alive
   clearInterval(refreshTimer);
@@ -10519,6 +10520,38 @@ async function toggleFollow(btn, entry) {
   try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime, subscribed: p.subscribed })))); } catch (_) {}
   if (plView.id == null || plView.host !== 'mylist') renderPlaylistList();
 }
+// 收藏专辑 / 关注歌手: what the account follows, loaded at login and kept in step here.
+const follows = { album: new Set(), artist: new Set(), uid: null };
+async function loadFollows(uid) {
+  const load = (kind) => fetchSublist((offset, limit) => api(`/${kind}/sublist?limit=${limit}&offset=${offset}&timestamp=${Date.now()}`))
+    .then(ids => { if (userUid === uid) follows[kind] = ids; }).catch(() => {});
+  if (follows.uid !== uid) { follows.album = new Set(); follows.artist = new Set(); follows.uid = uid; }
+  await Promise.all([load('album'), load('artist')]);
+  // The page may already be open: show its real state.
+  const btn = document.getElementById('pl-follow'), t = followTarget(plView.id);
+  if (btn && t) showOtherFollow(btn, t.kind, follows[t.kind].has(t.id));
+}
+function showOtherFollow(btn, kind, on) {
+  const l = followLabels(kind, on);
+  btn.classList.toggle('on', on);
+  btn.innerHTML = `${on ? PL_ICON.check : PL_ICON.plus}<span>${l.text}</span>`;
+  btn.setAttribute('aria-label', l.label);
+  btn.title = l.title;
+}
+async function toggleOtherFollow(btn, { kind, id }, name) {
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  const on = !btn.classList.contains('on');
+  btn.setAttribute('aria-busy', 'true');
+  let body;
+  try { body = await api(`/${kind}/sub?t=${on ? 1 : 0}&id=${id}&timestamp=${Date.now()}`); }
+  catch (e) { body = e.body; }
+  btn.removeAttribute('aria-busy');
+  const result = followResult(body, { kind, on, name });
+  showToast(result.message);
+  if (!result.ok) return;
+  if (on) follows[kind].add(id); else follows[kind].delete(id);
+  if (btn.isConnected) { showOtherFollow(btn, kind, on); btn.focus({ preventScroll: true }); }
+}
 async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const host = opts.host || 'mylist';
   // Only one playlist is open at a time: close one open in the other tab first (the ids are shared).
@@ -10541,6 +10574,8 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const backLabel = host === 'search' && !searchShowing() ? '返回' : PL_BACK_LABEL[host];
   // 收藏 / 已收藏: someone else's NetEase playlist, when signed in.
   const follow = !DEMO && sessionCookie && userUid != null ? subscriptionOf(userPlaylists, playlistId, userUid) : null;
+  // 收藏 an album / 关注 an artist (pages 'album-N', 'artist-N').
+  const followOther = !DEMO && sessionCookie && userUid != null ? followTarget(playlistId) : null;
   const head = document.createElement('div');
   head.id = 'pl-head';
   head.innerHTML = `
@@ -10551,7 +10586,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
         <div class="pl-title">${escHtml(playlistName)}</div>
         <div class="pl-sub" id="pl-meta">${escHtml(opts.meta ?? `${pl?.trackCount ?? 0} 首`)}</div>
       </div>
-      ${follow === 'none' || follow === 'subscribed' ? `<button type="button" id="pl-follow" class="pl-follow"></button>` : ''}
+      ${follow === 'none' || follow === 'subscribed' || followOther ? `<button type="button" id="pl-follow" class="pl-follow"></button>` : ''}
       ${host === 'mylist' && ownPlaylists(userPlaylists, userUid).some(p => String(p.id) === String(playlistId)) ? `<button type="button" id="pl-more" class="pl-round" aria-label="管理歌单" aria-haspopup="menu" title="重命名或删除这个歌单">${PL_ICON.more}</button>` : ''}
       ${pl?.specialType === 5 && host === 'mylist' ? `<button type="button" id="pl-heart" class="pl-round pl-heart" aria-label="心动模式" title="心动模式：从你喜欢的歌出发，混入相似的新歌">${PL_ICON.heart}</button>` : ''}
     </div>
@@ -10598,7 +10633,11 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   head.querySelector('#pl-back').addEventListener('click', () => opts.back ? opts.back() : (host === 'mylist' ? renderPlaylistList() : host === 'search' ? leaveSearchHost() : renderDiscover()));
   head.querySelector('#pl-heart')?.addEventListener('click', () => startHeartbeat(playlistId));
   const followBtn = head.querySelector('#pl-follow');
-  if (followBtn) {
+  if (followBtn && followOther) {
+    showOtherFollow(followBtn, followOther.kind, follows[followOther.kind].has(followOther.id));
+    const name = opts.artist?.name || playlistName.replace(/^专辑 · /, '');
+    followBtn.addEventListener('click', () => toggleOtherFollow(followBtn, followOther, name));
+  } else if (followBtn) {
     showFollow(followBtn, follow === 'subscribed');
     followBtn.addEventListener('click', () => toggleFollow(followBtn, { id: playlistId, name: playlistName, coverImgUrl: coverUrl, trackCount: pl?.trackCount ?? 0 }));
   }
@@ -11164,6 +11203,7 @@ async function logout() {
   sessionCookie = '';
   userUid = null; userProfile = null; userPlaylists = [];
   remoteHistory = []; remoteHistoryAt = 0;
+  follows.album = new Set(); follows.artist = new Set(); follows.uid = null;
   clearInterval(refreshTimer);
   for (const k of ['netease_cookie', 'mp_playlists', 'mp_pl_last', 'mp_like_pending']) localStorage.removeItem(k);
   likePending = {};   // hearts waiting to be sent belong to the account that made them

@@ -99,7 +99,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
 
 - **我的云盘** in 我的歌单: the songs you uploaded to NetEase's cloud drive (often the ones NetEase has no rights to), opened like a playlist. Uploads NetEase couldn't match keep their own tags, or the file name. The row only shows when the drive has songs.
-- **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with two tabs: 热门 50 首, and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. Arrow keys switch the tabs.
+- **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with two tabs: 热门 50 首, and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. When logged in, 关注 on an artist and 收藏 on an album follow them on the NetEase account (the same as in the phone app); the pill shows the account's current state (`app/follows.js`). Arrow keys switch the tabs.
 
   ![歌手 page: 热门 50 首 (left) and 专辑 (right)](docs/media/artist-page.jpg)
 - **心动模式.** The pink heart next to the title of 我喜欢的音乐 starts NetEase's 心动模式: from one of your liked songs (the one playing, if it is liked), a queue that mixes your liked songs with similar new ones, marked 心动推荐. If NetEase can't make one, it shuffles your liked songs instead.
