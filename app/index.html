@@ -2761,7 +2761,7 @@
   <!-- Center: controls + progress -->
   <div class="bar-center">
     <div class="controls">
-      <button class="ctrl-btn" id="btn-shuffle" title="随机播放" aria-label="随机播放" aria-pressed="false">
+      <button class="ctrl-btn" id="btn-shuffle" title="随机播放" aria-label="随机播放" aria-pressed="false" aria-keyshortcuts="S">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
       </button>
       <button class="ctrl-btn" id="btn-prev" title="上一首" aria-label="上一首" aria-keyshortcuts="Meta+ArrowLeft Control+ArrowLeft">
@@ -2774,7 +2774,7 @@
       <button class="ctrl-btn" id="btn-next" title="下一首" aria-label="下一首" aria-keyshortcuts="Meta+ArrowRight Control+ArrowRight">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M12 2h-2v10h2zm-2 5L2 2v10l8-5z"/></svg>
       </button>
-      <button class="ctrl-btn" id="btn-repeat" title="循环模式：关" aria-label="循环模式：关">
+      <button class="ctrl-btn" id="btn-repeat" title="循环模式：关" aria-label="循环模式：关" aria-keyshortcuts="O">
         <svg id="icon-repeat-all" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg>
         <svg id="icon-repeat-one" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 01-4 4H3"/><line x1="11" y1="9" x2="11" y2="15"/></svg>
       </button>
@@ -2931,6 +2931,8 @@
     <div class="row">A-B 循环：设起点 / 终点 / 取消<span><kbd>A</kbd></span></div>
     <div class="row">静音<span><kbd>M</kbd></span></div>
     <div class="row">喜欢当前歌曲<span><kbd>L</kbd></span></div>
+    <div class="row">随机播放 开 / 关<span><kbd>S</kbd></span></div>
+    <div class="row">循环模式（列表 → 单曲 → 关）<span><kbd>O</kbd></span></div>
     <div class="row">这首歌的热评<span><kbd>C</kbd></span></div>
     <div class="row">歌曲信息（音质、发行日期…）<span><kbd>I</kbd></span></div>
     <div class="row" id="desk-lyrics-key" style="display:none">桌面歌词<span><kbd>D</kbd></span></div>
@@ -9264,6 +9266,10 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'm') { toggleMute(); return; }
   if (e.key.toLowerCase() === 'a') { pressAB(); return; }
   if (e.key.toLowerCase() === 'l') { toggleLike(); return; }
+  // S 随机播放, O 循环模式 (O for the loop; R is 音译): the buttons do it, so the notice,
+  // aria-pressed and the queue's 还剩… all follow as for a click.
+  if (e.key.toLowerCase() === 's') { document.getElementById('btn-shuffle').click(); return; }
+  if (e.key.toLowerCase() === 'o') { document.getElementById('btn-repeat').click(); return; }
   if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) { toggleComments(); return; }
   if (e.key.toLowerCase() === 'i') { const song = currentSong(); if (song) openSongInfo(song); return; }
   if (e.key.toLowerCase() === 'd' && deskLyrics) { deskLyrics.toggle(); return; }
