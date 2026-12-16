@@ -72,6 +72,7 @@ warning. To update later: `git pull && npm run install:mac`.
   ![歌曲信息 sheet](docs/media/song-info.jpg)
 
 - **Your own playlists** have a **⋯** on their page: 重命名… (a small form, NetEase's refusal shown as it comes) and 删除歌单…, which asks first, with 取消 focused so a stray Enter deletes nothing. 我喜欢的音乐 and playlists you follow don't get it.
+- **Put your own playlist in order**: drag a song to a new place, or press Alt+↑ / Alt+↓ (Option on a Mac) on it. The order is saved to NetEase a moment after the last move. If NetEase refuses, the old order comes back. This works only in the default order with an empty find box, and not for 我喜欢的音乐 (NetEase keeps that one newest first) or playlists over 1000 songs.
 - **Right-click a lyric line** to copy it (with its translation), copy it as a picture card in the song's colours with its cover (ready to paste into a chat), copy all the lyrics, or play from that line.
 
   ![The lyric menu, and a 歌词卡片](docs/media/lyric-card.jpg)

@@ -206,3 +206,26 @@ test('matchPlaylists: every word, ignoring case and full-width letters', async (
   assert.equal(matchPlaylists(list, '  ').length, 3);
   assert.deepEqual(matchPlaylists(list, '爵士'), []);
 });
+
+test('canReorder: own playlists in their real order only', async () => {
+  const { canReorder, REORDER_MAX } = await import('../app/playlists.js');
+  const base = { own: true, liked: false, host: 'mylist', mode: 'songs', sort: 'default', query: '', count: 12 };
+  assert.equal(canReorder(base), true);
+  assert.equal(canReorder({ ...base, own: false }), false);
+  assert.equal(canReorder({ ...base, liked: true }), false);
+  assert.equal(canReorder({ ...base, host: 'search' }), false);
+  assert.equal(canReorder({ ...base, sort: 'name' }), false);
+  assert.equal(canReorder({ ...base, query: '晴' }), false);
+  assert.equal(canReorder({ ...base, query: '  ' }), true);
+  assert.equal(canReorder({ ...base, count: 1 }), false);
+  assert.equal(canReorder({ ...base, count: REORDER_MAX + 1 }), false);
+  assert.equal(canReorder({ ...base, mode: 'grid' }), false);
+});
+
+test('orderResult reads wrapped and plain answers', async () => {
+  const { orderResult } = await import('../app/playlists.js');
+  assert.deepEqual(orderResult({ status: 200, body: { code: 200 } }), { ok: true, message: '' });
+  assert.deepEqual(orderResult({ code: 200 }), { ok: true, message: '' });
+  assert.equal(orderResult({ body: { code: 400, message: '操作太频繁' } }).message, '没能保存新的顺序：操作太频繁');
+  assert.equal(orderResult(undefined).ok, false);
+});
