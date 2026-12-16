@@ -124,3 +124,21 @@ test('applyPendingLikes keeps offline hearts over the account list until they ar
   assert.equal(applyPendingLikes({ 5: { id: 5, name: 'x', remote: true } }, { 5: true })[5].name, 'x');
   assert.deepEqual(applyPendingLikes(null, null), {});
 });
+
+test('歌单广场: categories, paths and pages', async () => {
+  const { squareCats, squarePath, addSquarePage } = await import('../app/discover.js');
+  assert.deepEqual(squareCats({ tags: [{ name: '华语' }, { name: '流行' }, { name: '华语' }, { name: '全部' }, {}] }), ['全部', '华语', '流行']);
+  assert.deepEqual(squareCats(null), ['全部']);
+  assert.equal(squareCats({ tags: Array.from({ length: 20 }, (_, i) => ({ name: `t${i}` })) }, 3).length, 4);
+  assert.equal(squarePath('R&B/Soul', 6), '/top/playlist?cat=R%26B%2FSoul&order=hot&limit=6&offset=6');
+  assert.equal(squarePath(undefined), '/top/playlist?cat=%E5%85%A8%E9%83%A8&order=hot&limit=6&offset=0');
+  const l = { items: [], more: false };
+  const pl = (id, extra = {}) => ({ id, name: `歌单${id}`, coverImgUrl: 'c', trackCount: 9, playCount: 100, creator: { nickname: 'n', userId: 1 }, ...extra });
+  assert.equal(addSquarePage(l, { playlists: [pl(1), pl(2)], more: true }), 2);
+  assert.equal(l.more, true);
+  assert.deepEqual(l.items[0].raw.creator, { nickname: 'n', userId: 1 });
+  assert.equal(l.items[0].by, 'n');
+  assert.equal(addSquarePage(l, { playlists: [pl(2), pl(3), { id: 4 }], more: true }), 1, 'overlap and nameless skipped');
+  assert.equal(addSquarePage(l, { playlists: [pl(3)], more: true }), 0);
+  assert.equal(l.more, false, 'a page with nothing new ends it');
+});
