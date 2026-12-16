@@ -2501,7 +2501,16 @@
   #eq-path { fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: d 0.25s var(--ease, ease); }
   #eq-block.on #eq-path { stroke: var(--accent2, #b070ff); filter: drop-shadow(0 0 4px var(--accent-glow, rgba(176,112,255,0.5))); }
   .eq-axis { display: flex; justify-content: space-between; padding: 3px 4px 0; font-size: 10px; color: var(--ink-3); }
-  .eq-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; }
+  #eq-tune { margin-left: auto; flex: none; border: 0; background: none; padding: 0 2px; font: inherit; font-size: 11px; color: var(--ink-3); cursor: pointer; }
+  #eq-tune:hover, #eq-tune[aria-expanded=true] { color: var(--ink-1); }
+  /* 自定义: five vertical sliders, like a hardware EQ. */
+  #eq-sliders { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 10px; padding: 8px 2px 4px; border-radius: 8px; background: rgba(255,255,255,0.035); }
+  #eq-sliders[hidden] { display: none; }
+  .eq-band { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .eq-band output { font-size: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 12px; }
+  .eq-band input { writing-mode: vertical-lr; direction: rtl; width: 18px; height: 72px; margin: 0; accent-color: var(--accent2, #b070ff); cursor: pointer; }
+  .eq-band span { font-size: 10px; color: var(--ink-3); }
+  .eq-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; }
   .eq-presets button { height: 28px; border: 0; border-radius: 8px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
     background: rgba(255,255,255,0.05); color: var(--ink-2); transition: background 0.15s, color 0.15s; }
   .eq-presets button:hover { background: rgba(255,255,255,0.1); color: var(--ink-1); }
@@ -2786,13 +2795,14 @@
     <div class="quality-options"></div>
   </div>
   <div id="eq-block" role="group" aria-label="音效">
-    <div class="eq-head"><span>音效</span><em id="eq-name">原声</em></div>
+    <div class="eq-head"><span>音效</span><em id="eq-name">原声</em><button type="button" id="eq-tune" aria-expanded="false" aria-controls="eq-sliders">微调</button></div>
     <svg id="eq-curve" viewBox="0 0 240 56" preserveAspectRatio="none" aria-hidden="true">
       <line class="eq-zero" x1="0" y1="28" x2="240" y2="28"/>
       <path id="eq-path" d="M0,28 L240,28"/>
     </svg>
     <div class="eq-axis" aria-hidden="true"><span>低音</span><span>人声</span><span>高音</span></div>
     <div class="eq-presets"></div>
+    <div id="eq-sliders" role="group" aria-label="自定义音效：五个频段" hidden></div>
   </div>
   <div id="output-block" role="group" aria-labelledby="output-head" hidden>
     <div class="eq-head"><span id="output-head">输出</span><em id="output-hint"></em></div>
@@ -2957,8 +2967,8 @@ import { apiPortFromSearch } from './api-port.js';
 import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
-import { shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE } from './comments.js';
-import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath } from './equalizer.js';
+import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE } from './comments.js';
+import { EQ_BANDS, EQ_PRESETS, preampDb, curvePath, CUSTOM_ID, CUSTOM_RANGE, cleanGains, eqPreset, curveRange, bandText, presetById } from './equalizer.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { FramePacer } from './frame-pacer.js';
 import { pickArtist, shapePlaylists, shapeArtistAlbums } from './search-extras.js';
@@ -4597,7 +4607,7 @@ function onDeck(type, fn) {
 }
 let audioCtx = null;
 let eqPreamp = null, eqNodes = null;
-const eq = { id: 'flat' };   // 音效 preset (see applyEq)
+const eq = { id: 'flat', custom: [0, 0, 0, 0, 0] };   // 音效 preset (see applyEq); custom = 自定义's gains
 let analyser = null;
 let dataArray = null;
 // Second analyser with no time smoothing — used only for onset (beat) detection,
@@ -8221,7 +8231,7 @@ function savePrefs() {
     theme: state.theme, volume: state.volume,
     visualMode: state.visualMode,
     speed: playSpeed.rate, speedPitch: playSpeed.pitch,
-    eq: eq.id, quality: audioQuality,
+    eq: eq.id, eqCustom: eq.custom, quality: audioQuality,
   }));
 }
 
@@ -8281,7 +8291,7 @@ function applySpeed(rate, { silent = false, pitch = playSpeed.pitch } = {}) {
 
 // ── 音效 (equaliser presets) ──────────────────────────────────────
 function applyEq(id, { silent = false, instant = false } = {}) {
-  const p = presetById(id);
+  const p = eqPreset(id, eq.custom);
   eq.id = p.id;
   if (eqNodes) {
     const t = audioCtx.currentTime, ramp = instant ? 0.001 : 0.06;   // a short glide, so switching never clicks
@@ -8289,7 +8299,13 @@ function applyEq(id, { silent = false, instant = false } = {}) {
     eqPreamp.gain.setTargetAtTime(Math.pow(10, preampDb(p.gains) / 20), t, ramp);
   }
   document.getElementById('eq-name').textContent = p.id === 'flat' ? '原声' : `${p.label} · ${p.hint}`;
-  document.getElementById('eq-path').setAttribute('d', curvePath(p.gains, 240, 56));
+  document.getElementById('eq-path').setAttribute('d', curvePath(p.gains, 240, 56, curveRange(p.gains)));
+  // The sliders always show what is playing, so 微调 starts from the current preset.
+  document.querySelectorAll('#eq-sliders input').forEach((input, i) => {
+    input.value = p.gains[i];
+    input.setAttribute('aria-valuetext', bandText(i, p.gains[i]));
+    input.previousElementSibling.textContent = p.gains[i] > 0 ? `+${p.gains[i]}` : String(p.gains[i]).replace('-', '−');
+  });
   document.getElementById('eq-block').classList.toggle('on', p.id !== 'flat');
   document.getElementById('btn-speed').classList.toggle('eq-on', p.id !== 'flat');
   document.querySelectorAll('#eq-block .eq-presets button').forEach(b => {
@@ -8298,6 +8314,7 @@ function applyEq(id, { silent = false, instant = false } = {}) {
   });
   if (!silent) showToast(p.id === 'flat' ? '音效：原声' : `音效：${p.label}`);
 }
+const previewCurve = (gains) => document.getElementById('eq-path').setAttribute('d', curvePath(gains, 240, 56, curveRange(gains)));
 (function buildEqPanel() {
   const row = document.querySelector('#eq-block .eq-presets');
   for (const p of EQ_PRESETS) {
@@ -8306,10 +8323,43 @@ function applyEq(id, { silent = false, instant = false } = {}) {
     b.addEventListener('click', () => { applyEq(p.id); savePrefs(); });
     row.appendChild(b);
   }
+  // 自定义 keeps the listener's own setting one click away after trying a preset.
+  const mine = document.createElement('button');
+  mine.type = 'button'; mine.dataset.eq = CUSTOM_ID; mine.textContent = '自定义'; mine.title = '你自己调的五段（点「微调」改）';
+  mine.addEventListener('click', () => { applyEq(CUSTOM_ID); savePrefs(); if (document.getElementById('eq-sliders').hidden) document.getElementById('eq-tune').click(); });
+  row.appendChild(mine);
   // The curve previews a preset while the pointer rests on it.
-  row.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b) document.getElementById('eq-path').setAttribute('d', curvePath(presetById(b.dataset.eq).gains, 240, 56)); });
-  row.addEventListener('pointerleave', () => document.getElementById('eq-path').setAttribute('d', curvePath(presetById(eq.id).gains, 240, 56)));
-  try { applyEq(JSON.parse(localStorage.getItem('mp_prefs') || '{}').eq || 'flat', { silent: true }); } catch { applyEq('flat', { silent: true }); }
+  row.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b) previewCurve(eqPreset(b.dataset.eq).gains); });
+  row.addEventListener('pointerleave', () => previewCurve(eqPreset(eq.id, eq.custom).gains));
+  // 微调: five sliders. Moving one turns the current sound into 自定义, starting from the preset.
+  const sliders = document.getElementById('eq-sliders');
+  EQ_BANDS.forEach((band, i) => {
+    const col = document.createElement('label');
+    col.className = 'eq-band';
+    col.innerHTML = `<output>0</output><input type="range" min="${-CUSTOM_RANGE}" max="${CUSTOM_RANGE}" step="0.5" value="0" aria-label="${band.label.endsWith('k') ? band.label.replace('k', ' kHz') : band.label + ' Hz'}"><span aria-hidden="true">${band.label}</span>`;
+    sliders.appendChild(col);
+  });
+  sliders.addEventListener('input', () => {
+    eq.custom = cleanGains([...sliders.querySelectorAll('input')].map(x => x.value));
+    applyEq(CUSTOM_ID, { silent: true });
+  });
+  sliders.addEventListener('change', savePrefs);
+  // Double-click a slider: that band back to 0.
+  sliders.addEventListener('dblclick', (e) => {
+    const input = e.target.closest('input'); if (!input) return;
+    input.value = 0; sliders.dispatchEvent(new Event('input')); savePrefs();
+  });
+  const tune = document.getElementById('eq-tune');
+  tune.addEventListener('click', () => {
+    const open = sliders.hidden;
+    sliders.hidden = !open;
+    tune.setAttribute('aria-expanded', String(open));
+  });
+  try {
+    const prefs = JSON.parse(localStorage.getItem('mp_prefs') || '{}');
+    eq.custom = cleanGains(prefs.eqCustom);
+    applyEq(prefs.eq || 'flat', { silent: true });
+  } catch { applyEq('flat', { silent: true }); }
 })();
 
 // ── 音质 ───────────────────────────────────────────────────────────
