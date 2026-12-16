@@ -9877,6 +9877,20 @@ document.getElementById('search-input').addEventListener('input', (e) => {
   searchTimer = setTimeout(() => performSearch(q), 400);
 });
 
+// Right-click the song in the dock (or the ContextMenu key on its artist): the song menu
+// for what is playing: 收藏到歌单, 相似的歌, 专辑, 歌手, 歌曲信息, 复制链接.
+document.querySelector('.bar-song-info')?.addEventListener('contextmenu', (e) => {
+  const song = currentSong();
+  if (!song) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const keyboard = e.button !== 2 || (e.clientX === 0 && e.clientY === 0);
+  const from = keyboard && e.target.closest?.('#bar-artist') ? e.target.closest('#bar-artist') : null;
+  const r = (from || e.currentTarget).getBoundingClientRect();
+  // As the playing row of the queue: no 下一首播放 / 加入队列 for the song already playing.
+  showContextMenu(keyboard ? r.left + 12 : e.clientX, keyboard ? r.top - 8 : e.clientY, song,
+    { fromKeyboard: keyboard, returnTo: from, queue: { idx: state.currentIndex } });
+});
 // The artist under the title in the dock is a shortcut: click it to search for them.
 (function artistSearch() {
   const el = document.getElementById('bar-artist');
