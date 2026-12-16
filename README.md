@@ -212,7 +212,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
   ![Rhythm: metronome swing and snare accents](docs/media/rhythm-sequence.png)
 - **Easier to use.** The tuner is grouped (节奏 / 星球 / 光效 / 镜头与环境)
   with 柔和 / 标准 / 燃 presets, a hint on each name and double-click to reset
-  one slider. Press `?` for a keyboard-shortcut sheet; a one-time hint
+  one slider. Press `?` for a keyboard-shortcut sheet (`S` 随机播放 and `O` 循环模式 among them); a one-time hint
   mentions `F` and `?`. If the music service isn't reachable the list says so
   and retries, then offers a 重试 button. A badge next to the time shows the
   quality you actually got (极高 / 标准 / 普通 / 试听). Icon buttons have
