@@ -51,3 +51,20 @@ test('shapeArtistAlbums keeps order, dedupes and reads years', async () => {
   assert.equal(out.more, true);
   assert.deepEqual(shapeArtistAlbums(null).albums, []);
 });
+
+test('shapeAlbums: covers, artists, years; unrelated padding and repeats left out', async () => {
+  const { shapeAlbums } = await import('../app/search-extras.js');
+  const list = [
+    { id: 1, name: '叶惠美', picUrl: 'p1', artist: { name: '周杰伦' }, artists: [{ name: '周杰伦' }], publishTime: Date.UTC(2003, 6, 31), size: 11 },
+    { id: 1, name: '叶惠美', artists: [{ name: '周杰伦' }] },
+    { id: 2, name: '晴天 (Live)', blurPicUrl: 'p2', artists: [{ name: 'A' }, { name: 'B' }], publishTime: 0, size: 1 },
+    { id: 3, name: 'Totally Else', artists: [{ name: 'Nobody' }] },
+    { id: 4, name: '', artists: [] },
+    null,
+  ];
+  assert.deepEqual(shapeAlbums(list, '周杰伦'), [{ id: 1, name: '叶惠美', pic: 'p1', artist: '周杰伦', year: '2003', size: 11 }]);
+  assert.deepEqual(shapeAlbums(list, '晴天').map(a => [a.id, a.artist, a.year, a.pic]), [[2, 'A / B', '', 'p2']]);
+  assert.deepEqual(shapeAlbums(list, '叶 惠美').map(a => a.id), [1]);
+  assert.equal(shapeAlbums(list, '').length, 3);
+  assert.equal(shapeAlbums(Array.from({ length: 9 }, (_, i) => ({ id: i, name: 'x' + i })), 'x').length, 6);
+});

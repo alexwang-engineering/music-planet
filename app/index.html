@@ -3003,7 +3003,7 @@ import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric,
 import { ListenClock } from './scrobble.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { FramePacer } from './frame-pacer.js';
-import { pickArtist, shapePlaylists, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
+import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex } from './search-extras.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from './queue-ops.js';
@@ -9682,16 +9682,18 @@ function playFromLyricLine(songs, i, line) {
 
 async function searchExtras(q) {
   const kw = encodeURIComponent(q);
-  const [ar, pl, ly] = await Promise.allSettled([
+  const [ar, pl, ly, alb] = await Promise.allSettled([
     api(`/cloudsearch?keywords=${kw}&limit=3&type=100`),
     api(`/cloudsearch?keywords=${kw}&limit=6&type=1000`),
     // A phrase may be a line you remember: ask which songs sing it.
     looksLikeLyric(q) ? api(`/cloudsearch?keywords=${kw}&limit=10&type=1006`) : Promise.resolve(null),
+    api(`/cloudsearch?keywords=${kw}&limit=12&type=10`),
   ]);
   return {
     artist: ar.status === 'fulfilled' ? pickArtist(q, ar.value?.result?.artists) : null,
     playlists: pl.status === 'fulfilled' ? shapePlaylists(pl.value?.result?.playlists) : [],
     lyrics: ly.status === 'fulfilled' ? lyricHits(ly.value, q) : [],
+    albums: alb.status === 'fulfilled' ? shapeAlbums(alb.value?.result?.albums, q) : [],
   };
 }
 
@@ -9737,12 +9739,12 @@ function showSearchResults() {
   const wrap = document.getElementById('playlist-wrap');
   const r = _lastSearch;
   if (!r) return;
-  const { artist, playlists = [], lyrics = [] } = r.extras || {};
-  if (!r.songs.length && !artist && !playlists.length && !lyrics.length) {
+  const { artist, playlists = [], lyrics = [], albums = [] } = r.extras || {};
+  if (!r.songs.length && !artist && !playlists.length && !lyrics.length && !albums.length) {
     wrap.innerHTML = `<div id="empty-state"><span style="color:rgba(255,255,255,0.35);font-size:13px">没有找到 "${escHtml(r.q)}"</span></div>`;
     return;
   }
-  if (r.songs.length) { renderPlaylist(r.songs, artist || playlists.length || lyrics.length ? '单曲' : '搜索结果'); appendSearchMore(wrap, r); }
+  if (r.songs.length) { renderPlaylist(r.songs, artist || playlists.length || lyrics.length || albums.length ? '单曲' : '搜索结果'); appendSearchMore(wrap, r); }
   else wrap.innerHTML = '';
   const top = document.createDocumentFragment();
   if (artist) {
@@ -9786,6 +9788,31 @@ function showSearchResults() {
       bindSongItem(div, song, () => playFromLyricLine(songs, i, hit.line));
       top.appendChild(div);
     });
+  }
+  if (albums.length) {
+    // 专辑: a sideways row like 歌单; each opens in the browser, and back returns here.
+    const label = document.createElement('div');
+    label.className = 'section-label';
+    label.textContent = '专辑';
+    top.appendChild(label);
+    const row = document.createElement('div');
+    row.className = 'search-pl-row search-al-row';
+    for (const al of albums) {
+      const tile = document.createElement('div');
+      tile.className = 'rec-tile';
+      tile.setAttribute('role', 'button'); tile.tabIndex = 0;
+      const meta = [al.artist, al.year].filter(Boolean).join(' · ');
+      tile.title = meta ? `${al.name} · ${meta}` : al.name;
+      tile.setAttribute('aria-label', `专辑 ${al.name}${meta ? '，' + meta : ''}`);
+      tile.innerHTML = `
+        <div class="rec-cover">${al.pic ? `<img src="${escHtml(al.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
+        <div class="rec-name">${escHtml(al.name)}</div>${meta ? `<div class="album-meta">${escHtml(meta)}</div>` : ''}`;
+      const open = () => openAlbum(al.id, al.name, { al: { picUrl: al.pic, size: al.size } });
+      tile.addEventListener('click', open);
+      tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+      row.appendChild(tile);
+    }
+    top.appendChild(row);
   }
   if (playlists.length) {
     const label = document.createElement('div');

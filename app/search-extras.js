@@ -95,3 +95,26 @@ export function lyricLineIndex(timed, line) {
   if (!want) return -1;
   return (timed || []).findIndex(l => l && l.text && (loose(l.text) === want || loose(l.text).includes(want)));
 }
+
+/**
+ * Albums from /cloudsearch type=10, for the 专辑 row: cover, artists, year and
+ * song count. Albums whose name or artist has nothing to do with the query (NetEase
+ * pads the list with loosely related ones) are left out.
+ */
+export function shapeAlbums(list, q = '', max = 6) {
+  const norm = (s) => String(s || '').toLowerCase().replace(/[\s·・()（）\[\]【】'"“”‘’.,，。!！?？\-–—_/\\]+/g, '');
+  const want = norm(q);
+  const seen = new Set();
+  const out = [];
+  for (const al of list || []) {
+    if (!al || al.id == null || !al.name || seen.has(String(al.id))) continue;
+    const artists = (al.artists?.length ? al.artists : al.artist ? [al.artist] : []).map(a => a?.name).filter(Boolean);
+    const hay = [al.name, ...artists, ...(al.alias || []), ...(al.transNames || [])].map(norm);
+    if (want && !hay.some(h => h && (h.includes(want) || want.includes(h)))) continue;
+    seen.add(String(al.id));
+    const year = al.publishTime > 0 ? new Date(al.publishTime).getFullYear() : '';
+    out.push({ id: al.id, name: al.name, pic: al.picUrl || al.blurPicUrl || '', artist: artists.join(' / '), year: year ? String(year) : '', size: al.size || 0 });
+    if (out.length >= max) break;
+  }
+  return out;
+}
