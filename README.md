@@ -102,6 +102,10 @@ warning. To update later: `git pull && npm run install:mac`.
 
 
 - **我的云盘** in 我的歌单: the songs you uploaded to NetEase's cloud drive (often the ones NetEase has no rights to), opened like a playlist. Uploads NetEase couldn't match keep their own tags, or the file name. The row only shows when the drive has songs.
+- **我的歌单 in two groups**, as in NetEase's app: 创建的歌单 (我喜欢的音乐 first) and 收藏的歌单. With more than 10 playlists a box finds one by name as you type (every word, case and full-width letters ignored); ↓ goes to the first match, Enter opens it, Esc clears. The groups also show when NetEase is unreachable (the saved list now remembers who made each playlist).
+
+  ![我的歌单: the find box and the two groups](docs/media/playlist-groups.jpg)
+
 - **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with two tabs: 热门 50 首, and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. An album page shows its year next to the song count, the release date, label and kind (EP, Live…), and NetEase's description in two lines with 展开 for the rest. An artist page starts with the artist's bio the same way (`/artist/desc`). When logged in, 关注 on an artist and 收藏 on an album follow them on the NetEase account (the same as in the phone app); the pill shows the account's current state (`app/follows.js`). A third tab, 相似歌手, shows NetEase's similar artists as round portraits that open their own pages (needs a NetEase login). Arrow keys switch the tabs.
 
   ![歌手 page: 热门 50 首 (left) and 专辑 (right)](docs/media/artist-page.jpg)

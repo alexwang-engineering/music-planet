@@ -212,3 +212,26 @@ export async function fetchUserPlaylists(fetchPage, { pageSize = 100, maxPages =
   }
   return out;
 }
+
+/**
+ * 我的歌单 in two groups, as in NetEase's app: 创建的歌单 (yours, 我喜欢的音乐 first)
+ * and 收藏的歌单 (other people's that you follow). Without an account id, or for
+ * a list saved before creators were remembered, everything is one group (saved = null).
+ */
+export function groupPlaylists(list, uid) {
+  const all = (list || []).filter(Boolean);
+  const owner = p => p.creator?.userId ?? p.userId;
+  if (uid == null || !all.some(p => owner(p) != null)) return { mine: all, saved: null };
+  const mine = [], saved = [];
+  for (const p of all) (!p.subscribed && (owner(p) == null || String(owner(p)) === String(uid)) ? mine : saved).push(p);   // no creator yet: one just made here
+  const liked = mine.findIndex(p => p.specialType === 5);
+  if (liked > 0) mine.unshift(...mine.splice(liked, 1));
+  return { mine, saved };
+}
+
+/** Playlists whose name holds every word of the query (case, width and spacing ignored). */
+export function matchPlaylists(list, query) {
+  const words = norm(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return list || [];
+  return (list || []).filter(p => { const n = norm(p?.name); return words.every(w => n.includes(w)); });
+}
