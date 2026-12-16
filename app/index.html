@@ -2571,6 +2571,16 @@
   button.cm-like[aria-pressed="true"] svg path { fill: currentColor; }
   button.cm-like:active svg { transform: scale(0.85); }
   button.cm-like svg { transition: transform .12s; }
+  .cm-floor { margin-top: 6px; padding-left: 8px; border-left: 2px solid var(--hair); }
+  .cm-floor.hidden { display: none; }
+  .cm-floor .cm-note { padding: 10px 6px; text-align: left; font-size: 12px; }
+  .cm-floor .cm-floor-wait { text-align: center; }
+  .cm-floor .cm-more { margin: 4px 0 2px; height: 26px; }
+  .cm-item.cm-sub { padding: 7px 6px; gap: 8px; }
+  .cm-sub .cm-avatar { width: 22px; height: 22px; font-size: 10px; }
+  .cm-sub .cm-text { margin-top: 2px; font-size: 12.5px; }
+  .cm-to { font-weight: 500; color: var(--ink-2); }
+  .cm-floor-btn { color: var(--accent2, #b070ff); }
   .cm-acts { display: flex; gap: 2px; margin: 4px 0 0 -6px; }
   .cm-act { height: 22px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); font: inherit; font-size: 11px; cursor: pointer; }
   .cm-act:hover { color: var(--ink-1); background: rgba(255,255,255,0.08); }
@@ -3110,7 +3120,7 @@ import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, 
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { remoteRecent, mergeHistory, deviceLabel } from './history.js';
-import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE, commentLikePath, setCommentLiked, commentPostPath, postedComment, removeComment, COMMENT_MAX } from './comments.js';
+import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE, commentLikePath, setCommentLiked, commentPostPath, postedComment, removeComment, COMMENT_MAX, floorPath, newFloor, addFloorPage, floorLabel } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath, CUSTOM_ID, CUSTOM_RANGE, cleanGains, eqPreset, curveRange, bandText } from './equalizer.js';
 import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric, localSong, decodeLegacy } from './local-files.js';
 import { ListenClock } from './scrobble.js';
@@ -9678,12 +9688,34 @@ function commentHtml(c) {
       ${likeHtml(c)}
     </div>`;
 }
+// A reply inside a comment's 楼层: smaller, its likes shown but not a button (NetEase's
+// like route is for the song's own comment lists).
+function floorItemHtml(c) {
+  return `
+    <div class="cm-item cm-sub">
+      <div class="cm-avatar">${c.avatar ? `<img src="${escHtml(c.avatar)}?param=48y48" alt="" loading="lazy" onerror="this.remove()">` : ''}<span>${escHtml([...c.name][0] || '')}</span></div>
+      <div class="cm-body">
+        <div class="cm-head"><span class="cm-name">${escHtml(c.name)}</span><span class="cm-time">${commentTime(c.time)}</span></div>
+        <div class="cm-text">${c.reply ? `<b class="cm-to">回复 @${escHtml(c.reply.name)}</b>：` : ''}${escHtml(c.text)}</div>
+        ${commentActs(c, true)}
+      </div>
+      ${c.likes ? `<div class="cm-likes" title="${c.likes} 人觉得很赞">${CM_HEART}<span>${shortCount(c.likes)}</span></div>` : ''}
+    </div>`;
+}
 // 回复 under any real comment, and 删除 under your own (logged in).
-function commentActs(c) {
-  if (c.cid == null || !isLoggedIn() || DEMO) return '';
-  const mine = userUid != null && String(c.uid) === String(userUid);
-  return `<div class="cm-acts"><button type="button" class="cm-act" data-reply="${escHtml(String(c.cid))}" aria-label="回复 ${escHtml(c.name)}">回复</button>${
-    mine ? `<button type="button" class="cm-act cm-del" data-del="${escHtml(String(c.cid))}">删除</button>` : ''}</div>`;
+// N 条回复 under a comment that has replies (logged in or not) opens its 楼层.
+function commentActs(c, sub = false) {
+  if (c.cid == null) return '';
+  const cid = escHtml(String(c.cid));
+  const acts = [];
+  if (isLoggedIn() && !DEMO) {
+    acts.push(`<button type="button" class="cm-act" data-reply="${cid}" aria-label="回复 ${escHtml(c.name)}">回复</button>`);
+    if (userUid != null && String(c.uid) === String(userUid)) acts.push(`<button type="button" class="cm-act cm-del" data-del="${cid}">删除</button>`);
+  }
+  if (!sub && c.replies > 0 && !DEMO) {
+    acts.push(`<button type="button" class="cm-act cm-floor-btn" data-floor="${cid}" aria-expanded="false" aria-controls="cm-floor-${cid}">${floorLabel(c.replies, false)}</button>`);
+  }
+  return acts.length ? `<div class="cm-acts">${acts.join('')}</div>` : '';
 }
 // The heart and count. A real NetEase comment can be liked (a button); one without an id
 // just shows its count.
@@ -9726,6 +9758,97 @@ document.getElementById('comments-list').addEventListener('click', async (e) => 
     repaint();
     showToast(`${on ? '点赞' : '取消赞'}没有成功：${err.reason || friendlyNetError(err)}`);
   } finally { _likeBusy.delete(cid); }
+});
+// 楼层: the replies under a comment, opened in place by its N 条回复 button, 20 at a time.
+// Kept per song (data.floors) so closing and reopening, or switching 热门/最新, is instant.
+function allComments(data) {
+  return [...data.hot.items, ...data.recent.items, ...[...(data.floors?.values() || [])].flatMap(f => f.items)];
+}
+function topComment(data, cid) {
+  return [...data.hot.items, ...data.recent.items].filter(x => String(x.cid) === String(cid));
+}
+function paintFloorButtons(data, cid) {
+  const tops = topComment(data, cid);
+  document.querySelectorAll(`#comments-list .cm-floor-btn[data-floor="${CSS.escape(String(cid))}"]`).forEach(b => {
+    const open = b.getAttribute('aria-expanded') === 'true';
+    b.textContent = floorLabel(tops[0]?.replies || 0, open);
+  });
+}
+function floorMoreButton(box, song, data, floor) {
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'cm-more cm-floor-more'; btn.textContent = '更多回复';
+  btn.addEventListener('click', async () => {
+    if (btn.getAttribute('aria-busy') === 'true') return;
+    btn.setAttribute('aria-busy', 'true'); btn.textContent = '正在加载…';
+    let added = 0;
+    try { added = addFloorPage(floor, await api(floorPath(song.id, floor.parent, floor.time))); }
+    catch (e) { btn.removeAttribute('aria-busy'); btn.textContent = `${friendlyNetError(e)}，再试一次`; return; }
+    if (!btn.isConnected) return;
+    btn.insertAdjacentHTML('beforebegin', floor.items.slice(floor.items.length - added).map(floorItemHtml).join(''));
+    if (floor.more) { btn.removeAttribute('aria-busy'); btn.textContent = '更多回复'; return; }
+    // Keep focus in the replies rather than dropping it to the page.
+    const hadFocus = document.activeElement === btn;
+    const end = document.createElement('div'); end.className = 'cm-note'; end.textContent = '没有更多回复了'; end.tabIndex = -1;
+    btn.replaceWith(end);
+    if (hadFocus) end.focus({ preventScroll: true });
+  });
+  box.appendChild(btn);
+}
+function paintFloor(box, song, data, floor) {
+  box.innerHTML = floor.items.length ? floor.items.map(floorItemHtml).join('') : '<div class="cm-note">回复已被删除或暂时看不到。</div>';
+  if (floor.more) floorMoreButton(box, song, data, floor);
+}
+async function toggleFloor(btn) {
+  const song = currentSong();
+  const data = song && _comments.cache.get(song.id);
+  if (!data) return;
+  const cid = btn.dataset.floor;
+  const body = btn.closest('.cm-body');
+  let box = body.querySelector(':scope > .cm-floor');
+  const open = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(open));
+  if (!open) { box?.classList.add('hidden'); paintFloorButtons(data, cid); btn.textContent = floorLabel(topComment(data, cid)[0]?.replies || 0, false); return; }
+  btn.textContent = floorLabel(0, true);
+  if (box) { box.classList.remove('hidden'); return; }
+  box = document.createElement('div');
+  box.className = 'cm-floor'; box.id = `cm-floor-${cid}`;
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', `${body.querySelector('.cm-name')?.textContent || ''} 的评论收到的回复`);
+  body.appendChild(box);
+  data.floors ??= new Map();
+  let floor = data.floors.get(cid);
+  if (floor?.loaded) { paintFloor(box, song, data, floor); return; }
+  floor = newFloor(cid);
+  data.floors.set(cid, floor);
+  box.innerHTML = '<div class="cm-note cm-floor-wait"><div class="spinner"></div></div>';
+  try { addFloorPage(floor, await api(floorPath(song.id, cid))); }
+  catch (e) {
+    data.floors.delete(cid);
+    if (!box.isConnected) return;
+    box.innerHTML = `<div class="cm-note">${escHtml(friendlyNetError(e))}。<button type="button" class="retry-btn">再试一次</button></div>`;
+    box.querySelector('button').addEventListener('click', () => { box.remove(); btn.setAttribute('aria-expanded', 'false'); toggleFloor(btn); });
+    return;
+  }
+  // NetEase's count can lag behind: the replies themselves settle it.
+  for (const c of topComment(data, cid)) c.replies = Math.max(floor.total, floor.items.length);
+  if (!box.isConnected) return;
+  paintFloor(box, song, data, floor);
+}
+// A reply you deleted leaves its 楼层 at once (the rest stays open).
+function dropFloorReply(data, c, btn) {
+  const floor = data.floors?.get(String(c.floorOf));
+  if (floor) { removeComment([floor], c.cid); floor.total = Math.max(0, floor.total - 1); }
+  for (const t of topComment(data, c.floorOf)) t.replies = Math.max(0, t.replies - 1);
+  const row = btn.closest('.cm-item');
+  const box = row?.parentElement;
+  row?.remove();
+  paintFloorButtons(data, c.floorOf);
+  if (box && !box.querySelector('.cm-item')) box.innerHTML = '<div class="cm-note">没有回复了。</div>';
+  box?.previousElementSibling?.querySelector?.('.cm-floor-btn')?.focus({ preventScroll: true });
+}
+document.getElementById('comments-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('.cm-floor-btn');
+  if (btn) toggleFloor(btn);
 });
 // 热门 (most liked) and 最新 (newest), 20 at a time with 加载更多.
 async function renderComments() {
@@ -9843,7 +9966,7 @@ function syncCompose(song) {
   _compose.songId = song?.id;
 }
 function setReplyTo(c) {
-  _compose.replyTo = c ? { cid: c.cid, name: c.name, text: c.text } : null;
+  _compose.replyTo = c ? { cid: c.cid, name: c.name, text: c.text, floorOf: c.floorOf ?? null } : null;
   const bar = document.getElementById('cm-replying');
   bar.classList.toggle('hidden', !c);
   bar.querySelector('span').textContent = c ? `回复 @${c.name}` : '';
@@ -9884,6 +10007,9 @@ document.getElementById('cm-compose').addEventListener('submit', async (e) => {
   if (!r.ok) { showToast(r.message); return; }
   input.value = ''; updateCount(); setReplyTo(null);
   showToast(reply ? '回复已发布' : '评论已发布');
+  // The 楼层 it went into is fetched again next time it opens, with one more reply counted.
+  const parent = reply ? String(reply.floorOf ?? reply.cid) : null;
+  if (data && parent) { data.floors?.delete(parent); for (const t of topComment(data, parent)) t.replies++; }
   if (!data || currentSong()?.id !== song.id) return;
   data.recent.items.unshift(r.comment);
   data.recent.seen.add(String(r.comment.cid));
@@ -9898,7 +10024,7 @@ document.getElementById('comments-list').addEventListener('click', async (e) => 
   const data = song && _comments.cache.get(song.id);
   if (!data) return;
   const cid = (rb || db).dataset.reply ?? db.dataset.del;
-  const c = [...data.hot.items, ...data.recent.items].find(x => String(x.cid) === String(cid));
+  const c = allComments(data).find(x => String(x.cid) === String(cid));
   if (!c) return;
   if (rb) { setReplyTo(c); document.getElementById('cm-input').focus(); return; }
   // Deleting cannot be undone: the first press asks, a second within 4 s deletes.
@@ -9914,6 +10040,7 @@ document.getElementById('comments-list').addEventListener('click', async (e) => 
   const b = body?.body || body;
   if (b?.code !== 200) { db.removeAttribute('aria-busy'); showToast(`没能删除：${b?.message || b?.msg || '稍后再试'}`); return; }
   const kind = document.querySelector('#cm-tabs button[aria-pressed="true"]')?.dataset.cm || data.kind;
+  if (c.floorOf != null) { dropFloorReply(data, c, db); showToast('回复已删除'); return; }
   if (removeComment([data.hot, data.recent], cid)) data.total = Math.max(0, data.total - 1);
   showToast('评论已删除');
   showCommentList(song, data, data[kind].items.length ? kind : (data.hot.items.length ? 'hot' : 'recent'));
