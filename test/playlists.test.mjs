@@ -206,3 +206,9 @@ test('matchPlaylists: every word, ignoring case and full-width letters', async (
   assert.equal(matchPlaylists(list, '  ').length, 3);
   assert.deepEqual(matchPlaylists(list, '爵士'), []);
 });
+
+test('sortSongs album: albums together in track order, songs with no album last', () => {
+  const s = (id, al, no, cd = '01') => ({ id, name: 'x' + id, al: { name: al }, no, cd });
+  const songs = [s(1, 'B 专辑', 2), s(2, '', 0), s(3, 'A 专辑', 3), s(4, 'B 专辑', 1), s(5, 'A 专辑', 1, '02'), s(6, 'A 专辑', 1)];
+  assert.deepEqual(sortSongs(songs, 'album').map(x => x.id), [6, 3, 5, 4, 1, 2]);
+});
