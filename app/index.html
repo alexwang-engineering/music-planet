@@ -1802,6 +1802,12 @@
   .panel-tab.active { color: var(--ink-1); background: rgba(255,255,255,0.10); border-bottom-color: transparent; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
 
   .section-label { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3); padding: 10px 18px 6px; }
+  .section-label.with-play { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 10px; }
+  .section-play { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px 0 9px; border-radius: 999px; border: 0; background: rgba(255,255,255,0.9);
+    color: #0c0916; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .section-play:hover { background: #fff; }
+  .section-play:focus-visible { outline: 2px solid rgba(255,255,255,0.6); outline-offset: 2px; }
+  .section-play svg { width: 11px; height: 11px; }
 
   /* Rows: inset, rounded, quiet until hovered */
   #playlist-wrap, #mylist-wrap { padding: 0 6px 8px; }
@@ -6718,10 +6724,21 @@ function renderPlaylist(songs, labelText = '搜索结果') {
   }
   wrap.innerHTML = '';
 
-  // Section label
+  // Section label, with 播放全部 when there is more than one song (the list becomes the queue,
+  // as clicking its first song would).
   const label = document.createElement('div');
   label.className = 'section-label';
   label.textContent = labelText;
+  if (songs.length > 1) {
+    label.classList.add('with-play');
+    const all = document.createElement('button');
+    all.type = 'button'; all.className = 'section-play';
+    all.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg><span>播放全部</span>';
+    all.setAttribute('aria-label', `播放全部 ${songs.length} 首`);
+    // Starts at the first song that can play (a grey one first in the list would only be skipped).
+    all.addEventListener('click', () => playFromBrowse(songs, Math.max(0, songs.findIndex(s => !isOffShelf(s)))));
+    label.appendChild(all);
+  }
   wrap.appendChild(label);
 
   songs.forEach((song, i) => {

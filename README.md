@@ -355,6 +355,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Search by a line of lyrics.** Type a phrase you remember (4+ Chinese characters, or 3+ words) and 歌词里有「…」 lists up to five songs that sing it, with the line under each. Spaces and punctuation don't matter. Playing one starts at that line.
 - **Search results have covers.** Search uses `/cloudsearch`, which returns
   each song's album art and duration (`/search` stays as the fallback).
+  **播放全部** next to the 单曲 heading queues every result, as on a playlist page.
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
