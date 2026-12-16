@@ -261,6 +261,9 @@ unit-tested in `test/audio-analysis.test.mjs`.
   next song is buffered on the standby deck about 15 s ahead and starts as the
   last one ends. Picking another song by hand blends over 0.7 s instead of
   fading to silence first. Pausing during a blend stops both.
+  An album played in order (track n, then n+1 from the same album and disc)
+  joins without a blend, so live albums and run-on tracks stay seamless;
+  shuffle and 私人FM still blend.
 - **星系 and 极光.** Two more centre-pieces (视觉模式). 星系 is a spiral of
   9,000 stars that turns steadily and swells once per kick, with bass lighting
   the core, mids the arms and highs the rim. 极光 is four curtains of light

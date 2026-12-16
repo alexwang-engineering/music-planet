@@ -46,3 +46,16 @@ export function autoAdvanceNow(s) {
   if (remaining > lead || remaining <= 0) return 0;
   return Math.max(remaining, 0.05);
 }
+
+/**
+ * Does `b` carry straight on from `a` on the same record (track n → n+1 of one
+ * album and disc)? Live albums, concept albums and DJ mixes run songs into each
+ * other, so those play gapless instead of crossfading over the join.
+ */
+export function continuesAlbum(a, b) {
+  const alA = a?.al?.id ?? a?.album?.id, alB = b?.al?.id ?? b?.album?.id;
+  if (alA == null || alA !== alB || a.id === b.id) return false;
+  const na = Number(a.no), nb = Number(b.no);
+  if (!(na > 0) || nb !== na + 1) return false;
+  return String(a.cd ?? '') === String(b.cd ?? '');
+}
