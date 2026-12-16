@@ -66,3 +66,22 @@ export function queueLeftLabel(secs, now = new Date()) {
   const nextDay = end.toDateString() !== now.toDateString() ? '明天 ' : '';
   return `还剩${mins < 1 ? '' : ' '}${len} · 约 ${nextDay}${hh}:${mm} 播完`;
 }
+
+/**
+ * 撤销 for a queue edit (清空队列, removing a song). `before` is the queue before the
+ * edit (list, current), `after` the list the edit left. Returns the queue to put
+ * back, or null when it cannot be done safely: the queue changed since (songs
+ * added, moved…) or the song playing now is not in the old queue. Playback may
+ * have moved on meanwhile, so the playing song is found again in the old list
+ * (the occurrence nearest to where the old queue was playing).
+ */
+export function undoQueue(before, after, list, current) {
+  if (!before || !after || list.length !== after.length || list.some((s, k) => s !== after[k])) return null;
+  const now = list[current];
+  if (!now) return before.current < 0 || !list.length ? { list: [...before.list], current: before.current } : null;
+  let best = -1;
+  before.list.forEach((s, k) => {
+    if (s === now && (best < 0 || Math.abs(k - before.current) < Math.abs(best - before.current))) best = k;
+  });
+  return best < 0 ? null : { list: [...before.list], current: best };
+}
