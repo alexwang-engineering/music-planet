@@ -2110,6 +2110,22 @@
   .pl-filter input::placeholder { color: var(--ink-3); }
   .pl-list-filter { margin: 8px 8px 2px; }
   .pl-status { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+  /* 多选: the actions for the picked songs float over the foot of the list (where 正在播放
+     sits otherwise), so the rows never move under the pointer while picking. */
+  .pl-select { position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 7; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; padding: 7px 7px 8px 11px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 14%, rgba(22,18,36,0.94)); box-shadow: 0 10px 28px rgba(0,0,0,0.5); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  #pl-rows.selecting { padding-bottom: 86px; }
+  .pl-select.hidden, .pl-select.off-tab { display: none; }
+  .pl-select-count { font-size: 12px; color: var(--ink-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pl-select-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; }
+  .pl-select button { height: 26px; border-radius: 999px; padding: 0 9px; border: 1px solid var(--hair); background: rgba(255,255,255,0.08); color: var(--ink-1); font: inherit; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .pl-select button:hover { background: rgba(255,255,255,0.16); }
+  .pl-select button[hidden] { display: none; }
+  .pl-select button svg { width: 11px; height: 11px; }
+  .pl-select .pl-select-x { width: 26px; padding: 0; justify-content: center; font-size: 15px; }
+  #pl-rows .song-item { user-select: none; -webkit-user-select: none; }
+  #pl-rows .song-item.selected { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+  #pl-rows .song-item.selected:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .sel-tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .pl-intro { margin-top: 10px; font-size: 12px; color: var(--ink-2); line-height: 1.6; }
   .pl-facts { color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .pl-desc { margin: 4px 0 0; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -2921,6 +2937,8 @@
     <div class="row">跳到 0%–90%（0 = 从头）<span><kbd>0</kbd>–<kbd>9</kbd></span></div>
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
     <div class="row">在歌曲列表里移动（焦点在列表上时）<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
+    <div class="row">多选歌曲（歌单、专辑、歌手页）<span><kbd class="mod-key">⌘</kbd>／<kbd>⇧</kbd>＋点按</span></div>
+    <div class="row">连选 / 全选（焦点在列表上时）<span><kbd>⇧</kbd><kbd>↑</kbd><kbd>↓</kbd> <kbd class="mod-key">⌘</kbd><kbd>A</kbd></span></div>
     <div class="row">沉浸模式<span><kbd>F</kbd></span></div>
     <div class="row">退出沉浸模式 / 关闭面板<span><kbd>Esc</kbd></span></div>
     <div class="row">放慢 / 加快<span><kbd>[</kbd><kbd>]</kbd></span></div>
@@ -3086,6 +3104,7 @@ import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js'
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro } from './search-extras.js';
 import { songFacts } from './song-info.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
+import { toggleSelected, selectRange, selectedSongs, pruneSelected, selectionLabel } from './song-select.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists } from './playlists.js';
@@ -6890,9 +6909,12 @@ function bindSongItem(el, song, onPlay) {
   el.setAttribute('role', 'button');
   el.setAttribute('tabindex', '0');
   // A double-click (NetEase's own way to play a song) starts it once, not twice.
-  el.addEventListener('click', (e) => { if (e.detail < 2) onPlay(); });
+  el.addEventListener('click', (e) => { if (selectClick(el, e)) return; if (e.detail < 2) onPlay(); });
   el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.code === 'Space') {
+    if (selectKey(el, e)) {
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (e.key === 'Enter' || e.code === 'Space') {
       e.preventDefault();
       e.stopPropagation();   // don't let Space also hit the global play/pause shortcut
       onPlay();
@@ -6906,8 +6928,233 @@ function bindSongItem(el, song, onPlay) {
     // The ContextMenu key and Shift+F10 fire this too, at the row instead of the pointer.
     const keyboard = e.button !== 2 || (e.clientX === 0 && e.clientY === 0);
     const r = el.getBoundingClientRect();
-    showContextMenu(keyboard ? r.left + 24 : e.clientX, keyboard ? r.bottom - 4 : e.clientY, song, { fromKeyboard: keyboard, returnTo: el });
+    const x = keyboard ? r.left + 24 : e.clientX, y = keyboard ? r.bottom - 4 : e.clientY;
+    if (rowSelected(el) && pickedSongs().length > 1) { showBulkMenu(x, y, { fromKeyboard: keyboard, returnTo: el }); return; }
+    showContextMenu(x, y, song, { fromKeyboard: keyboard, returnTo: el });
   });
+}
+
+// ---- 多选 on a playlist, album or artist page (app/song-select.js) ----
+// ⌘/Ctrl+click picks songs one by one, Shift+click a run of them; Shift+↑/↓, ⌘/Ctrl+A and
+// Ctrl+Space do the same from the keyboard. A bar over the list then offers 下一首播放,
+// 加入队列, 收藏到歌单… and (on your own playlist) 删除, and so does a right-click on a
+// picked song. A plain click or Esc lets them go.
+const plSel = { ids: new Set(), anchor: null, base: new Set() };
+const inPlRows = el => !!el.closest?.('#pl-rows');
+const rowSelected = el => inPlRows(el) && plSel.ids.has(String(el.dataset.songId));
+const pickedSongs = () => selectedSongs(plView.shown, plSel.ids);
+function setSelection(ids, anchor) {
+  plSel.ids = ids;
+  if (anchor !== undefined) plSel.anchor = anchor == null ? null : String(anchor);
+  paintSelection();
+}
+function clearSelection() {
+  plSel.base = new Set();
+  if (plSel.ids.size) setSelection(new Set(), null); else plSel.anchor = null;
+}
+function markRowSelected(row) {
+  const on = plSel.ids.has(String(row.dataset.songId));
+  row.classList.toggle('selected', on);
+  const tag = row.querySelector('.sel-tag');
+  if (on && !tag) row.insertAdjacentHTML('beforeend', '<span class="sel-tag">，已选</span>');
+  else if (!on) tag?.remove();
+}
+function paintSelection() {
+  document.querySelectorAll('#pl-rows .song-item').forEach(markRowSelected);
+  const bar = document.getElementById('pl-select');
+  if (!bar) return;
+  const n = pickedSongs().length;
+  if (!n && bar.contains(document.activeElement)) {
+    // The bar is going away under keyboard focus: back to the list.
+    (document.querySelector('#pl-rows .song-item[data-stop="1"]') || document.querySelector('#pl-rows .song-item'))?.focus();
+  }
+  bar.classList.toggle('hidden', !n);
+  document.getElementById('pl-rows')?.classList.toggle('selecting', !!n);   // the last rows can scroll clear of the bar
+  bar.querySelector('#pl-select-count').textContent = n ? selectionLabel(n) : '';
+  bar.querySelector('[data-bulk="collect"]').hidden = !(sessionCookie && userUid != null && !DEMO);
+  const own = bulkRemoveTarget();
+  const rm = bar.querySelector('[data-bulk="remove"]');
+  rm.hidden = !own;
+  if (own) rm.setAttribute('aria-label', `从「${own.name}」删除选中的歌`);
+  updatePlaylistLocate();
+}
+function selectClick(el, e) {
+  if (!inPlRows(el)) return false;
+  const id = String(el.dataset.songId);
+  if (e.metaKey || e.ctrlKey) {
+    const ids = toggleSelected(plSel.ids, id);
+    plSel.base = ids;
+    setSelection(ids, id);
+    return true;
+  }
+  if (e.shiftKey) {
+    window.getSelection?.()?.removeAllRanges();   // Shift+click would also select the rows' text
+    setSelection(selectRange(plView.shown.map(s => s.id), plSel.anchor ?? id, id, plSel.base), plSel.anchor ?? id);
+    return true;
+  }
+  // A plain click lets a selection go (and plays nothing, so a stray click can't replace the queue).
+  if (plSel.ids.size) { clearSelection(); plSel.anchor = id; return true; }
+  plSel.anchor = id;
+  return false;
+}
+function selectKey(el, e) {
+  if (!inPlRows(el)) return false;
+  const id = String(el.dataset.songId);
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && !e.altKey && e.key.toLowerCase() === 'a') {
+    plSel.base = new Set();
+    setSelection(new Set(plView.shown.map(s => String(s.id))), plSel.anchor ?? id);
+    return true;
+  }
+  if (e.ctrlKey && !e.metaKey && e.code === 'Space') {
+    const ids = toggleSelected(plSel.ids, id);
+    plSel.base = ids;
+    setSelection(ids, id);
+    return true;
+  }
+  if (e.shiftKey && !mod && !e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    const rows = [...el.parentElement.closest('#pl-rows').querySelectorAll('.song-item:not(.skeleton)')];
+    const at = rows.indexOf(el);
+    const to = rows[at + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (!to) return true;
+    const anchor = plSel.ids.size ? (plSel.anchor ?? id) : id;
+    if (!plSel.ids.size) plSel.base = new Set();
+    setSelection(selectRange(plView.shown.map(s => s.id), anchor, to.dataset.songId, plSel.base), anchor);
+    to.focus();
+    to.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  if (e.key === 'Escape' && plSel.ids.size) { clearSelection(); return true; }
+  if (!e.shiftKey && !mod && !e.altKey && (e.key === 'Enter' || e.code === 'Space')) plSel.anchor = id;
+  return false;
+}
+// Your own playlist (not 我喜欢的音乐), when it is the page open: picked songs can leave it.
+function bulkRemoveTarget() {
+  if (DEMO || !sessionCookie || plView.host !== 'mylist' || plView.id == null) return null;
+  const pl = ownPlaylists(userPlaylists, userUid).find(p => String(p.id) === String(plView.id));
+  return pl ? { id: pl.id, name: pl.name } : null;
+}
+function bulkItems(n) {
+  const items = [{ act: 'bulk-next', icon: 'playnext', label: `下一首播放（${n} 首）` }, { act: 'bulk-queue', icon: 'addqueue', label: '加入队列' }];
+  if (sessionCookie && userUid != null && !DEMO) items.push({ act: 'bulk-collect', icon: 'collect', label: '收藏到歌单…' });
+  const own = bulkRemoveTarget();
+  if (own) items.push({ act: 'bulk-remove', icon: 'remove', label: `从「${own.name}」删除` });
+  items.push({ sep: true }, { act: 'bulk-clear', label: '取消选择' });
+  return items;
+}
+function showBulkMenu(x, y, { fromKeyboard = false, returnTo = null } = {}) {
+  const songs = pickedSongs();
+  ctx.song = null; ctx.playlist = null; ctx.queue = null; ctx.bulk = songs; ctx.returnTo = returnTo;
+  const menu = document.getElementById('ctx-menu');
+  fillContextMenu(bulkItems(songs.length), selectionLabel(songs.length));
+  menu.setAttribute('aria-label', `选中的 ${songs.length} 首歌`);
+  menu.classList.remove('hidden');
+  placeContextMenu(x, y);
+  if (fromKeyboard) ctxItems()[0]?.focus();
+}
+function showBulkCollect(x, y, { fromKeyboard = false, returnTo = null, back = true } = {}) {
+  const songs = pickedSongs();
+  ctx.song = null; ctx.playlist = null; ctx.queue = null; ctx.bulk = songs; ctx.returnTo = returnTo || ctx.returnTo;
+  const menu = document.getElementById('ctx-menu');
+  const lists = ownPlaylists(userPlaylists, userUid);
+  fillContextMenu([...(back ? [{ act: 'bulk-back', label: '返回' }, { sep: true }] : []),
+    ...lists.map(p => ({ act: 'bulk-to', icon: 'playlist', label: p.name, id: p.id }))], `把${songs.length} 首收藏到歌单`);
+  if (!lists.length) fillContextMenu([{ act: 'bulk-clear', label: '还没有自己的歌单' }], '收藏到歌单');
+  menu.setAttribute('aria-label', '收藏到歌单');
+  menu.classList.remove('hidden');
+  placeContextMenu(x, y);
+  if (fromKeyboard) (ctxItems()[back ? 1 : 0] || ctxItems()[0])?.focus();
+}
+function bulkQueue(songs, next) {
+  if (!songs.length) return;
+  if (!state.playlist.length || state.currentIndex < 0) {
+    state.playlist = songs.slice();
+    state.currentIndex = -1;
+    shuffleOrder.reset();
+    playIndex(0);
+    return;
+  }
+  const before = [...state.playlist];
+  if (next) {
+    state.playlist.splice(state.currentIndex + 1, 0, ...songs);
+    if (shuffling()) for (const s of songs.slice().reverse()) shuffleOrder.playNext(s.id);   // in this order, next
+  } else state.playlist.push(...songs);
+  saveResume();
+  if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
+  offerQueueUndo(next ? `接下来播放这 ${songs.length} 首` : `已加入队列：${songs.length} 首`, before);
+}
+async function collectSongsTo(songs, pid) {
+  const pl = userPlaylists.find(p => String(p.id) === String(pid));
+  const name = pl?.name || '歌单';
+  const { batches, ids } = queueBatches(songs);
+  if (!ids.length) { showToast('这些歌不能收藏到网易云歌单'); return; }
+  let added = 0, refused = '';
+  for (const batch of batches) {
+    let body;
+    try { body = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
+    catch (e) { body = e.body; }
+    const r = collectResult(body, name);
+    if (r.ok) added += batch.length; else refused = r.message;
+  }
+  if (added && pl) {
+    pl.trackCount = (pl.trackCount || 0) + added;
+    pl.trackUpdateTime = Date.now();
+    if (plView.id == null) renderPlaylistList();
+  }
+  showToast(!refused ? `已收藏 ${added} 首到「${name}」` : added ? `收进「${name}」${added} 首，其余没能收藏` : refused.replace('这首歌', '其中的歌'));
+}
+async function bulkRemove(songs) {
+  const own = bulkRemoveTarget();
+  if (!own || !songs.length) return;
+  const pid = own.id, name = own.name;
+  const pl = userPlaylists.find(p => String(p.id) === String(pid));
+  const { batches } = queueBatches(songs);
+  let gone = new Set(), failed = '';
+  for (const batch of batches) {
+    let body;
+    try { body = await api(`/playlist/tracks?op=del&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
+    catch (e) { body = e.body; }
+    const r = removeResult(body, name);
+    if (r.ok) batch.forEach(id => gone.add(String(id))); else failed = r.message;
+  }
+  if (!gone.size) { showToast(failed || '没能从歌单删除'); return; }
+  const taken = [];   // { song, at }, in list order, to put back where they were
+  if (String(plView.id) === String(pid)) {
+    plView.all.forEach((s, at) => { if (gone.has(String(s.id))) taken.push({ song: s, at }); });
+    plView.all = plView.all.filter(s => !gone.has(String(s.id)));
+  }
+  if (pl) { pl.trackCount = Math.max(0, (pl.trackCount || gone.size) - gone.size); pl.trackUpdateTime = Date.now(); if (String(plView.id) === String(pid)) playlistStore.set(pid, playlistStamp(pl), plView.all); }
+  const keyboard = document.getElementById('pl-select')?.contains(document.activeElement) || document.getElementById('pl-rows')?.contains(document.activeElement);
+  clearSelection();
+  if (String(plView.id) === String(pid)) renderPlaylistRows({ keepScroll: true });
+  if (keyboard) document.querySelector('#pl-rows .song-item')?.focus({ preventScroll: true });
+  const msg = failed ? `删除了 ${gone.size} 首，其余没能删除` : `已从「${name}」删除 ${gone.size} 首`;
+  showToastAction(msg, '撤销', async () => {
+    const back = taken.map(t => t.song);
+    const { batches: again } = queueBatches(back);
+    let ok = 0;
+    for (const batch of again.slice().reverse()) {
+      let body;
+      try { body = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
+      catch (e) { body = e.body; }
+      if (collectResult(body, name).ok) ok += batch.length;
+    }
+    if (!ok) { showToast(`没能放回「${name}」`); return; }
+    if (pl) { pl.trackCount = (pl.trackCount || 0) + ok; pl.trackUpdateTime = Date.now(); }
+    if (String(plView.id) === String(pid)) {
+      for (const t of taken) if (!plView.all.some(s => String(s.id) === String(t.song.id))) plView.all.splice(Math.min(t.at, plView.all.length), 0, t.song);
+      if (pl) playlistStore.set(pid, playlistStamp(pl), plView.all);
+      renderPlaylistRows({ keepScroll: true });
+    }
+    showToast(`已放回「${name}」`);
+  });
+}
+function runBulk(act, x, y, keyboard) {
+  const songs = pickedSongs();
+  if (act === 'bulk-next') { bulkQueue(songs, true); clearSelection(); }
+  else if (act === 'bulk-queue') { bulkQueue(songs, false); clearSelection(); }
+  else if (act === 'bulk-remove') bulkRemove(songs);
+  else if (act === 'bulk-clear') clearSelection();
 }
 
 // ---- Right-click context menu ----
@@ -6937,7 +7184,7 @@ const CTX_ICON = {
 };
 // queue: the menu was opened on a row of the play queue ({ idx }), so it moves or
 // removes that row instead of queueing the song again. playlist: the 管理歌单 menu's playlist.
-const ctx = { song: null, returnTo: null, queue: null, playlist: null };
+const ctx = { song: null, returnTo: null, queue: null, playlist: null, bulk: null };
 function ctxButton(item) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -7026,7 +7273,7 @@ async function removeFromPlaylist(song, pid, { undo = true } = {}) {
   });
 }
 function showContextMenu(x, y, song, { fromKeyboard = false, returnTo = null, queue = null } = {}) {
-  ctx.song = song;
+  ctx.song = song; ctx.bulk = null;
   ctx.returnTo = returnTo;
   ctx.queue = queue;
   const menu = document.getElementById('ctx-menu');
@@ -7049,7 +7296,7 @@ function lyricLineText(i) {
 function showLyricMenu(x, y, i) {
   const song = currentSong();
   if (!song || i < 0) return;
-  ctx.song = song; ctx.returnTo = null;
+  ctx.song = song; ctx.bulk = null; ctx.returnTo = null;
   fillContextMenu([
     { act: 'lyric-copy', label: '复制这句歌词', line: i },
     { act: 'lyric-card', label: '复制歌词卡片（图片）', line: i },
@@ -7112,6 +7359,7 @@ function hideContextMenu({ restoreFocus = false } = {}) {
   ctx.returnTo = null;
   ctx.queue = null;
   ctx.playlist = null;
+  ctx.bulk = null;
 }
 function showCollectMenu() {
   const menu = document.getElementById('ctx-menu');
@@ -7131,7 +7379,7 @@ function saveUserPlaylists() {
   try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime, userId: p.creator?.userId ?? p.userId, subscribed: !!p.subscribed, specialType: p.specialType })))); } catch (_) {}
 }
 function showPlaylistMenu(button, playlist, { fromKeyboard = false } = {}) {
-  ctx.song = null; ctx.playlist = playlist; ctx.returnTo = button;
+  ctx.song = null; ctx.bulk = null; ctx.playlist = playlist; ctx.returnTo = button;
   const menu = document.getElementById('ctx-menu');
   fillContextMenu([{ act: 'pl-rename', icon: 'edit', label: '重命名…' }, { act: 'pl-delete', icon: 'trash', label: '删除歌单…' }], playlist.name);
   menu.setAttribute('aria-label', '管理歌单');
@@ -7415,6 +7663,7 @@ function setupArtistTabs(head, rows, a) {
     else if (which === 'simi') renderSimilarArtists(rows, a);
     else renderPlaylistRows();
     document.getElementById('pl-locate')?.classList.toggle('hidden', which !== 'songs');
+    if (which !== 'songs') clearSelection();
   };
   tabs.forEach(t => {
     t.addEventListener('click', () => select(t.dataset.seg));
@@ -7632,6 +7881,18 @@ function toggleLikeFor(song) {
 document.getElementById('ctx-menu').addEventListener('click', (e) => {
   e.stopPropagation();   // the window click below closes the menu; a pick decides itself
   const btn = e.target.closest('.ctx-item');
+  if (btn && ctx.bulk) {
+    const act = btn._item.act;
+    const keyboard = document.getElementById('ctx-menu').contains(document.activeElement) && e.detail === 0;
+    const { left, top } = document.getElementById('ctx-menu').getBoundingClientRect();
+    if (act === 'bulk-collect') { showBulkCollect(left, top, { fromKeyboard: keyboard }); return; }
+    if (act === 'bulk-back') { showBulkMenu(left, top, { fromKeyboard: keyboard, returnTo: ctx.returnTo }); return; }
+    const songs = ctx.bulk;
+    hideContextMenu({ restoreFocus: keyboard });
+    if (act === 'bulk-to') { collectSongsTo(songs, btn._item.id); clearSelection(); return; }
+    runBulk(act);
+    return;
+  }
   if (btn && ctx.playlist) {
     if (btn._item.act === 'pl-rename') showRenamePlaylistForm(ctx.playlist);
     else if (btn._item.act === 'pl-delete') showDeletePlaylistForm(ctx.playlist);
@@ -9543,7 +9804,7 @@ document.getElementById('queue-clear').addEventListener('click', () => {
 document.getElementById('queue-save').addEventListener('click', (e) => {
   e.stopPropagation();   // the page-wide click that closes menus would close the form at once
   const r = e.currentTarget.getBoundingClientRect();
-  ctx.song = null; ctx.returnTo = e.currentTarget;
+  ctx.song = null; ctx.bulk = null; ctx.returnTo = e.currentTarget;
   showNewPlaylistForm({ queue: true, x: r.right - 248, y: r.bottom + 6 });
 });
 // Drag a row to move it; a line shows where it will land.
@@ -10041,7 +10302,7 @@ function releaseSearchHost() {
   if (plView.host !== 'search') return;
   if (plView.id != null) { plView.id = null; plView.token++; plView.ro?.disconnect(); }
   plView.host = 'mylist';
-  document.getElementById('pl-locate')?.remove();
+  document.getElementById('pl-locate')?.remove(); document.getElementById('pl-select')?.remove();
   document.getElementById('playlist-wrap').classList.remove('pl-open');
 }
 
@@ -10657,7 +10918,7 @@ function renderPlaylistList() {
   const back = document.getElementById('back-to-playlists');
   if (plView.host === 'mylist' || plView.id == null) {
     plView.id = null; plView.token++; plView.host = 'mylist';
-    document.getElementById('pl-locate')?.remove();
+    document.getElementById('pl-locate')?.remove(); document.getElementById('pl-select')?.remove();
   }
   activePlaylistId = null;
   wrap.classList.remove('pl-open');
@@ -10869,6 +11130,7 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   // Redrawn under the listener (the fresh list arrived): keyboard focus stays on the same song.
   const focusedId = keepScroll && listEl.contains(document.activeElement) ? document.activeElement.closest('.song-item')?.dataset.songId : null;
   plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
+  plSel.ids = pruneSelected(plSel.ids, plView.shown);
   const meta = document.getElementById('pl-meta');
   if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} 首 / 共 ${plView.all.length} 首` : (plView.metaPrefix ? `${plView.metaPrefix} · ` : '') + summarise(plView.all);
   if (plView.mode === 'albums') return;                   // the artist's albums are showing; songs draw when that tab is chosen
@@ -10878,7 +11140,7 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
     none.className = 'pl-note';
     none.textContent = plView.all.length ? `歌单里没有和“${plView.query}”匹配的歌。` : (plView.empty || '这个歌单还是空的。');
     listEl.appendChild(none);
-    updatePlaylistLocate();
+    paintSelection();
     return;
   }
   let i = 0, chunk = null;
@@ -10891,6 +11153,7 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
       if (i % PL_CHUNK === 0) { chunk = document.createElement('div'); chunk.className = 'pl-chunk'; frag.appendChild(chunk); }
       const row = playlistSongRow(plView.shown[i], i);
       if (notStop) row.tabIndex = -1;
+      if (plSel.ids.size) markRowSelected(row);
       chunk.appendChild(row);
     }
     listEl.appendChild(frag);
@@ -10899,6 +11162,7 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
     if (i < plView.shown.length) setTimeout(() => add(200), 16);
   };
   add(Math.max(60, before));
+  paintSelection();
   if (top) listEl.scrollTop = top;
   if (focusedId != null) listEl.querySelector(`.song-item[data-song-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
 }
@@ -10910,7 +11174,7 @@ function updatePlaylistLocate() {
   const cur = currentSong();
   const idx = cur ? plView.shown.findIndex(s => String(s.id) === String(cur.id)) : -1;
   const hostShown = (document.getElementById('panel-tabs').dataset.tab || 'search') === plView.host;
-  btn.classList.toggle('hidden', idx < 0 || !hostShown);
+  btn.classList.toggle('hidden', idx < 0 || !hostShown || plSel.ids.size > 0);   // the 多选 bar has the spot
   btn.dataset.idx = idx;
 }
 function locatePlayingInPlaylist(smooth = true) {
@@ -11048,6 +11312,20 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   locate.setAttribute('aria-label', '滚动到正在播放的歌');
   document.getElementById('pl-locate')?.remove();
   document.getElementById('left-panel').appendChild(locate);   // floats over the list, not inside it
+  const selBar = document.createElement('div');
+  selBar.id = 'pl-select'; selBar.className = 'pl-select hidden';
+  selBar.setAttribute('role', 'toolbar'); selBar.setAttribute('aria-label', '选中的歌');
+  selBar.innerHTML = `
+      <span id="pl-select-count" class="pl-select-count" role="status"></span>
+      <button type="button" data-bulk="clear" class="pl-select-x" aria-label="取消选择" title="取消选择（Esc）">×</button>
+      <div class="pl-select-acts">
+        <button type="button" data-bulk="next" aria-label="下一首播放" title="接在正在播放的歌后面">${PL_ICON.play}<span>下一首</span></button>
+        <button type="button" data-bulk="queue" title="加到播放队列末尾"><span>加入队列</span></button>
+        <button type="button" data-bulk="collect" aria-label="收藏到歌单" aria-haspopup="menu" title="收藏到歌单" hidden><span>收藏</span></button>
+        <button type="button" data-bulk="remove" hidden><span>删除</span></button>
+      </div>`;
+  document.getElementById('pl-select')?.remove();
+  document.getElementById('left-panel').appendChild(selBar);   // floats too, so rows never move while picking
 
   const status = head.querySelector('#pl-status');
   const say = (text, retry) => {
@@ -11056,6 +11334,18 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     if (retry) { const b = document.createElement('button'); b.type = 'button'; b.className = 'retry-btn'; b.textContent = '再试一次'; b.addEventListener('click', () => loadPlaylistTracks(playlistId, playlistName, opts)); status.appendChild(b); }
   };
   if (opts.artist) setupArtistTabs(head, rows, opts.artist);
+  selBar.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-bulk]');
+    if (!b) return;
+    e.stopPropagation();   // the page-wide click would close the menu at once
+    const act = b.dataset.bulk;
+    if (act === 'collect') { const r = b.getBoundingClientRect(); showBulkCollect(r.left, r.bottom + 6, { fromKeyboard: e.detail === 0, returnTo: b, back: false }); return; }
+    runBulk('bulk-' + act);
+  });
+  selBar.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); clearSelection(); }
+  });
+  plSel.ids = new Set(); plSel.anchor = null; plSel.base = new Set();   // a new page starts with nothing picked
   head.querySelector('#pl-more')?.addEventListener('click', (e) => {
     e.stopPropagation();   // the window click would close the menu at once
     showPlaylistMenu(e.currentTarget, { id: playlistId, name: plView.name || playlistName }, { fromKeyboard: e.detail === 0 });
@@ -11142,6 +11432,7 @@ function showTab(name) {
   document.getElementById('panel-tabs').dataset.tab = name;
   // The floating "正在播放" button belongs to whichever list has an open playlist.
   document.getElementById('pl-locate')?.classList.toggle('hidden', name !== plView.host || !plView.id);
+  document.getElementById('pl-select')?.classList.toggle('off-tab', name !== plView.host);
   if (name === 'discover' && !document.getElementById('discover-wrap').childElementCount) renderDiscover();
 }
 document.getElementById('tab-search').addEventListener('click', () => showTab('search'));
@@ -11292,7 +11583,7 @@ function renderDiscover() {
   if (plView.host === 'discover' && plView.id != null) {
     plView.id = null; plView.token++; plView.host = 'mylist';
     plView.ro?.disconnect();
-    document.getElementById('pl-locate')?.remove();
+    document.getElementById('pl-locate')?.remove(); document.getElementById('pl-select')?.remove();
   }
   wrap.classList.remove('pl-open');
   wrap.innerHTML = '';
