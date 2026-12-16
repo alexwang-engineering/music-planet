@@ -15,13 +15,47 @@ on:
       - package.json
       - package-lock.json
       - main.js
+      - lib/**
       - .github/workflows/release-builds.yml
+
+# A newer push to the same PR replaces a build still waiting for a runner.
+concurrency:
+  group: release-builds-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: write   # only used by the final "attach to release" step
 
 jobs:
+  # Most PRs touch package.json only to add a line to the "check" script. Those
+  # can't change the packaged app, so the Windows and macOS builds (the macOS
+  # runner queue is slow and often timed out) only run when something else in
+  # it changed: dependencies, the electron-builder "build" block, main, version…
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          others=$(git diff --name-only "$BASE"...HEAD | grep -v '^package\.json$' | grep -E '^(package-lock\.json|main\.js|lib/|\.github/workflows/release-builds\.yml)' || true)
+          pkg=$(git show "$BASE:package.json" > /tmp/base.json && node -e '
+            const a = require("/tmp/base.json"), b = require("./package.json");
+            delete a.scripts; delete b.scripts;
+            process.stdout.write(JSON.stringify(a) === JSON.stringify(b) ? "" : "package.json");')
+          echo "packaging-relevant changes: ${others:-none} ${pkg}"
+          if [ -n "$others$pkg" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; else echo "build=false" >> "$GITHUB_OUTPUT"; fi
+
   windows:
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -66,6 +100,8 @@ jobs:
         run: gh release upload "${{ inputs.tag }}" dist/Nebula-*-windows-setup.exe dist/Nebula-*-windows-portable.zip --clobber
 
   mac:
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
     runs-on: macos-latest          # Apple silicon runner; the Intel build is cross-packaged
     timeout-minutes: 30
     env:
