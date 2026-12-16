@@ -167,3 +167,14 @@ test('isOffShelf: no copyright (noCopyrightRcmd or privilege.st < 0), not VIP-on
   assert.equal('off' in slimSong(songs[0]), false);
   assert.equal(slimSong(slimSong(songs[1])).off, true);   // survives the saved copy
 });
+
+test('a deleted playlist is forgotten by the store', () => {
+  const mem = new Map();
+  const storage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
+  const store = new PlaylistStore(storage);
+  store.set(1, 'a', [{ id: 9, name: 'x' }]); store.set(2, 'b', [{ id: 8, name: 'y' }]);
+  store.remove(1);
+  assert.equal(store.get(1), null);
+  assert.ok(store.get(2));
+  assert.deepEqual(JSON.parse(mem.get('mp_pl_index')), ['2']);
+});

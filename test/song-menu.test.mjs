@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { queueBatches, savedQueueMessage, queuePlaylistName, checkPlaylistName, createdPlaylist, ownPlaylists, songLink, songMenuItems, collectResult } from '../app/song-menu.js';
+import { checkPlaylistName, createdPlaylist, ownPlaylists, songLink, songMenuItems, collectResult, playlistOpResult, queueBatches, savedQueueMessage, queuePlaylistName } from '../app/song-menu.js';
 
 const song = { id: 186016, name: '晴天', ar: [{ id: 6452, name: '周杰伦' }], al: { id: 18905, name: '叶惠美', picUrl: 'x.jpg' } };
 const acts = items => items.map(i => i.sep ? '|' : i.act);
@@ -115,4 +115,12 @@ test('savedQueueMessage says what went in', () => {
 
 test('queuePlaylistName uses the date', () => {
   assert.equal(queuePlaylistName(new Date(2026, 11, 15)), '播放队列 12月15日');
+});
+
+test('rename / delete answers: success, NetEase\'s reason, or a plain failure', () => {
+  const m = { done: '已删除', failed: '没能删除歌单' };
+  assert.deepEqual(playlistOpResult({ code: 200 }, m), { ok: true, message: '已删除' });
+  assert.deepEqual(playlistOpResult({ body: { code: 200 } }, m), { ok: true, message: '已删除' });
+  assert.deepEqual(playlistOpResult({ code: 400, message: '歌单名包含敏感词' }, m), { ok: false, message: '没能删除歌单：歌单名包含敏感词' });
+  assert.deepEqual(playlistOpResult(undefined, m), { ok: false, message: '没能删除歌单' });
 });

@@ -104,6 +104,12 @@ export class PlaylistStore {
       return rec;
     } catch { return null; }
   }
+  /** Forgets one playlist (it was deleted). */
+  remove(id) {
+    const key = String(id);
+    this.s.removeItem(this.prefix + key);
+    this._saveIndex(this._index().filter(x => x !== key));
+  }
   set(id, stamp, songs, now = Date.now()) {
     const key = String(id);
     let ix = [key, ...this._index().filter(x => x !== key)];

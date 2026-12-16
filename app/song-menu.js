@@ -139,3 +139,14 @@ export function savedQueueMessage({ name, added, total, failed = 0 }) {
 
 /** A name to start from: 播放队列 and the date, e.g. 「播放队列 12月15日」. */
 export const queuePlaylistName = (d = new Date()) => `播放队列 ${d.getMonth() + 1}月${d.getDate()}日`;
+
+/**
+ * Reads NetEase's answer to /playlist/name/update or /playlist/delete.
+ * Returns { ok, message }: `done` on success, otherwise `failed` plus NetEase's reason.
+ */
+export function playlistOpResult(body, { done, failed }) {
+  const b = body?.body ?? body;
+  if (b?.code === 200) return { ok: true, message: done };
+  const reason = b?.message || b?.msg || '';
+  return { ok: false, message: reason ? `${failed}：${reason}` : failed };
+}
