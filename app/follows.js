@@ -75,7 +75,19 @@ export function sublistRoute(kind) {
  * A podcast's episodes (/dj/program) as songs: the episode's audio is its mainSong,
  * the host stands in for the artist and the podcast for the album.
  */
-export function programSongs(body, radio = {}) {
+/** When an episode came out, short: 今天, 昨天, 12月1日, or 2025年3月2日 (local time). */
+export function episodeDate(ms, now = Date.now()) {
+  if (!(ms > 0)) return '';
+  const d = new Date(ms), n = new Date(now);
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 864e5);
+  if (diff === 0) return '今天';
+  if (diff === 1) return '昨天';
+  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
+  return d.getFullYear() === n.getFullYear() ? md : `${d.getFullYear()}年${md}`;
+}
+
+export function programSongs(body, radio = {}, now = Date.now()) {
   return (body?.programs || []).filter(p => p?.mainSong?.id).map(p => ({
     id: p.mainSong.id,
     name: p.name || p.mainSong.name || '',
@@ -83,6 +95,8 @@ export function programSongs(body, radio = {}) {
     fee: 0,
     ar: [{ id: undefined, name: p.dj?.nickname || radio.host || p.radio?.name || '' }],
     al: { id: undefined, name: p.radio?.name || radio.name || '', picUrl: p.coverUrl || p.radio?.picUrl || radio.pic || '' },
+    // The date shows before the host in the row (the slot 每日推荐 uses for its reason).
+    ...(episodeDate(p.createTime, now) ? { reason: episodeDate(p.createTime, now) } : {}),
     // Shown in the lyric panel, which an episode has nothing else for.
     ...(String(p.description || '').trim() ? { desc: String(p.description).trim().slice(0, 3000) } : {}),
   }));
