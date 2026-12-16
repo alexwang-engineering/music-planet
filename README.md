@@ -446,6 +446,21 @@ pull request. The `node:test` suite covers the main-process helpers in
 lets `http`/`https` links open in the system browser, and the API start-up
 wait loop.
 
+Two browser checks run after them, on the player itself:
+
+```bash
+npm ci --prefix tools/a11y && (cd tools/a11y && npx playwright install chromium)
+node tools/a11y/check.mjs     # axe + keyboard, logged out (demo songs)
+node tools/e2e/journeys.mjs   # everyday use, logged in against a NetEase stand-in
+```
+
+The journeys start [`tools/e2e/stub-api.mjs`](tools/e2e/stub-api.mjs), a small
+local stand-in for the NetEase API with one account, its playlists, songs,
+lyrics, search and comments, and walk through the library, playing a playlist,
+lyrics, the song menu, search, comments, the shortcut sheet, play/pause and
+pausing a song that is still loading. A step that does not happen, a page error
+or a console error fails the run.
+
 ## Dependencies
 
 The unofficial [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi)
