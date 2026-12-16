@@ -2085,6 +2085,7 @@
   .pl-filter:focus-within { border-color: rgba(255,255,255,0.18); background: rgba(255,255,255,0.1); }
   .pl-filter input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink-1); font: inherit; font-size: 12.5px; }
   .pl-filter input::placeholder { color: var(--ink-3); }
+  .pl-list-filter { margin: 8px 8px 2px; }
   .pl-status { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
   .pl-intro { margin-top: 10px; font-size: 12px; color: var(--ink-2); line-height: 1.6; }
   .pl-facts { color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -3033,7 +3034,7 @@ import { pickArtist, shapePlaylists, shapeArtistAlbums, shapeSimilarArtists, alb
 import { ownPlaylists, songLink, songMenuItems, collectResult, removeResult, checkPlaylistName, createdPlaylist, playlistOpResult, queueBatches, savedQueueMessage, queuePlaylistName } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow } from './queue-ops.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists } from './playlists.js';
+import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists } from './playlists.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast } from './sleep-timer.js';
 import { ShuffleOrder } from './shuffle.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
@@ -7068,7 +7069,8 @@ function showCollectMenu() {
 }
 // 管理歌单 (own playlists): 重命名… and 删除歌单…, from the ⋯ on the playlist's page.
 function saveUserPlaylists() {
-  try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime })))); } catch (_) {}
+  // Names, covers, counts and who made each, so the tab (and its two groups) still shows when NetEase is unreachable.
+  try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime, userId: p.creator?.userId ?? p.userId, subscribed: !!p.subscribed, specialType: p.specialType })))); } catch (_) {}
 }
 function showPlaylistMenu(button, playlist, { fromKeyboard = false } = {}) {
   ctx.song = null; ctx.playlist = playlist; ctx.returnTo = button;
@@ -7217,7 +7219,7 @@ function showNewPlaylistForm(opts = {}) {
     // After 我喜欢的音乐, where NetEase itself lists a new playlist.
     const at = userPlaylists.findIndex(p => p.specialType === 5) + 1;
     userPlaylists.splice(at, 0, result.playlist);
-    try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime })))); } catch (_) {}
+    saveUserPlaylists();
     if (plView.id == null) renderPlaylistList();
     if (queued) await saveQueueTo(result.playlist, queued);
     else if (song) await collectToPlaylist(song, result.playlist.id);
@@ -10387,8 +10389,7 @@ async function loadUserPlaylists(uid) {
   try {
     // All of them: a library can hold far more than one page (NetEase pages by `more`).
     userPlaylists = await fetchUserPlaylists((offset, limit) => api(`/user/playlist?uid=${uid}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 15000 }));
-    // Remember the list (names, covers, counts) so the tab still has content when NetEase is unreachable.
-    try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime })))); } catch (_) {}
+    saveUserPlaylists();
     if (plView.id == null) renderPlaylistList();
   } catch (e) {
     // Keep what is already shown; a failed refresh must not empty the tab.
@@ -10459,6 +10460,7 @@ function lastPlaylist() { try { return JSON.parse(localStorage.getItem('mp_pl_la
 
 function renderPlaylistList() {
   const wrap = document.getElementById('mylist-wrap');
+  const typing = document.activeElement?.id === 'pl-list-filter';   // a refresh must not take the box away mid-word
   const back = document.getElementById('back-to-playlists');
   if (plView.host === 'mylist' || plView.id == null) {
     plView.id = null; plView.token++; plView.host = 'mylist';
@@ -10499,12 +10501,52 @@ function renderPlaylistList() {
   };
   if (lastPl) wrap.appendChild(row(lastPl, true));
   if (userUid) { appendCloudRow(wrap); appendRecordRows(wrap); }
-  const label = document.createElement('div');
-  label.className = 'section-label';
-  label.textContent = `全部歌单 · ${userPlaylists.length}`;
-  wrap.appendChild(label);
-  userPlaylists.forEach(pl => wrap.appendChild(row(pl, false)));
+  // A long library gets a box to find a playlist by name; the groups below redraw as
+  // you type, so the box keeps focus (and its text across refreshes).
+  const groups = document.createElement('div');
+  groups.className = 'pl-groups';
+  if (userPlaylists.length > PL_FILTER_FROM) {
+    const box = document.createElement('label');
+    box.className = 'pl-filter pl-list-filter';
+    box.innerHTML = `${PL_ICON.search}<input type="text" id="pl-list-filter" placeholder="在 ${userPlaylists.length} 个歌单里找" aria-label="按名字找歌单" autocomplete="off" spellcheck="false">`;
+    const input = box.querySelector('input');
+    input.value = _plListQuery;
+    input.addEventListener('input', () => { _plListQuery = input.value; drawGroups(); });
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();   // typing must not trigger player shortcuts
+      if (e.key === 'Escape') { input.value = ''; _plListQuery = ''; drawGroups(); }
+      if (e.key === 'Enter') groups.querySelector('.my-playlist-item')?.click();
+      if (e.key === 'ArrowDown') { e.preventDefault(); groups.querySelector('.my-playlist-item')?.focus(); }
+    });
+    wrap.appendChild(box);
+    if (typing) input.focus({ preventScroll: true });
+  } else _plListQuery = '';
+  wrap.appendChild(groups);
+  function drawGroups() {
+    groups.replaceChildren();
+    const { mine, saved } = groupPlaylists(userPlaylists, userUid);
+    const section = (title, list) => {
+      const shown = matchPlaylists(list, _plListQuery);
+      if (!shown.length && _plListQuery.trim()) return 0;
+      const label = document.createElement('div');
+      label.className = 'section-label';
+      label.textContent = `${title} · ${_plListQuery.trim() ? `${shown.length} / ${list.length}` : list.length}`;
+      groups.appendChild(label);
+      shown.forEach(pl => groups.appendChild(row(pl, false)));
+      return shown.length;
+    };
+    const n = saved ? section('创建的歌单', mine) + (saved.length ? section('收藏的歌单', saved) : 0) : section('全部歌单', mine);
+    if (!n && _plListQuery.trim()) {
+      const none = document.createElement('div');
+      none.className = 'pl-note';
+      none.textContent = `没有名字里带「${_plListQuery.trim()}」的歌单`;
+      groups.appendChild(none);
+    }
+  }
+  drawGroups();
 }
+const PL_FILTER_FROM = 10;   // playlists before 我的歌单 offers a find box
+let _plListQuery = '';
 
 // 听歌排行: the songs you played most, last week or all time, opened like a playlist.
 const RECORD_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 20V11M12 20V5M18 20v-6"/></svg>';
@@ -10711,7 +10753,7 @@ async function toggleFollow(btn, entry) {
   if (!result.ok) return;
   if (btn.isConnected) { showFollow(btn, subscribe); btn.focus({ preventScroll: true }); }
   userPlaylists = withSubscription(userPlaylists, { ...entry, creator: { userId: null } }, subscribe);
-  try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime, subscribed: p.subscribed })))); } catch (_) {}
+  saveUserPlaylists();
   if (plView.id == null || plView.host !== 'mylist') renderPlaylistList();
 }
 // 收藏专辑 / 关注歌手: what the account follows, loaded at login and kept in step here.
