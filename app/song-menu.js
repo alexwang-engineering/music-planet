@@ -14,6 +14,18 @@ export function ownPlaylists(playlists, uid) {
 /** The song's page on NetEase (what 复制歌曲链接 copies). */
 export const songLink = id => `https://music.163.com/song?id=${id}`;
 
+/**
+ * The NetEase page behind a page in the playlist browser, for 复制链接: a playlist
+ * (numeric id), an album ('album-N') or an artist ('artist-N'). Pages Nebula puts
+ * together itself (每日推荐, 听歌排行, 云盘, 相似的歌…) have none: null.
+ */
+export function pageLink(id) {
+  const m = /^(?:(album|artist)-)?(\d+)$/.exec(String(id ?? ''));
+  if (!m) return null;
+  const kind = m[1] || 'playlist';
+  return { url: `https://music.163.com/${kind}?id=${m[2]}`, label: { playlist: '复制歌单链接', album: '复制专辑链接', artist: '复制歌手链接' }[kind] };
+}
+
 const artistsOf = song => (song?.ar || song?.artists || []).filter(a => a && a.name);
 const albumOf = song => song?.al || song?.album || null;
 
