@@ -11333,7 +11333,7 @@ const FM_ICON = {
   trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
   radio: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.9 19.1a10 10 0 010-14.2M19.1 4.9a10 10 0 010 14.2M7.8 16.2a6 6 0 010-8.4M16.2 7.8a6 6 0 010 8.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>',
 };
-const _discover = { day: '', uid: null, playlists: null, charts: null, chartsAt: 0 };
+const _discover = { day: '', uid: null, playlists: null, charts: null, chartsAt: 0, podcasts: null, podcastsKey: '' };
 
 async function fmFetch() {
   const data = await api(`/personal_fm?timestamp=${Date.now()}`);
@@ -11450,6 +11450,53 @@ function renderCharts(wrap) {
   }).catch(() => { if (box.isConnected) draw([]); });
 }
 
+// 推荐播客: NetEase's podcast picks for this account (/dj/recommend), a sideways row
+// under 排行榜 like search's; each opens its episodes here. Asked once a day; a refusal
+// or an empty answer just leaves the row out.
+function renderPodcastRecs(wrap) {
+  const section = document.createElement('div');
+  section.className = 'dj-recs';
+  wrap.appendChild(section);
+  const key = `${userUid}:${dayStamp()}`;
+  const draw = (list) => {
+    section.replaceChildren();
+    if (!list?.length) return;
+    const label = document.createElement('div');
+    label.className = 'section-label';
+    label.id = 'dj-recs-label';
+    label.textContent = '推荐播客';
+    const row = document.createElement('div');
+    row.className = 'search-pl-row search-dj-row';
+    row.setAttribute('role', 'list');
+    row.setAttribute('aria-labelledby', 'dj-recs-label');
+    for (const radio of list) {
+      const tile = document.createElement('div');
+      tile.className = 'rec-tile';
+      tile.setAttribute('role', 'listitem'); tile.tabIndex = 0;
+      tile.title = radio.sub ? `${radio.name} · ${radio.sub}` : radio.name;
+      tile.setAttribute('aria-label', `播客 ${radio.label}`);
+      tile.innerHTML = `
+        <div class="rec-cover">${radio.pic ? `<img src="${escHtml(radio.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
+        <div class="rec-name">${escHtml(radio.name)}</div>${radio.sub ? `<div class="album-meta">${escHtml(radio.sub)}</div>` : ''}`;
+      const open = () => openRadio(radio, { host: 'discover' });
+      tile.addEventListener('click', open);
+      tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+      row.appendChild(tile);
+    }
+    section.append(label, row);
+  };
+  if (_discover.podcastsKey === key && _discover.podcasts) { draw(_discover.podcasts); return; }
+  _discover.podcastsKey = key;
+  const asking = _discover.podcastsAsking ??= api(`/dj/recommend?timestamp=${Date.now()}`, { timeout: 15000 })
+    .then(body => (body?.code != null && body.code !== 200 ? [] : shapeFollowed('dj', body?.djRadios).slice(0, 12)))
+    .catch(() => null)
+    .finally(() => { _discover.podcastsAsking = null; });
+  asking.then(list => {
+    if (_discover.podcastsKey !== key) return;
+    if (list) _discover.podcasts = list; else _discover.podcastsKey = '';   // failed: ask again next time
+    if (section.isConnected) draw(list);
+  });
+}
 function renderDiscover() {
   const wrap = document.getElementById('discover-wrap');
   if (plView.host === 'discover' && plView.id != null) {
@@ -11540,6 +11587,7 @@ function renderDiscover() {
     }
   };
   renderCharts(wrap);
+  renderPodcastRecs(wrap);
   if (_discover.playlists && _discover.day === dayStamp() && _discover.uid === userUid) { drawGrid(_discover.playlists); return; }
   grid.innerHTML = Array.from({ length: 4 }, () => '<div class="rec-tile skeleton"><div class="rec-cover"></div><div class="sk-line"></div></div>').join('');
   api(`/recommend/resource?timestamp=${Date.now()}`).then(data => {
