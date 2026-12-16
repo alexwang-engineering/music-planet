@@ -124,3 +124,11 @@ test('rename / delete answers: success, NetEase\'s reason, or a plain failure', 
   assert.deepEqual(playlistOpResult({ code: 400, message: '歌单名包含敏感词' }, m), { ok: false, message: '没能删除歌单：歌单名包含敏感词' });
   assert.deepEqual(playlistOpResult(undefined, m), { ok: false, message: '没能删除歌单' });
 });
+
+test('pageLink: playlists, albums and artists have a NetEase page; made-up pages do not', async () => {
+  const { pageLink } = await import('../app/song-menu.js');
+  assert.deepEqual(pageLink(2829883282), { url: 'https://music.163.com/playlist?id=2829883282', label: '复制歌单链接' });
+  assert.deepEqual(pageLink('album-18905'), { url: 'https://music.163.com/album?id=18905', label: '复制专辑链接' });
+  assert.deepEqual(pageLink('artist-6452'), { url: 'https://music.163.com/artist?id=6452', label: '复制歌手链接' });
+  for (const id of ['daily', 'cloud', 'record-week', 'similar-123', 'artist-', null, undefined, 'album-1x']) assert.equal(pageLink(id), null, String(id));
+});
