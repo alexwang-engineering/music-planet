@@ -55,3 +55,24 @@ test('resumeWindow near either end of a long queue', () => {
 test('resumeWindow with nothing to save', () => {
   assert.equal(resumeWindow(0, 0, 500).current, -1);
 });
+
+test('queueLeft: rest of this song plus everything after it', async () => {
+  const { queueLeft } = await import('../app/queue-ops.js');
+  const q = [{ dt: 200000 }, { dt: 180000 }, { dt: 0 }, { dt: 240000 }];
+  assert.equal(queueLeft(q, 0, 50), 50 + 180 + 240);
+  assert.equal(queueLeft(q, 1, 10, 2), (10 + 240) / 2);
+  assert.equal(queueLeft(q, 3, 30), null);          // last song: nothing after it
+  assert.equal(queueLeft(q, -1, 0), 200 + 180 + 240);
+  assert.equal(queueLeft([{}, {}], 0, 5), null);
+});
+
+test('queueLeftLabel: minutes, hours, end time, next day', async () => {
+  const { queueLeftLabel } = await import('../app/queue-ops.js');
+  const now = new Date(2026, 11, 15, 21, 10, 0);
+  assert.equal(queueLeftLabel(25 * 60, now), '还剩 25 分钟 · 约 21:35 播完');
+  assert.equal(queueLeftLabel(72 * 60, now), '还剩 1 小时 12 分 · 约 22:22 播完');
+  assert.equal(queueLeftLabel(120 * 60, now), '还剩 2 小时 · 约 23:10 播完');
+  assert.equal(queueLeftLabel(20, now), '还剩不到 1 分钟 · 约 21:10 播完');
+  assert.equal(queueLeftLabel(4 * 3600, now), '还剩 4 小时 · 约 明天 01:10 播完');
+  assert.equal(queueLeftLabel(null, now), '');
+});
