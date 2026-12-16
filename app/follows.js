@@ -12,19 +12,47 @@ export function sublistIds(body) {
   return new Set((body?.data || []).map(x => Number(x?.id)).filter(n => n > 0));
 }
 
-/** Pages through a sublist until hasMore is false (or a page fails after the first). */
-export async function fetchSublist(fetchPage, { pageSize = 100, maxPages = 20 } = {}) {
-  const ids = new Set();
+/** Pages through a sublist until hasMore is false (or a page fails after the first): the entries, each id once. */
+export async function fetchSublistItems(fetchPage, { pageSize = 100, maxPages = 20 } = {}) {
+  const seen = new Set(), items = [];
   for (let i = 0; i < maxPages; i++) {
     let body;
     try { body = await fetchPage(i * pageSize, pageSize); }
     catch (e) { if (i === 0) throw e; break; }
     if (body?.code != null && body.code !== 200) { if (i === 0) throw new Error(body.message || `code ${body.code}`); break; }
-    const page = sublistIds(body);
-    for (const id of page) ids.add(id);
-    if (!body?.hasMore || !page.size) break;
+    const page = (body?.data || []).filter(x => Number(x?.id) > 0);
+    for (const x of page) { const id = Number(x.id); if (!seen.has(id)) { seen.add(id); items.push(x); } }
+    if (!body?.hasMore || !page.length) break;
   }
-  return ids;
+  return items;
+}
+
+/** The ids only, as a Set (what the follow pills need). */
+export async function fetchSublist(fetchPage, opts) {
+  return new Set((await fetchSublistItems(fetchPage, opts)).map(x => Number(x.id)));
+}
+
+/**
+ * Sublist entries as tiles for 收藏的专辑 / 关注的歌手: { id, name, pic, sub, label }.
+ * An album's line under its name is its artists and song count; an artist's, the albums.
+ */
+export function shapeFollowed(kind, items) {
+  return (items || []).filter(x => Number(x?.id) > 0 && x.name).map(x => {
+    const id = Number(x.id);
+    const pic = x.picUrl || x.img1v1Url || x.blurPicUrl || '';
+    let sub = '';
+    if (kind === 'album') {
+      const who = (x.artists || (x.artist ? [x.artist] : [])).map(a => a?.name).filter(Boolean).join(' / ');
+      sub = [who, x.size ? `${x.size} 首` : ''].filter(Boolean).join(' · ');
+    } else if (x.albumSize) sub = `${x.albumSize} 张专辑`;
+    return { id, name: String(x.name), pic, sub, label: sub ? `${x.name}，${sub}` : String(x.name) };
+  });
+}
+
+/** The library row's second line: '3 张' / '12 位', or '' while the count is unknown. */
+export function followedCount(kind, n) {
+  if (!Number.isFinite(n)) return '';
+  return `${n} ${kind === 'album' ? '张' : '位'}`;
 }
 
 const WORDS = {
