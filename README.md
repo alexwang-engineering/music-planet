@@ -91,6 +91,8 @@ warning. To update later: `git pull && npm run install:mac`.
 - **听歌排行** at the top of 我的歌单: the songs you played most in the last week or of all time, opened like a playlist (play all, shuffle, search, sort), with how many times you played each. If the ranking is private in NetEase's settings, it says so.
 
   ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
+- **本地音乐.** Drop songs from the computer onto the window (or 本地文件… in the queue) and they play next, with the visuals, crossfades and everything else. Title, artist, album and cover come from the file's own tags (ID3 in MP3, Vorbis comments in FLAC; old GBK-encoded Chinese tags read correctly), or from a name like `周杰伦 - 晴天.mp3`. A `.lrc` with the same name dropped along with it (UTF-8 or GBK), or timed lyrics inside the tags, scroll like NetEase lyrics. Files are not copied: they stay for this session only, so they are left out of 最近播放 and the queue restored at the next start. ♥, comments and the NetEase song menu items don't apply to them (`app/local-files.js`).
+
 - **听歌打卡.** Songs you really listen to in Nebula count on NetEase too: 听歌排行, 每日推荐 and 私人FM learn from them as they do from the official app. A song counts once at least half of it has been heard (30 s minimum, 4 min at most); seeking past the middle or skipping early adds nothing, and replaying a part counts as heard. Logged-in only; 同步听歌记录 in the account menu turns it off (`app/scrobble.js`).
 
 
