@@ -11266,7 +11266,8 @@ function recTile(pl) {
       ${pl.playcount > 0 ? `<span class="rec-count">${PL_ICON.play}${formatPlayCount(pl.playcount)}</span>` : ''}</div>
     <div class="rec-name">${escHtml(pl.name)}</div>`;
   const open = () => loadPlaylistTracks(pl.id, pl.name, {
-    host: 'discover', store: false, info: { coverImgUrl: pl.picUrl, trackCount: pl.trackCount, ...(pl.raw || {}) },
+    // The whole entry goes along: the playlist page's intro reads creator, plays, tags and description from it.
+    host: 'discover', store: false, info: { ...pl, ...(pl.raw || {}), coverImgUrl: pl.picUrl || pl.raw?.coverImgUrl || '', trackCount: pl.trackCount },
   });
   tile.addEventListener('click', open);
   tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
