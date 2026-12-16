@@ -76,3 +76,25 @@ test('queueLeftLabel: minutes, hours, end time, next day', async () => {
   assert.equal(queueLeftLabel(4 * 3600, now), '还剩 4 小时 · 约 明天 01:10 播完');
   assert.equal(queueLeftLabel(null, now), '');
 });
+
+test('undoQueue puts a cleared or trimmed queue back, following the playing song', async () => {
+  const { undoQueue, clearExceptCurrent, removeAt } = await import('../app/queue-ops.js');
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(id => ({ id }));
+  const list = [a, b, c, d];
+  // 清空队列 while b plays, then 撤销.
+  const cleared = clearExceptCurrent(list, 1);
+  assert.deepEqual(undoQueue({ list, current: 1 }, cleared.list, cleared.list, cleared.current), { list, current: 1 });
+  // Remove c while a plays; the song moved on to b before 撤销.
+  const trimmed = removeAt(list, 0, 2);
+  assert.deepEqual(undoQueue({ list, current: 0 }, trimmed.list, trimmed.list, 1), { list, current: 1 });
+  // The queue changed since (a song was added): no undo.
+  assert.equal(undoQueue({ list, current: 0 }, trimmed.list, [...trimmed.list, { id: 'e' }], 0), null);
+  // Another song entirely is playing: no undo.
+  const x = { id: 'x' };
+  assert.equal(undoQueue({ list, current: 0 }, [x], [x], 0), null);
+  // A song that appears twice: the one nearest the old position.
+  const twice = [a, b, a, c];
+  assert.deepEqual(undoQueue({ list: twice, current: 2 }, [a], [a], 0), { list: twice, current: 2 });
+  // Nothing was playing (an empty queue stays empty after 清空).
+  assert.deepEqual(undoQueue({ list: [], current: -1 }, [], [], -1), { list: [], current: -1 });
+});

@@ -47,7 +47,8 @@ export function songMenuItems(song, { liked = false, loggedIn = false, playlists
   if (similar) items.push({ act: 'similar', label: '相似的歌' });
   if (album?.id && album.name) items.push({ act: 'album', label: `专辑：${album.name}`, id: album.id });
   for (const a of artists) items.push({ act: 'artist', label: `歌手：${a.name}`, id: a.id, name: a.name });
-  if (!demo && song.id) items.push({ sep: true }, { act: 'copylink', label: '复制歌曲链接' });
+  if (song.id != null) items.push({ sep: true }, { act: 'info', label: '歌曲信息…' });
+  if (!demo && song.id) items.push({ act: 'copylink', label: '复制歌曲链接' });
   return items;
 }
 

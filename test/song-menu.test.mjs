@@ -21,7 +21,7 @@ test('ownPlaylists keeps the playlists the user made, not followed ones or 我�
 
 test('a logged-in song menu offers queue, like, collect, album, artist and link', () => {
   const items = songMenuItems(song, { loggedIn: true, playlists: [{ id: 1 }] });
-  assert.deepEqual(acts(items), ['playnext', 'addqueue', '|', 'like', 'collect', '|', 'similar', 'album', 'artist', '|', 'copylink']);
+  assert.deepEqual(acts(items), ['playnext', 'addqueue', '|', 'like', 'collect', '|', 'similar', 'album', 'artist', '|', 'info', 'copylink']);
   assert.equal(items.find(i => i.act === 'album').label, '专辑：叶惠美');
   assert.equal(items.find(i => i.act === 'artist').label, '歌手：周杰伦');
   assert.equal(items.find(i => i.act === 'like').label, '喜欢');
@@ -35,7 +35,7 @@ test('items the song or session cannot support are left out', () => {
   assert.deepEqual(acts(songMenuItems(song, { loggedIn: true, demo: true })).includes('collect'), false);
   // The demo tracks have no album id and fake song ids.
   const demo = { id: 900001, name: 'Soft Pink', ar: [{ name: 'Nebula demo track' }], al: { name: 'Nebula demo' } };
-  assert.deepEqual(acts(songMenuItems(demo, { demo: true })), ['playnext', 'addqueue', '|', 'like', '|', 'artist']);
+  assert.deepEqual(acts(songMenuItems(demo, { demo: true })), ['playnext', 'addqueue', '|', 'like', '|', 'artist', '|', 'info']);
   // Old-style songs use artists/album; at most three artists are listed.
   const many = { id: 1, artists: [1, 2, 3, 4].map(n => ({ id: n, name: 'A' + n })), album: { id: 9, name: 'B' } };
   assert.equal(songMenuItems(many).filter(i => i.act === 'artist').length, 3);

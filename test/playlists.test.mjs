@@ -178,3 +178,31 @@ test('a deleted playlist is forgotten by the store', () => {
   assert.ok(store.get(2));
   assert.deepEqual(JSON.parse(mem.get('mp_pl_index')), ['2']);
 });
+
+test('groupPlaylists: yours (liked first) and the ones you follow', async () => {
+  const { groupPlaylists } = await import('../app/playlists.js');
+  const list = [
+    { id: 2, name: '深夜开车', creator: { userId: 42 } },
+    { id: 1, name: '我喜欢的音乐', specialType: 5, creator: { userId: 42 } },
+    { id: 9, name: '华语经典', subscribed: true, creator: { userId: 7 } },
+    { id: 3, name: '跑步', userId: 42 },
+    { id: 8, name: '别人的', creator: { userId: 7 } },
+  ];
+  const g = groupPlaylists(list, 42);
+  assert.deepEqual(g.mine.map(p => p.id), [1, 2, 3]);
+  assert.deepEqual(g.saved.map(p => p.id), [9, 8]);
+  assert.deepEqual(groupPlaylists(list, '42').mine.map(p => p.id), [1, 2, 3]);
+  // No account, or an old saved list without creators: one group.
+  assert.equal(groupPlaylists(list, null).saved, null);
+  assert.deepEqual(groupPlaylists([{ id: 1, name: 'a' }], 42), { mine: [{ id: 1, name: 'a' }], saved: null });
+  assert.deepEqual(groupPlaylists(null, 42), { mine: [], saved: null });
+});
+
+test('matchPlaylists: every word, ignoring case and full-width letters', async () => {
+  const { matchPlaylists } = await import('../app/playlists.js');
+  const list = [{ name: '深夜开车 Night Drive' }, { name: '跑步 ＢＰＭ180' }, { name: '学习' }];
+  assert.deepEqual(matchPlaylists(list, 'night 开车').map(p => p.name), ['深夜开车 Night Drive']);
+  assert.deepEqual(matchPlaylists(list, 'bpm').map(p => p.name), ['跑步 ＢＰＭ180']);
+  assert.equal(matchPlaylists(list, '  ').length, 3);
+  assert.deepEqual(matchPlaylists(list, '爵士'), []);
+});
