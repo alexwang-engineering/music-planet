@@ -339,3 +339,170 @@ export function createAurora(THREE, { curtains = 4, reflection = true } = {}) {
     },
   };
 }
+
+// ── 黑胶 (vinyl) ──────────────────────────────────────────────────────
+// A record turning at 33⅓ rpm with the album cover as its label. Following the
+// same rule as the others: the kick moves it (a small swell), everything else is
+// light (the sheen across the grooves brightens with the snare/hats and highs).
+// It spins up when the music plays and slows to a stop on pause, like a platter.
+
+export const VINYL_RPM = 100 / 3;
+
+/**
+ * The tonearm's angle (radians, from its rest position) for how far into the song
+ * it is: off the record at rest, on the lead-in at the start, and creeping inward
+ * to the run-out as the song plays, as a real stylus does.
+ */
+export function armAngle({ down, progress }) {
+  const p = Math.min(1, Math.max(0, Number(progress) || 0));
+  return down * (0.17 + 0.45 * p);
+}
+
+/** One frame of the platter: spin eases toward the target speed (rad/s) with time constant tau. */
+export function spinStep(spin, { playing, speed = 1, dt, tau = 0.7 }) {
+  const target = playing ? (VINYL_RPM / 60) * Math.PI * 2 * speed : 0;
+  return spin + (target - spin) * (1 - Math.exp(-dt / tau));
+}
+
+const VINYL_VERT = `
+  varying vec2 vP;
+  void main() {
+    vP = position.xy;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const VINYL_FRAG = `
+  uniform sampler2D uTexA, uTexB;
+  uniform float uMix, uHasA, uHasB, uAngle, uPresence, uLight, uHigh, uKick, uTime;
+  uniform vec3 uColorA, uColorB;
+  varying vec2 vP;
+  const float R = 1.0, LABEL = 0.355, HOLE = 0.022;
+  vec3 label(sampler2D t, float has, vec2 q) {
+    vec2 uv = q / (LABEL * 2.0) + 0.5;
+    vec3 c = texture2D(t, vec2(uv.x, 1.0 - uv.y)).rgb;
+    return mix(mix(uColorB, uColorA, uv.y) * 0.5, c, has);
+  }
+  void main() {
+    float r = length(vP);
+    float aa = fwidth(r) * 1.5;
+    float edge = 1.0 - smoothstep(R - aa, R, r);
+    if (edge <= 0.0) discard;
+    float a = atan(vP.y, vP.x);
+    // The label turns with the record (rotate the lookup the other way).
+    float c = cos(-uAngle), s = sin(-uAngle);
+    vec2 q = vec2(c * vP.x - s * vP.y, s * vP.x + c * vP.y);
+    float ar = atan(q.y, q.x);   // angle on the record itself
+    vec3 col;
+    if (r < LABEL) {
+      col = mix(label(uTexA, uHasA, q), label(uTexB, uHasB, q), uMix);
+      col *= 0.82 + 0.18 * smoothstep(LABEL, LABEL * 0.6, r);          // the paper's edge darkens a little
+      col = mix(col, vec3(0.02), 1.0 - smoothstep(HOLE, HOLE + aa, r)); // spindle hole
+      col *= 1.0 - 0.35 * smoothstep(LABEL - aa * 2.0, LABEL, r);
+    } else {
+      // Grooves: fine rings, quiet bands between tracks, a run-out near the label.
+      // Fine rings, faded out where they would be finer than a pixel (no moiré).
+      float gf = 420.0;
+      float groove = 0.5 + 0.5 * sin(r * gf) * (1.0 - smoothstep(0.25, 0.9, fwidth(r) * gf));
+      float track = smoothstep(0.0, 0.012, abs(fract((r - 0.40) * 7.0) - 0.5) - 0.47);
+      float runout = smoothstep(0.42, 0.40, r);
+      float body = mix(groove, 0.5, max(track, runout) * 0.85);
+      // Light from two fixed directions catches the grooves as a pair of soft fans.
+      float fan = pow(abs(cos(a - 0.85)), 18.0) + 0.6 * pow(abs(cos(a + 1.05)), 26.0);
+      // Tiny unevenness on the record turns with it, so the spin reads even in the grooves.
+      float dust = 0.5 + 0.5 * sin(ar * 5.0 + r * 37.0) * sin(ar * 3.0 - r * 21.0);
+      float sheen = fan * (0.15 + 0.85 * body) * (0.75 + 0.25 * dust);
+      float glow = 0.38 + uLight * 0.55 + uHigh * 0.35 + uKick * 0.25;
+      vec3 tint = mix(vec3(1.0), uColorA, 0.45);
+      // Linear light (the output pass turns it into sRGB): 0.006 is a deep, slightly cool black.
+      col = vec3(0.0060, 0.0056, 0.0072) * (0.7 + 0.6 * body) + tint * sheen * glow * 0.8;
+      col += vec3(0.010) * track * (1.0 - runout);   // the smooth bands between tracks catch a little more light
+      // A faint rainbow where the light is strongest, as on real vinyl.
+      col += 0.025 * fan * (0.5 + 0.5 * cos(6.2831 * (r * 3.0 + vec3(0.0, 0.33, 0.67)))) * glow;
+      col += vec3(0.05) * smoothstep(R - 0.02, R - 0.004, r);           // the rounded rim
+      col *= mix(1.0, 0.6, smoothstep(LABEL, LABEL + 0.03, r) * (1.0 - smoothstep(LABEL + 0.03, LABEL + 0.06, r)));
+    }
+    gl_FragColor = vec4(col, edge * uPresence);
+  }
+`;
+
+/**
+ * The record. setCover(texture) swaps the label with a short cross-fade.
+ * m.playing and m.speed drive the platter; m.kick swells it a little.
+ */
+export function createVinyl(THREE, { radius = 1.22 } = {}) {
+  const group = new THREE.Group();
+  const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  blank.needsUpdate = true;
+  const uniforms = {
+    uTexA: { value: blank }, uTexB: { value: blank }, uMix: { value: 1 }, uHasA: { value: 0 }, uHasB: { value: 0 },
+    uAngle: { value: 0 }, uPresence: { value: 0 }, uLight: { value: 0 }, uHigh: { value: 0 }, uKick: { value: 0 }, uTime: { value: 0 },
+    uColorA: { value: new THREE.Color(0xb070ff) }, uColorB: { value: new THREE.Color(0x4838a8) },
+  };
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: VINYL_VERT, fragmentShader: VINYL_FRAG, uniforms,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+    extensions: { derivatives: true },
+  });
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 160), mat);
+  disc.renderOrder = 2;
+  const tiltGroup = new THREE.Group();
+  tiltGroup.add(disc);
+  // Tonearm: a pivot past the record's upper right, a slim tapering arm and a
+  // headshell. It swings onto the record when the music plays and lifts off on pause.
+  const metal = new THREE.ShaderMaterial({
+    uniforms: { uPresence: uniforms.uPresence, uLight: uniforms.uLight },
+    vertexShader: `varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uPresence, uLight; varying vec2 vP;
+      void main() { float sh = 0.16 + 0.10 * sin(vP.x * 9.0 + vP.y * 4.0) + 0.08 * uLight; gl_FragColor = vec4(vec3(sh, sh, sh * 1.05), uPresence); }`,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  });
+  const arm = new THREE.Group();
+  arm.position.set(1.08, 0.86, 0.02);
+  const base = new THREE.Mesh(new THREE.CircleGeometry(0.11, 40), metal);
+  const rod = new THREE.Mesh(new THREE.PlaneGeometry(0.026, 1.12), metal);
+  rod.position.set(0, -0.56, 0.001);
+  const head = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.13), metal);
+  head.position.set(-0.018, -1.13, 0.002); head.rotation.z = 0.32;
+  const weight = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.16), metal);
+  weight.position.set(0, 0.13, 0.001);
+  for (const part of [base, rod, head, weight]) { part.renderOrder = 3; arm.add(part); }
+  arm.rotation.z = 0.0;
+  tiltGroup.add(arm);
+  group.add(tiltGroup);
+  group.scale.setScalar(radius);
+  group.visible = false;
+  let presence = 0, spin = 0, swell = 0, fade = 1, wobble = 0, down = 0;
+  return {
+    object: group,
+    get spin() { return spin; },
+    get angle() { return uniforms.uAngle.value; },
+    get arm() { return arm.rotation.z; },
+    setPresence(p) { presence = easePresence(p); uniforms.uPresence.value = presence; group.visible = presence > 0.003; },
+    /** The new label (a THREE.Texture, or null for the cover's colours). */
+    setCover(tex) {
+      uniforms.uTexA.value = uniforms.uTexB.value; uniforms.uHasA.value = uniforms.uHasB.value;
+      uniforms.uTexB.value = tex || blank; uniforms.uHasB.value = tex ? 1 : 0;
+      uniforms.uMix.value = 0; fade = 0;
+    },
+    /** Listener drag: give the record a push, like a hand on the platter. */
+    nudge(turn) { uniforms.uAngle.value -= turn * 1.2; },
+    update(m) {
+      // The platter keeps its momentum even while hidden, so coming back is seamless.
+      spin = spinStep(spin, { playing: m.playing, speed: m.speed, dt: m.dt });
+      down += ((m.playing ? 1 : 0) - down) * (1 - Math.exp(-m.dt / 0.35));
+      uniforms.uAngle.value = (uniforms.uAngle.value - spin * m.dt) % (Math.PI * 2);
+      if (!group.visible) return;
+      fade = Math.min(1, fade + m.dt / 0.6);
+      uniforms.uMix.value = fade * fade * (3 - 2 * fade);
+      swell += (m.kick - swell) * (1 - Math.exp(-m.dt / 0.05));
+      wobble = Math.sin(m.time * 0.35) * 0.025;
+      tiltGroup.rotation.x = -1.0 + wobble;      // seen from a little above, like on a turntable
+      tiltGroup.rotation.y = Math.sin(m.time * 0.23) * 0.04;
+      tiltGroup.scale.setScalar((0.9 + 0.1 * presence) * (1 + swell * 0.03));
+      arm.rotation.z = -armAngle({ down, progress: m.progress });   // clockwise = in over the record
+      uniforms.uLight.value = m.light; uniforms.uHigh.value = m.high; uniforms.uKick.value = m.kick; uniforms.uTime.value = m.time;
+      if (m.colorA) uniforms.uColorA.value.copy(m.colorA);
+      if (m.colorB) uniforms.uColorB.value.copy(m.colorB);
+    },
+  };
+}
