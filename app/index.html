@@ -8641,6 +8641,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     : (song.ar ? song.ar.map(a => a.name).join(' / ') : '未知歌手');
   document.getElementById('bar-title').textContent = song.name || '加载中...';
   document.getElementById('bar-artist').textContent = artistStr;
+  showBarAt(opts.startAt > 0 ? opts.startAt : 0, (song.dt || song.duration || 0) / 1000);
   const rightTitle = document.getElementById('right-song-title');
   const rightArtist = document.getElementById('right-song-artist');
   if (rightTitle) rightTitle.textContent = song.name || '';
@@ -8841,9 +8842,9 @@ document.addEventListener('mouseover', (e) => {
 let _scrub = null;   // { id, frac } while the progress bar is being dragged
 // The time at the end of the bar: the song's length, or (click it) the time left, as −1:23.
 let timeLeft = localStorage.getItem('mp_time_left') === '1';
-function showTimeEnd(dur = isFinite(audio?.duration) && audio.duration > 0 ? audio.duration : 0) {
+function showTimeEnd(dur = isFinite(audio?.duration) && audio.duration > 0 ? audio.duration : 0, at = audio.currentTime) {
   const el = document.getElementById('time-total');
-  const text = !(dur > 0) ? '--:--' : timeLeft ? `−${formatTime(Math.max(0, dur - audio.currentTime))}` : formatTime(dur);
+  const text = !(dur > 0) ? '--:--' : timeLeft ? `−${formatTime(Math.max(0, dur - at))}` : formatTime(dur);
   if (el.textContent === text) return;
   el.textContent = text;
   // The name starts with what it shows (WCAG 2.5.3), then says what a press does.
@@ -8857,10 +8858,18 @@ document.getElementById('time-total').addEventListener('click', (e) => {
   showTimeEnd();
 });
 document.getElementById('time-total').title = timeLeft ? '点一下显示总时长' : '点一下显示剩余时间';
+// The bar at a time of a song that is not sounding yet (one that is loading).
+function showBarAt(t, dur) {
+  document.getElementById('progress-fill').style.width = dur > 0 ? `${Math.min(100, t / dur * 100)}%` : '0%';
+  document.getElementById('time-current').textContent = formatTime(t);
+  showTimeEnd(dur, t);
+}
 onDeck('timeupdate', () => {
   saveLongPos();
   syncLyrics();
   listenClock.tick(audio.currentTime, audio.duration);
+  // While the next song loads, the old one plays on, but the bar is the new song's.
+  if (_startInFlight) return;
   const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
   const pct = dur > 0 ? (audio.currentTime / dur) * 100 : 0;
   if (!_scrub) {   // while dragging, the bar shows where the finger or pointer is
@@ -10044,7 +10053,8 @@ function _endScrub(seek) {
   if (!_progressWrap.matches(':hover')) _progressTooltip.classList.add('hidden');
 }
 _progressWrap.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || !(isFinite(audio.duration) && audio.duration > 0)) return;
+  // (Not while a song loads: the duration here is still the old song's.)
+  if (e.button !== 0 || _startInFlight || !(isFinite(audio.duration) && audio.duration > 0)) return;
   e.preventDefault();
   _progressWrap.setPointerCapture(e.pointerId);
   _scrub = { id: e.pointerId, frac: _progressFrac(e.clientX) };
@@ -10060,7 +10070,7 @@ _progressWrap.addEventListener('pointerup', (e) => { if (_scrub && e.pointerId =
 _progressWrap.addEventListener('pointercancel', () => _endScrub(false));
 _progressWrap.addEventListener('lostpointercapture', () => _endScrub(true));
 _progressWrap.addEventListener('mousemove', (e) => {
-  if (!audio.duration || _scrub) return;
+  if (!audio.duration || _scrub || _startInFlight) return;
   const rect = _progressWrap.getBoundingClientRect();
   const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
   _progressTooltip.textContent = formatTime(pct * audio.duration);
