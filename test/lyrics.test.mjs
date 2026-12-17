@@ -43,6 +43,13 @@ test('LRC lines become one sweep-filled word lasting until the next line (capped
   assert.deepEqual(lines[0].words, [{ time: 1, end: 3, text: 'a' }]);
 });
 
+test('parseYRC keeps word text that contains brackets', () => {
+  const [line] = parseYRC('[1000,3000](1000,500,0)Hello (1500,500,0)(oh (2000,500,0)yeah)(2500,500,0) Live (2019)');
+  assert.deepEqual(line.words.map(w => w.text), ['Hello ', '(oh ', 'yeah)', ' Live (2019)']);
+  assert.equal(line.text, 'Hello (oh yeah) Live (2019)');
+  assert.equal(line.words[1].time, 1.5);
+});
+
 test('buildLyrics prefers word-timed YRC and falls back to LRC', () => {
   assert.equal(buildLyrics({ lrc: '[00:01.00]x', yrc: '[1000,500](1000,500,0)y' }).wordTimed, true);
   const lrcOnly = buildLyrics({ lrc: '[00:01.00]x', yrc: '' });
