@@ -3195,7 +3195,7 @@ import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath, CUSTOM_ID, CUSTO
 import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric, localSong, decodeLegacy } from './local-files.js';
 import { ListenClock } from './scrobble.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
-import { followTarget, fetchSublist, fetchSublistItems, shapeFollowed, followedCount, followLabels, followResult } from './follows.js';
+import { followTarget, fetchSublist, fetchSublistItems, shapeFollowed, followedCount, followLabels, followResult, followPath, sublistRoute, programSongs } from './follows.js';
 import { FramePacer } from './frame-pacer.js';
 import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js';
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro, playlistIntro, shapeArtistSongs, mergeSongPages } from './search-extras.js';
@@ -11690,14 +11690,17 @@ const FOLLOWED = {
     icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>' },
   artist: { id: 'follows-artist', title: '关注的歌手', empty: '还没有关注歌手。在歌手页点「关注」，就会出现在这里。',
     icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>' },
+  dj: { id: 'follows-dj', title: '我的播客', empty: '还没有订阅播客。在网易云音乐里订阅的播客会出现在这里。',
+    icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>' },
 };
+const FOLLOW_HINT = { album: '你收藏的专辑', artist: '你关注的歌手', dj: '你订阅的播客' };
 function followCountOf(kind) { return follows.known[kind] && follows.uid === userUid ? follows[kind].size : NaN; }
 function appendFollowRows(wrap) {
   const label = document.createElement('div');
   label.className = 'section-label follow-label';
   label.textContent = '收藏与关注';
   wrap.appendChild(label);
-  for (const kind of ['album', 'artist']) {
+  for (const kind of ['album', 'artist', 'dj']) {
     const f = FOLLOWED[kind];
     const div = document.createElement('div');
     div.className = 'my-playlist-item follow-row';
@@ -11716,7 +11719,7 @@ function appendFollowRows(wrap) {
 function paintFollowRows() {
   for (const div of document.querySelectorAll('.follow-row')) {
     const kind = div.dataset.follow;
-    div.querySelector('.pl-count').textContent = followedCount(kind, followCountOf(kind)) || (kind === 'album' ? '你收藏的专辑' : '你关注的歌手');
+    div.querySelector('.pl-count').textContent = followedCount(kind, followCountOf(kind)) || FOLLOW_HINT[kind];
   }
 }
 function openFollowed(kind, { focusId, focusAt } = {}) {
@@ -11735,7 +11738,8 @@ async function renderFollowed(kind, rows, say, { focusId, focusAt } = {}) {
   let list;
   try {
     // Fresh each visit: a pill on an album or artist page may have changed it since.
-    list = shapeFollowed(kind, await fetchSublistItems((offset, limit) => api(`/${kind}/sublist?limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 15000 })));
+    const r = sublistRoute(kind);
+    list = shapeFollowed(kind, await fetchSublistItems((offset, limit) => api(`${r.path}?limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 15000 }), { key: r.key }));
   } catch (e) {
     if (plView.id !== f.id) return;
     rows.innerHTML = '';
@@ -11767,10 +11771,10 @@ async function renderFollowed(kind, rows, say, { focusId, focusAt } = {}) {
     tile.setAttribute('aria-label', x.label);
     tile.innerHTML = `
       <div class="rec-cover">${x.pic ? `<img src="${escHtml(x.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
-      <div class="rec-name">${escHtml(x.name)}</div>${x.sub && kind === 'album' ? `<div class="album-meta">${escHtml(x.sub)}</div>` : ''}`;
+      <div class="rec-name">${escHtml(x.name)}</div>${x.sub && kind !== 'artist' ? `<div class="album-meta">${escHtml(x.sub)}</div>` : ''}`;
     const back = () => openFollowed(kind, { focusId: x.id, focusAt: i });
-    const open = () => kind === 'album'
-      ? openAlbum(x.id, x.name, { al: { picUrl: x.pic } }, { back })
+    const open = () => kind === 'album' ? openAlbum(x.id, x.name, { al: { picUrl: x.pic } }, { back })
+      : kind === 'dj' ? openRadio(x, { back })
       : openArtist(x.id, x.name, x.pic, { back });
     tile.addEventListener('click', open);
     tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
@@ -11784,6 +11788,30 @@ async function renderFollowed(kind, rows, say, { focusId, focusAt } = {}) {
     const tiles = grid.querySelectorAll('.rec-tile');
     (grid.querySelector(`.rec-tile[data-id="${Number(focusId)}"]`) || tiles[Math.min(focusAt ?? 0, tiles.length - 1)])?.focus();
   }
+}
+// A podcast's page: its episodes, newest first, played like songs (each is a NetEase
+// mainSong). 订阅 / 已订阅 is the same pill as an album's 收藏.
+const RADIO_MAX = 1000;   // episodes loaded for one podcast (the newest)
+function openRadio(radio, { back } = {}) {
+  const pageId = 'dj-' + radio.id;
+  showTab('mylist');
+  return loadPlaylistTracks(pageId, radio.name, {
+    host: 'mylist', store: false, unit: '期', back, findLabel: '在这个播客里找节目',
+    info: { coverImgUrl: radio.pic || '', trackCount: radio.count || 0 },
+    meta: radio.count ? `${radio.count} 期` : '',
+    empty: '这个播客还没有节目。',
+    load: async () => {
+      const songs = [];
+      for (let offset = 0; offset < RADIO_MAX; offset += 100) {
+        const body = await api(`/dj/program?rid=${radio.id}&limit=100&offset=${offset}&asc=false&timestamp=${Date.now()}`, { timeout: 15000 });
+        if (body?.code != null && body.code !== 200) throw Object.assign(new Error(`dj ${body.code}`), { body });
+        const page = programSongs(body, { name: radio.name, pic: radio.pic, host: radio.sub?.split(' · ')[0] });
+        songs.push(...page);
+        if (!body?.more || !page.length) break;
+      }
+      return songs;
+    },
+  });
 }
 function appendRecordRows(wrap) {
   const label = document.createElement('div');
@@ -11844,13 +11872,14 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
   plSel.ids = pruneSelected(plSel.ids, plView.shown);
   const meta = document.getElementById('pl-meta');
-  if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} 首 / 共 ${plView.all.length} 首` : (plView.metaPrefix ? `${plView.metaPrefix} · ` : '') + summarise(plView.all);
+  const unit = plView.unit || '首';
+  if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} ${unit} / 共 ${plView.all.length} ${unit}` : (plView.metaPrefix ? `${plView.metaPrefix} · ` : '') + summarise(plView.all).replace(/^(\d+) 首/, `$1 ${unit}`);
   if (plView.mode === 'albums' || plView.mode === 'simi') return;   // a grid is showing; songs draw when their tab is chosen
   listEl.innerHTML = '';
   if (!plView.shown.length) {
     const none = document.createElement('div');
     none.className = 'pl-note';
-    none.textContent = plView.all.length ? `歌单里没有和“${plView.query}”匹配的歌。` : (plView.empty || '这个歌单还是空的。');
+    none.textContent = plView.all.length ? (plView.unit === '期' ? `这个播客里没有和“${plView.query}”匹配的节目。` : `歌单里没有和“${plView.query}”匹配的歌。`) : (plView.empty || '这个歌单还是空的。');
     listEl.appendChild(none);
     paintSelection();
     return;
@@ -11926,12 +11955,13 @@ async function toggleFollow(btn, entry) {
   if (plView.id == null || plView.host !== 'mylist') renderPlaylistList();
 }
 // 收藏专辑 / 关注歌手: what the account follows, loaded at login and kept in step here.
-const follows = { album: new Set(), artist: new Set(), uid: null, known: { album: false, artist: false } };
+// 订阅 a podcast (dj) works the same way, on /dj/sub and /dj/sublist.
+const follows = { album: new Set(), artist: new Set(), dj: new Set(), uid: null, known: { album: false, artist: false, dj: false } };
 async function loadFollows(uid) {
-  const load = (kind) => fetchSublist((offset, limit) => api(`/${kind}/sublist?limit=${limit}&offset=${offset}&timestamp=${Date.now()}`))
-    .then(ids => { if (userUid === uid) { follows[kind] = ids; follows.known[kind] = true; } }).catch(() => {});
-  if (follows.uid !== uid) { follows.album = new Set(); follows.artist = new Set(); follows.uid = uid; follows.known = { album: false, artist: false }; }
-  await Promise.all([load('album'), load('artist')]);
+  const load = (kind) => { const r = sublistRoute(kind); return fetchSublist((offset, limit) => api(`${r.path}?limit=${limit}&offset=${offset}&timestamp=${Date.now()}`), { key: r.key })
+    .then(ids => { if (userUid === uid) { follows[kind] = ids; follows.known[kind] = true; } }).catch(() => {}); };
+  if (follows.uid !== uid) { follows.album = new Set(); follows.artist = new Set(); follows.dj = new Set(); follows.uid = uid; follows.known = { album: false, artist: false, dj: false }; }
+  await Promise.all([load('album'), load('artist'), load('dj')]);
   paintFollowRows();
   // The page may already be open: show its real state.
   const btn = document.getElementById('pl-follow'), t = followTarget(plView.id);
@@ -11949,7 +11979,7 @@ async function toggleOtherFollow(btn, { kind, id }, name) {
   const on = !btn.classList.contains('on');
   btn.setAttribute('aria-busy', 'true');
   let body;
-  try { body = await api(`/${kind}/sub?t=${on ? 1 : 0}&id=${id}&timestamp=${Date.now()}`); }
+  try { body = await api(`${followPath(kind, id, on)}&timestamp=${Date.now()}`); }
   catch (e) { body = e.body; }
   btn.removeAttribute('aria-busy');
   const result = followResult(body, { kind, on, name });
@@ -11998,7 +12028,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const back = document.getElementById('back-to-playlists');
   const pl = opts.info || userPlaylists.find(p => String(p.id) === String(playlistId));
   const stamp = opts.stamp || playlistStamp(pl);
-  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs', metaPrefix: '' });
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '' });
   if (host === 'mylist' && opts.store !== false) { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
   wrap.innerHTML = '';
@@ -12036,7 +12066,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
       <button type="button" id="pl-shuffle" class="pl-ghost">${PL_ICON.shuffle}<span>随机播放</span></button>
       <button type="button" id="pl-sort" class="pl-ghost pl-sort" aria-label="默认顺序，排序方式" aria-haspopup="menu" aria-expanded="false" title="排序方式"><span>默认顺序</span></button>
     </div>
-    <label class="pl-filter">${PL_ICON.search}<input type="text" id="pl-filter" placeholder="在这个歌单里找歌" aria-label="在这个歌单里找歌" autocomplete="off" spellcheck="false"></label>
+    <label class="pl-filter">${PL_ICON.search}<input type="text" id="pl-filter" placeholder="${opts.findLabel || '在这个歌单里找歌'}" aria-label="${opts.findLabel || '在这个歌单里找歌'}" autocomplete="off" spellcheck="false"></label>
     <div id="pl-status" class="pl-status hidden" role="status"></div>
   `;
   wrap.classList.add('pl-open');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followTarget, sublistIds, fetchSublist, fetchSublistItems, shapeFollowed, followedCount, followLabels, followResult } from '../app/follows.js';
+import { followTarget, sublistIds, fetchSublist, fetchSublistItems, shapeFollowed, followedCount, followLabels, followResult, followPath, sublistRoute, programSongs } from '../app/follows.js';
 
 test('followTarget reads album and artist page ids only', () => {
   assert.deepEqual(followTarget('album-18915'), { kind: 'album', id: 18915 });
@@ -66,4 +66,30 @@ test('followedCount names the unit, and nothing while unknown', () => {
   assert.equal(followedCount('artist', 12), '12 位');
   assert.equal(followedCount('artist', 0), '0 位');
   assert.equal(followedCount('album', undefined), '');
+});
+
+test('podcasts: page id, routes, tiles and labels', async () => {
+  assert.deepEqual(followTarget('dj-336355127'), { kind: 'dj', id: 336355127 });
+  assert.equal(followPath('dj', 7, true), '/dj/sub?rid=7&t=1');
+  assert.equal(followPath('album', 7, false), '/album/sub?t=0&id=7');
+  assert.deepEqual(sublistRoute('dj'), { path: '/dj/sublist', key: 'djRadios' });
+  assert.deepEqual(sublistRoute('artist'), { path: '/artist/sublist', key: 'data' });
+  const items = await fetchSublistItems(async () => ({ code: 200, count: 1, hasMore: false, djRadios: [{ id: 9, name: '故事 FM', picUrl: 'p', programCount: 812, dj: { nickname: '寇爱哲' } }] }), { key: 'djRadios' });
+  assert.deepEqual(shapeFollowed('dj', items), [{ id: 9, name: '故事 FM', pic: 'p', sub: '寇爱哲 · 812 期', label: '故事 FM，寇爱哲 · 812 期', count: 812 }]);
+  assert.equal(followedCount('dj', 4), '4 个');
+  assert.equal(followLabels('dj', false).text, '订阅');
+  assert.equal(followResult({ code: 200 }, { kind: 'dj', on: false, name: '故事 FM' }).message, '已取消订阅「故事 FM」');
+});
+
+test('programSongs: episodes play their mainSong, host as artist, podcast as album', () => {
+  const songs = programSongs({ programs: [
+    { id: 1, name: 'E812 一个人的旅行', coverUrl: 'c1', mainSong: { id: 2001, name: 'x', duration: 1800000 }, dj: { nickname: '寇爱哲' }, radio: { name: '故事 FM' } },
+    { id: 2, name: 'no audio' },
+    { id: 3, name: 'E811', duration: 60000, mainSong: { id: 2002 } },
+  ] }, { name: '故事 FM', host: '主播', pic: 'r' });
+  assert.deepEqual(songs, [
+    { id: 2001, name: 'E812 一个人的旅行', dt: 1800000, fee: 0, ar: [{ id: undefined, name: '寇爱哲' }], al: { id: undefined, name: '故事 FM', picUrl: 'c1' } },
+    { id: 2002, name: 'E811', dt: 60000, fee: 0, ar: [{ id: undefined, name: '主播' }], al: { id: undefined, name: '故事 FM', picUrl: 'r' } },
+  ]);
+  assert.deepEqual(programSongs(null), []);
 });
