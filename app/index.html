@@ -2521,6 +2521,7 @@
   .rec-grid.simi-artists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
   .simi-artists .rec-name { text-align: center; font-size: 12px; }
   .album-meta { margin-top: 2px; font-size: 11px; color: var(--ink-3); }
+  .follow-tile { background: linear-gradient(135deg, #f472b6, #a855f7); }
   .song-item.lyric-hit { height: auto; min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
   .lyric-hit .song-info { min-width: 0; }
   .lyric-hit .lyric-snippet { margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--ink-2, rgba(255,255,255,0.7)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3194,7 +3195,7 @@ import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath, CUSTOM_ID, CUSTO
 import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric, localSong, decodeLegacy } from './local-files.js';
 import { ListenClock } from './scrobble.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
-import { followTarget, fetchSublist, followLabels, followResult } from './follows.js';
+import { followTarget, fetchSublist, fetchSublistItems, shapeFollowed, followedCount, followLabels, followResult } from './follows.js';
 import { FramePacer } from './frame-pacer.js';
 import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js';
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro, playlistIntro, shapeArtistSongs, mergeSongPages } from './search-extras.js';
@@ -11562,7 +11563,7 @@ function renderPlaylistList() {
     return div;
   };
   if (lastPl) wrap.appendChild(row(lastPl, true));
-  if (userUid) { appendCloudRow(wrap); appendRecordRows(wrap); }
+  if (userUid) { appendCloudRow(wrap); appendRecordRows(wrap); appendFollowRows(wrap); }
   // A long library gets a box to find a playlist by name; the groups below redraw as
   // you type, so the box keeps focus (and its text across refreshes).
   const groups = document.createElement('div');
@@ -11681,6 +11682,108 @@ function appendCloudRow(wrap) {
     }).catch(() => {}).finally(() => { if (_cloud.uid === uid) _cloud.asking = null; });
   }
   _cloud.asking?.then(() => { if (div.isConnected && _cloud.uid === uid) draw(); });
+}
+// 收藏的专辑 / 关注的歌手: what the album and artist pages' pills follow, as two rows in
+// 我的歌单 that open a page of tiles (each tile opens the album or artist; back comes here).
+const FOLLOWED = {
+  album: { id: 'follows-album', title: '收藏的专辑', empty: '还没有收藏专辑。打开一张专辑，点「收藏」，它就会出现在这里。',
+    icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>' },
+  artist: { id: 'follows-artist', title: '关注的歌手', empty: '还没有关注歌手。在歌手页点「关注」，就会出现在这里。',
+    icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>' },
+};
+function followCountOf(kind) { return follows.known[kind] && follows.uid === userUid ? follows[kind].size : NaN; }
+function appendFollowRows(wrap) {
+  const label = document.createElement('div');
+  label.className = 'section-label follow-label';
+  label.textContent = '收藏与关注';
+  wrap.appendChild(label);
+  for (const kind of ['album', 'artist']) {
+    const f = FOLLOWED[kind];
+    const div = document.createElement('div');
+    div.className = 'my-playlist-item follow-row';
+    div.dataset.follow = kind;
+    div.setAttribute('role', 'button'); div.tabIndex = 0;
+    div.innerHTML = `
+      <div class="pl-icon"><div class="record-tile follow-tile">${f.icon}</div></div>
+      <div class="pl-info"><div class="pl-name">${f.title}</div><div class="pl-count"></div></div>`;
+    div.addEventListener('click', () => openFollowed(kind));
+    div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); openFollowed(kind); } });
+    wrap.appendChild(div);
+  }
+  paintFollowRows();
+}
+// The counts arrive after login (and change with each pill): rows update in place.
+function paintFollowRows() {
+  for (const div of document.querySelectorAll('.follow-row')) {
+    const kind = div.dataset.follow;
+    div.querySelector('.pl-count').textContent = followedCount(kind, followCountOf(kind)) || (kind === 'album' ? '你收藏的专辑' : '你关注的歌手');
+  }
+}
+function openFollowed(kind, { focusId, focusAt } = {}) {
+  const f = FOLLOWED[kind];
+  showTab('mylist');
+  return loadPlaylistTracks(f.id, f.title, {
+    host: 'mylist', store: false, meta: followedCount(kind, followCountOf(kind)) || '正在载入…',
+    coverHtml: `<div class="record-tile follow-tile">${f.icon}</div>`,
+    grid: (rows, say) => renderFollowed(kind, rows, say, { focusId, focusAt }),
+  });
+}
+async function renderFollowed(kind, rows, say, { focusId, focusAt } = {}) {
+  const f = FOLLOWED[kind], uid = userUid;
+  const round = kind === 'artist' ? ' simi-artists' : '';
+  rows.innerHTML = `<div class="rec-grid artist-albums${round}">` + Array.from({ length: 6 }, () => '<div class="rec-tile skeleton"><div class="rec-cover"></div><div class="rec-name">&nbsp;</div></div>').join('') + '</div>';
+  let list;
+  try {
+    // Fresh each visit: a pill on an album or artist page may have changed it since.
+    list = shapeFollowed(kind, await fetchSublistItems((offset, limit) => api(`/${kind}/sublist?limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 15000 })));
+  } catch (e) {
+    if (plView.id !== f.id) return;
+    rows.innerHTML = '';
+    const needsLogin = e?.code === 301 || e?.body?.code === 301 || /301|登录/.test(e?.message || '');
+    const meta = document.getElementById('pl-meta');
+    if (meta) meta.textContent = '';
+    const why = friendlyNetError(e);
+    say(needsLogin ? `登录网易云后才能看到${f.title}。` : why === '没能加载出来' ? `${f.title}没能加载出来。` : `${f.title}没能加载出来（${why}）。`, !needsLogin);
+    return;
+  }
+  if (plView.id !== f.id || userUid !== uid) return;
+  follows[kind] = new Set(list.map(x => x.id)); follows.known[kind] = true; follows.uid = uid;
+  const meta = document.getElementById('pl-meta');
+  if (meta) meta.textContent = followedCount(kind, list.length);
+  if (!list.length) {
+    rows.innerHTML = `<div class="pl-note">${f.empty}</div>`;
+    if (focusId != null) document.getElementById('pl-back')?.focus();   // the last one was just let go
+    return;
+  }
+  const grid = document.createElement('div');
+  grid.className = `rec-grid artist-albums${round}`;
+  grid.setAttribute('role', 'list');
+  grid.setAttribute('aria-label', f.title);
+  list.forEach((x, i) => {
+    const tile = document.createElement('div');
+    tile.className = 'rec-tile';
+    tile.dataset.id = x.id;
+    tile.setAttribute('role', 'listitem'); tile.tabIndex = 0;
+    tile.setAttribute('aria-label', x.label);
+    tile.innerHTML = `
+      <div class="rec-cover">${x.pic ? `<img src="${escHtml(x.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
+      <div class="rec-name">${escHtml(x.name)}</div>${x.sub && kind === 'album' ? `<div class="album-meta">${escHtml(x.sub)}</div>` : ''}`;
+    const back = () => openFollowed(kind, { focusId: x.id, focusAt: i });
+    const open = () => kind === 'album'
+      ? openAlbum(x.id, x.name, { al: { picUrl: x.pic } }, { back })
+      : openArtist(x.id, x.name, x.pic, { back });
+    tile.addEventListener('click', open);
+    tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+    grid.appendChild(tile);
+  });
+  rows.innerHTML = '';
+  rows.appendChild(grid);
+  // Back from an album or artist: the tile it came from keeps the keyboard focus, or
+  // the one now in its place when it was just let go.
+  if (focusId != null) {
+    const tiles = grid.querySelectorAll('.rec-tile');
+    (grid.querySelector(`.rec-tile[data-id="${Number(focusId)}"]`) || tiles[Math.min(focusAt ?? 0, tiles.length - 1)])?.focus();
+  }
 }
 function appendRecordRows(wrap) {
   const label = document.createElement('div');
@@ -11823,12 +11926,13 @@ async function toggleFollow(btn, entry) {
   if (plView.id == null || plView.host !== 'mylist') renderPlaylistList();
 }
 // 收藏专辑 / 关注歌手: what the account follows, loaded at login and kept in step here.
-const follows = { album: new Set(), artist: new Set(), uid: null };
+const follows = { album: new Set(), artist: new Set(), uid: null, known: { album: false, artist: false } };
 async function loadFollows(uid) {
   const load = (kind) => fetchSublist((offset, limit) => api(`/${kind}/sublist?limit=${limit}&offset=${offset}&timestamp=${Date.now()}`))
-    .then(ids => { if (userUid === uid) follows[kind] = ids; }).catch(() => {});
-  if (follows.uid !== uid) { follows.album = new Set(); follows.artist = new Set(); follows.uid = uid; }
+    .then(ids => { if (userUid === uid) { follows[kind] = ids; follows.known[kind] = true; } }).catch(() => {});
+  if (follows.uid !== uid) { follows.album = new Set(); follows.artist = new Set(); follows.uid = uid; follows.known = { album: false, artist: false }; }
   await Promise.all([load('album'), load('artist')]);
+  paintFollowRows();
   // The page may already be open: show its real state.
   const btn = document.getElementById('pl-follow'), t = followTarget(plView.id);
   if (btn && t) showOtherFollow(btn, t.kind, follows[t.kind].has(t.id));
@@ -11853,6 +11957,7 @@ async function toggleOtherFollow(btn, { kind, id }, name) {
   if (!result.ok) return;
   if (on) follows[kind].add(id); else follows[kind].delete(id);
   if (btn.isConnected) { showOtherFollow(btn, kind, on); btn.focus({ preventScroll: true }); }
+  paintFollowRows();
 }
 // Keyboard focus across page changes. Opening a page replaces the list that held what was
 // pressed, which used to drop focus to the page itself (Tab then started from the top):
@@ -12023,6 +12128,8 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     if (e.key === 'Enter' && plView.shown.length) playFromBrowse(plView.shown, 0);
   });
   locate.addEventListener('click', () => locatePlayingInPlaylist());
+  // A page of tiles, not songs (收藏的专辑, 关注的歌手): no 播放全部 or find box over it.
+  if (opts.grid) { plView.mode = 'grid'; head.classList.add('albums-mode'); locate.remove(); opts.grid(rows, say); return; }
 
   // 1. What we remember shows at once.
   const cached = opts.store === false ? null : playlistStore.get(playlistId);
