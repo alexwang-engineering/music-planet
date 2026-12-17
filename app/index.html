@@ -3249,6 +3249,7 @@ import { ownPlaylists, songLink, playlistLink, playlistRowItems, songMenuItems, 
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue, insertSongs, dedupeQueue, duplicateCount } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, canReorder, orderResult, sourceOf } from './playlists.js';
+import { readSaved, isRecord } from './saved.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast, sleepGain, SLEEP_FADE, SLEEP_FADE_SONG } from './sleep-timer.js';
 import { toggleSelected, selectRange, selectedSongs, pruneSelected, selectionLabel } from './song-select.js';
 import { ShuffleOrder } from './shuffle.js';
@@ -9829,7 +9830,7 @@ const previewCurve = (gains) => document.getElementById('eq-path').setAttribute(
     tune.setAttribute('aria-expanded', String(open));
   });
   try {
-    const prefs = JSON.parse(localStorage.getItem('mp_prefs') || '{}');
+    const prefs = readSaved('mp_prefs', {}, isRecord);
     eq.custom = cleanGains(prefs.eqCustom);
     applyEq(prefs.eq || 'flat', { silent: true });
   } catch { applyEq('flat', { silent: true }); }
@@ -9984,7 +9985,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
 
 // Restore on startup
 (function restoreState() {
-  const prefs = JSON.parse(localStorage.getItem('mp_prefs') || 'null');
+  const prefs = readSaved('mp_prefs', null, isRecord);
   if (prefs) {
     applyTheme('violet');   // colour follows the album cover; old saved themes ignored
     if (prefs.visualMode) applyVisualMode(prefs.visualMode, true);
@@ -10013,10 +10014,11 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
   }
 
   syncModeLabels();
-  const resume = JSON.parse(localStorage.getItem('mp_resume') || 'null');
+  const resume = readSaved('mp_resume', null, isRecord);
   // New format: { queue, idx, time }. Old format ({ song, time }) still restores as a 1-song queue.
-  const rQueue = resume?.queue?.length ? resume.queue : (resume?.song ? [resume.song] : null);
-  if (rQueue) {
+  const rQueue = Array.isArray(resume?.queue) && resume.queue.length ? resume.queue.filter(isRecord)
+    : (isRecord(resume?.song) ? [resume.song] : null);
+  if (rQueue?.length) {
     state.playlist = rQueue;
     shuffleOrder.reset();
     if (resume.fm && !DEMO) setFm(true);   // FM carries on where it left off
@@ -11020,7 +11022,7 @@ document.getElementById('btn-mute').addEventListener('click', toggleMute);
 
 // ── Favorites: per-song, persisted, synced to NetEase when logged in ──
 // (The old handler was a single global boolean — the heart lied to the user.)
-let favMap = JSON.parse(localStorage.getItem('mp_favs') || '{}');
+let favMap = readSaved('mp_favs', {}, isRecord);
 
 function saveFavs() { try { localStorage.setItem('mp_favs', JSON.stringify(favMap)); } catch (_) {} queueLikedMarks(); }
 // A small red heart before the artist on every song row you like (playlists, search,
@@ -11668,7 +11670,7 @@ const plView = { id: null, name: '', all: [], shown: [], query: '', sort: 'defau
 // PLAY HISTORY
 // ===================================================================
 const MAX_HISTORY = 20;
-let playHistory = DEMO ? [] : JSON.parse(localStorage.getItem('mp_history') || '[]');
+let playHistory = DEMO ? [] : readSaved('mp_history', [], Array.isArray).filter(isRecord);
 
 function addToHistory(song) {
   if (DEMO || song.local) return;   // the demo keeps its three tracks; local files can't be reopened later
