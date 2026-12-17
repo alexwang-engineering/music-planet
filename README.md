@@ -183,6 +183,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
   average. Orb lines take the main colour; the core, rings, comets and glow
   take the second, easing over instead of snapping. Particles and the nebula
   keep their fixed muted purple.
+- **Soft pause.** 暂停 fades the song out over 0.18 s and 继续 brings it back over 0.3 s (button, Space, the FM card, media keys), so there is no click at the cut. Pressing again mid-fade turns it straight round; during a blend between two songs it pauses at once, as before.
 - **Song transitions.** On a new song the orb inhales, then blooms in the new
   colours.
 

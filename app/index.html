@@ -5511,6 +5511,7 @@ window.__nebulaDebug = {
   get viewShift() { return _immShift; },
   get vinyl() { return { spin: vinyl.spin, angle: vinyl.angle, arm: vinyl.arm, presence: presence.vinyl }; },
   get level() { return audioLevel; },
+  get deckLevel() { const g = deckGain.get(audio); return g ? g.gain.value : null; },   // the playing deck's fade gain
   get tempoEst() { return tempoEst.bpm; },
   get rawOnsets() { const f = audioFeatures; return f ? [f.rawFlux, f.rawKick, f.rawSnare, f.rawHat] : [0, 0, 0, 0]; },
   get rawKick() { return audioFeatures ? audioFeatures.kickFlux : 0; },   // undelayed: the sound being analysed now
@@ -8056,9 +8057,11 @@ function setDeckLevel(el, v) {
 }
 // Equal-power fade of one deck to `to` (0..1) over `secs`; resolves when done.
 function fadeDeck(el, to, secs) {
-  // Start from where the deck actually is (an interrupted fade is mid-way).
-  const live = deckGain.get(el);
-  const from = live ? live.gain.value : (el._level ?? 1);
+  // Start from where the deck actually is: mid-way through an interrupted fade, read the
+  // gain; otherwise the level last set (a value just set is not in gain.value until the
+  // next render quantum, so reading it then would start a fade-in from full level).
+  const live = deckGain.get(el), running = _deckTimers.get(el);
+  const from = live && running && !running.done ? live.gain.value : (el._level ?? 1);
   setDeckLevel(el, from);
   secs = Math.max(0.02, secs);
   const g = deckGain.get(el), entry = {};
@@ -8070,8 +8073,37 @@ function fadeDeck(el, to, secs) {
     entry.fade = setInterval(() => { el.volume = outVolume() * curve[Math.min(++i, curve.length - 1)]; if (i >= curve.length - 1) clearInterval(entry.fade); }, secs * 1000 / curve.length);
   }
   el._level = to;
-  return new Promise(resolve => { entry.stop = setTimeout(resolve, secs * 1000 + 30); _deckTimers.set(el, entry); });
+  return new Promise(resolve => { entry.stop = setTimeout(() => { entry.done = true; resolve(); }, secs * 1000 + 30); _deckTimers.set(el, entry); });
 }
+// 暂停 / 继续 with a short fade, as most players do: no click where the song is cut, and it
+// comes back in instead of at full level. Only when nothing else is fading (a blend between
+// songs, the sleep fade's own pause): then the plain pause it always was.
+const SOFT_OUT = 0.18, SOFT_IN = 0.3;
+let _softPausing = null;   // the deck fading towards a pause
+const canSoftFade = () => deckGain.has(audio) && audioStandby.paused && (_deckTimers.get(audio)?.done ?? true);
+function isPlaying() { return !audio.paused && _softPausing !== audio; }
+function softPause() {
+  if (audio.paused || _softPausing === audio) return;
+  if (!canSoftFade()) { audio.pause(); return; }
+  const el = audio;
+  _softPausing = el;
+  fadeDeck(el, 0, SOFT_OUT).then(() => {
+    if (_softPausing !== el) return;   // played again meanwhile
+    _softPausing = null;
+    el.pause();
+    setDeckLevel(el, 1);
+  });
+}
+function softPlay() {
+  initAudio();
+  if (_softPausing === audio) { _softPausing = null; fadeDeck(audio, 1, SOFT_IN); return; }   // changed its mind mid-fade
+  if (!audio.paused) return;
+  if (!canSoftFade() || audio.currentTime < 0.05) { audio.play().catch(() => {}); return; }   // a song's start keeps its first beat
+  setDeckLevel(audio, 0);
+  const el = audio;
+  el.play().then(() => { if (audio === el && _softPausing !== el) fadeDeck(el, 1, SOFT_IN); }).catch(() => setDeckLevel(el, 1));
+}
+function softToggle() { if (isPlaying()) softPause(); else softPlay(); }
 // The listener's volume, on both decks: during a blend the outgoing song must follow
 // the slider / mute too (it used to keep the old volume until it had faded out).
 // What the decks play at: the listener's volume, lowered only by 睡眠定时's last-minute
@@ -8167,6 +8199,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   releaseOfflineHold();
   const token = ++_playToken;
   _startInFlight = token;
+  _softPausing = null;   // a pause that was fading out gives way to the new song (the switch fades the old deck)
   let started = false, pendingLyrics = null;
   const current = () => token === _playToken;
 
@@ -8647,8 +8680,8 @@ document.getElementById('scrobble-toggle').addEventListener('click', () => {
 // ── System media controls (media keys, AirPods, macOS Now Playing) ──
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler('play',  () => { initAudio(); if (nothingQueued()) startFromView(); else audio.play().catch(() => {}); });
-  ms.setActionHandler('pause', () => audio.pause());
+  ms.setActionHandler('play',  () => { initAudio(); if (nothingQueued()) startFromView(); else softPlay(); });
+  ms.setActionHandler('pause', () => softPause());
   ms.setActionHandler('previoustrack', () => document.getElementById('btn-prev').click());
   ms.setActionHandler('nexttrack',     () => document.getElementById('btn-next').click());
   ms.setActionHandler('seekto', d => {
@@ -8788,11 +8821,7 @@ document.getElementById('btn-play-pause').addEventListener('click', () => {
   // Demo on a phone-sized window: the track list is hidden there, so Play starts the first sample track.
   if (DEMO && state.currentIndex < 0 && _recCache?.length) { playFromBrowse(_recCache, 0); return; }
   if (nothingQueued()) { startFromView(); return; }
-  if (audio.paused) {
-    audio.play().catch(() => {});
-  } else {
-    audio.pause();
-  }
+  softToggle();
 });
 
 document.getElementById('btn-prev').addEventListener('click', () => {
@@ -9641,8 +9670,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     initAudio();
     if (nothingQueued()) startFromView();
-    else if (audio.paused) audio.play().catch(() => {});
-    else audio.pause();
+    else softToggle();
   } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
     if (isFinite(audio.duration) && audio.duration > 0) audio.currentTime = Math.max(0, audio.currentTime - 5);
@@ -11736,8 +11764,7 @@ function renderDiscover() {
     </div>`;
   card.querySelector('.fm-play').addEventListener('click', () => {
     if (!fm.on) startFm();
-    else if (audio.paused) { initAudio(); audio.play().catch(() => {}); }
-    else audio.pause();
+    else softToggle();
   });
   card.querySelector('.fm-trash').addEventListener('click', fmTrash);
   card.querySelector('.fm-skip').addEventListener('click', fmNext);
