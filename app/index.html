@@ -7539,12 +7539,10 @@ function showPlaylistMenu(button, playlist, { fromKeyboard = false } = {}) {
   ctx.song = null; ctx.bulk = null; ctx.playlist = playlist; ctx.returnTo = button;
   const menu = document.getElementById('ctx-menu');
   const link = pageLink(playlist.id);
-  const items = playlist.own ? [{ act: 'pl-rename', icon: 'edit', label: '重命名…' }, { act: 'pl-delete', icon: 'trash', label: '删除歌单…' }] : [];
+  const items = playlist.own ? [{ act: 'pl-rename', icon: 'edit', label: '重命名…' }, { act: 'pl-desc', icon: 'desc', label: '编辑简介…' }, { act: 'pl-delete', icon: 'trash', label: '删除歌单…' }] : [];
   if (link) items.push(...(items.length ? [{ sep: true }] : []), { act: 'pl-copylink', icon: 'copylink', label: link.label, url: link.url });
   fillContextMenu(items, playlist.name);
   menu.setAttribute('aria-label', playlist.own ? '管理歌单' : '更多');
-  fillContextMenu([{ act: 'pl-rename', icon: 'edit', label: '重命名…' }, { act: 'pl-desc', icon: 'desc', label: '编辑简介…' }, { act: 'pl-delete', icon: 'trash', label: '删除歌单…' }], playlist.name);
-  menu.setAttribute('aria-label', '管理歌单');
   menu.classList.remove('hidden');
   const r = button.getBoundingClientRect();
   placeContextMenu(r.right - menu.offsetWidth, r.bottom + 6);
