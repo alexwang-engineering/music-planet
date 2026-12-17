@@ -9944,7 +9944,6 @@ document.getElementById('btn-sleep').addEventListener('click', () => {
 
 // ===================================================================
 // PLAY QUEUE PANEL
-  renderQueueSource();
 // ===================================================================
 let _queueOpen = false;
 
@@ -9960,6 +9959,7 @@ function renderQueue() {
   // 存为歌单 needs a NetEase login (the demo has none) and a song with a NetEase id.
   document.getElementById('queue-save').classList.toggle('hidden', DEMO || !sessionCookie || userUid == null || !queueBatches(state.playlist).ids.length);
   updateQueueLeft();
+  renderQueueSource();
   // A long queue gets a find box (from QUEUE_FIND_FROM songs); a short one doesn't need it.
   const findBox = document.getElementById('queue-find-box');
   // (Once a find is under way it stays, even if removing songs takes the queue under that.)
@@ -10164,32 +10164,6 @@ document.getElementById('queue-save').addEventListener('click', (e) => {
     const t = target(e);
     if (!t) return;
     e.preventDefault();
-// 「来自 歌单「深夜开车」」 under the queue's title; pressing it opens that list again.
-function renderQueueSource() {
-  const el = document.getElementById('queue-source');
-  const src = state.playlist.length ? playSource : null;
-  el.classList.toggle('hidden', !src);
-  if (!src) { el.replaceChildren(); return; }
-  if (!src.page) { el.innerHTML = `<span class="qs-label">来自</span> <span class="qs-name">${escHtml(src.label)}</span>`; return; }
-  el.innerHTML = `<span class="qs-label">来自</span> <button type="button" class="qs-open" title="打开${escHtml(src.label)}">${escHtml(src.label)}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`;
-  el.querySelector('.qs-open').addEventListener('click', () => openSource(src.page));
-}
-function openSource(page) {
-  toggleQueue(false);
-  if (page.fm) { showTab('discover'); return; }
-  const id = String(page.id);
-  if (id === 'daily') {
-    showTab('discover');
-    if (plView.id !== 'daily') { renderDiscover(); document.querySelector('#discover-wrap .daily-row .row-open')?.click(); }
-    return;
-  }
-  if (id.startsWith('album-')) { openAlbum(Number(id.slice(6)), page.name); return; }
-  if (id.startsWith('artist-')) { openArtist(Number(id.slice(7)), page.name); return; }
-  const host = page.host === 'discover' || page.host === 'search' ? page.host : 'mylist';
-  showTab(host);
-  if (String(plView.id) === id && plView.host === host) { locatePlayingInPlaylist(true); return; }
-  loadPlaylistTracks(Number(id), page.name, { host, ...(host === 'mylist' ? {} : { store: false }) });
-}
     e.dataTransfer.dropEffect = 'move';
     list.querySelectorAll('.drop-before, .drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after'));
     t.row.classList.add(t.after ? 'drop-after' : 'drop-before');
@@ -10224,6 +10198,32 @@ function updateQueueLeft() {
   const text = queueLeftLabel(secs);
   el.textContent = text;
   el.classList.toggle('hidden', !text);
+}
+// 「来自 歌单「深夜开车」」 under the queue's title; pressing it opens that list again.
+function renderQueueSource() {
+  const el = document.getElementById('queue-source');
+  const src = state.playlist.length ? playSource : null;
+  el.classList.toggle('hidden', !src);
+  if (!src) { el.replaceChildren(); return; }
+  if (!src.page) { el.innerHTML = `<span class="qs-label">来自</span> <span class="qs-name">${escHtml(src.label)}</span>`; return; }
+  el.innerHTML = `<span class="qs-label">来自</span> <button type="button" class="qs-open" title="打开${escHtml(src.label)}">${escHtml(src.label)}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`;
+  el.querySelector('.qs-open').addEventListener('click', () => openSource(src.page));
+}
+function openSource(page) {
+  toggleQueue(false);
+  if (page.fm) { showTab('discover'); return; }
+  const id = String(page.id);
+  if (id === 'daily') {
+    showTab('discover');
+    if (plView.id !== 'daily') { renderDiscover(); document.querySelector('#discover-wrap .daily-row .row-open')?.click(); }
+    return;
+  }
+  if (id.startsWith('album-')) { openAlbum(Number(id.slice(6)), page.name); return; }
+  if (id.startsWith('artist-')) { openArtist(Number(id.slice(7)), page.name); return; }
+  const host = page.host === 'discover' || page.host === 'search' ? page.host : 'mylist';
+  showTab(host);
+  if (String(plView.id) === id && plView.host === host) { locatePlayingInPlaylist(true); return; }
+  loadPlaylistTracks(Number(id), page.name, { host, ...(host === 'mylist' ? {} : { store: false }) });
 }
 const QUEUE_FIND_FROM = 20;
 let _queueQuery = '';
