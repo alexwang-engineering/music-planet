@@ -1423,6 +1423,10 @@
   .q-remove:hover, .q-remove:focus-visible { background: rgba(255,255,255,0.1); color: #fff; outline: none; }
   .queue-row:hover .q-dur, .queue-row:focus-within .q-dur { visibility: hidden; }
   .queue-row.dragging { opacity: 0.4; }
+  /* A song row's drop line is an inset edge: its ::before is the playing marker. */
+  #pl-rows .song-item.dragging { opacity: 0.45; }
+  #pl-rows .song-item.drop-before { box-shadow: inset 0 2px 0 var(--accent2, #ff6b9a); }
+  #pl-rows .song-item.drop-after { box-shadow: inset 0 -2px 0 var(--accent2, #ff6b9a); }
   .queue-row.drop-before::before, .queue-row.drop-after::after { content: ''; position: absolute; left: 12px; right: 12px; height: 2px; border-radius: 1px; background: var(--accent2, #ff6b9a); }
   .queue-row.drop-before::before { top: -1px; }
   .queue-row.drop-after::after { bottom: -1px; }
@@ -3036,6 +3040,7 @@
     <div class="row">跳到 0%–90%（0 = 从头）<span><kbd>0</kbd>–<kbd>9</kbd></span></div>
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
     <div class="row">在歌曲列表里移动（焦点在列表上时）<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
+    <div class="row">在自己的歌单里调整歌的顺序<span><kbd class="alt-key">⌥</kbd><kbd>↑</kbd><kbd>↓</kbd></span></div>
     <div class="row">从歌单、专辑、歌手页返回<span class="back-keys"><kbd>Alt</kbd><kbd>←</kbd> 或鼠标侧键</span></div>
     <div class="row">多选歌曲（歌单、专辑、歌手页）<span><kbd class="mod-key">⌘</kbd>／<kbd>⇧</kbd>＋点按</span></div>
     <div class="row">连选 / 全选（焦点在列表上时）<span><kbd>⇧</kbd><kbd>↑</kbd><kbd>↓</kbd> <kbd class="mod-key">⌘</kbd><kbd>A</kbd></span></div>
@@ -3223,7 +3228,7 @@ import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName
 import { toggleSelected, selectRange, selectedSongs, pruneSelected, selectionLabel } from './song-select.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue, dedupeQueue, duplicateCount } from './queue-ops.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, sourceOf } from './playlists.js';
+import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, canReorder, orderResult, sourceOf } from './playlists.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast, sleepGain, SLEEP_FADE, SLEEP_FADE_SONG } from './sleep-timer.js';
 import { ShuffleOrder } from './shuffle.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
@@ -6682,7 +6687,10 @@ function toggleShortcutHelp(force) {
 }
 // ⌘ on a Mac, Ctrl elsewhere.
 if (/Mac/.test(navigator.platform || navigator.userAgent)) { const k = document.querySelector('#shortcut-help .back-keys'); if (k) k.innerHTML = '<kbd>⌘</kbd><kbd>[</kbd> 或鼠标侧键'; }
-if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) document.querySelectorAll('#shortcut-help .mod-key').forEach(k => { k.textContent = 'Ctrl'; });
+if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+  document.querySelectorAll('#shortcut-help .mod-key').forEach(k => { k.textContent = 'Ctrl'; });
+  document.querySelectorAll('#shortcut-help .alt-key').forEach(k => { k.textContent = 'Alt'; });
+}
 document.getElementById('shortcut-help')?.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') { e.preventDefault(); document.querySelector('#shortcut-help .close')?.focus(); }
   // The player's shortcuts wait while the sheet is open (Esc and ? still close it).
@@ -7073,6 +7081,11 @@ function bindSongItem(el, song, onPlay) {
     } else if (moveInSongList(el, e)) {
       e.preventDefault();
       e.stopPropagation();   // ↑/↓ here move between songs, not the volume
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && el.draggable) {
+      e.preventDefault();
+      e.stopPropagation();   // Alt+↑/↓ moves the song itself (your own playlist)
+      const from = Number(el.dataset.idx);
+      moveInPlaylist(from, from + (e.key === 'ArrowUp' ? -1 : 1), { keyboard: true });
     }
   });
   el.addEventListener('contextmenu', (e) => {
@@ -12115,6 +12128,7 @@ function playlistSongRow(song, i) {
   div.className = 'song-item' + (isOffShelf(song) ? ' unplayable' : '');
   div.dataset.idx = i;
   div.dataset.songId = song.id;
+  if (plView.reorder) { div.draggable = true; div.setAttribute('aria-description', '拖动或按 Alt+上下方向键调整顺序'); div.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown'); }
   const thumbHtml = picUrl
     ? `<img class="song-thumb" src="${escHtml(picUrl)}?param=80y80" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="song-thumb-placeholder" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`
     : `<div class="song-thumb-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`;
@@ -12137,6 +12151,80 @@ function playlistSongRow(song, i) {
 // saved copy was replaced), so draw at least as many rows as before and stay where they were.
 const PL_CHUNK = 100;
 const PL_SKELETON = Array.from({ length: 8 }, () => '<div class="song-item skeleton"><div class="song-thumb-placeholder"></div><div class="song-info"><div class="sk-line"></div><div class="sk-line short"></div></div></div>').join('');   // rows per .pl-chunk (see the CSS)
+// Your own playlist, in its real order: songs move by drag or Alt+↑/↓, and the new
+// order is saved to NetEase a moment after the last move (one call for several moves).
+function reorderTarget() {
+  const pl = ownPlaylists(userPlaylists, userUid).find(p => String(p.id) === String(plView.id));
+  return pl && canReorder({ own: true, liked: pl.specialType === 5, host: plView.host, mode: plView.mode, sort: plView.sort, query: plView.query, count: plView.all.length }) ? pl : null;
+}
+const _order = { timer: 0, before: null, pid: null };
+function moveInPlaylist(from, to, { keyboard = false } = {}) {
+  const pl = reorderTarget();
+  if (!pl || from === to || from < 0 || to < 0 || from >= plView.all.length || to >= plView.all.length) return false;
+  if (_order.pid !== pl.id) Object.assign(_order, { before: null, pid: pl.id });
+  _order.before ??= plView.all;
+  plView.all = moveItem(plView.all, -1, from, to).list;
+  const id = plView.all[to].id;
+  renderPlaylistRows({ keepScroll: true });
+  const row = document.querySelector(`#pl-rows .song-item[data-song-id="${CSS.escape(String(id))}"]`);
+  if (keyboard && row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'nearest' }); }
+  if (keyboard) showToast(`「${plView.all[to].name}」移到第 ${to + 1} 首`);
+  clearTimeout(_order.timer);
+  _order.timer = setTimeout(() => saveOrder(pl), 900);
+  return true;
+}
+async function saveOrder(pl) {
+  const songs = String(plView.id) === String(pl.id) ? plView.all : null;
+  const before = _order.before;
+  _order.before = null;
+  if (!songs) return;
+  let body;
+  try { body = await api(`/song/order/update?pid=${pl.id}&ids=[${songs.map(s => s.id).join(',')}]&timestamp=${Date.now()}`, { timeout: 20000 }); }
+  catch (e) { body = e.body; }
+  const result = orderResult(body);
+  if (result.ok) { playlistStore.set(pl.id, playlistStamp(pl), songs); return; }
+  showToast(result.message);
+  if (String(plView.id) === String(pl.id) && before && plView.all === songs) { plView.all = before; renderPlaylistRows({ keepScroll: true }); }
+}
+function bindPlaylistDrag(list) {
+  let from = -1;
+  const clearMarks = () => list.querySelectorAll('.drop-before, .drop-after, .dragging').forEach(r => r.classList.remove('drop-before', 'drop-after', 'dragging'));
+  const target = e => {
+    const row = e.target.closest?.('.song-item[draggable="true"]');
+    if (!row) return null;
+    const r = row.getBoundingClientRect();
+    return { row, idx: Number(row.dataset.idx), after: e.clientY > r.top + r.height / 2 };
+  };
+  list.addEventListener('dragstart', (e) => {
+    const row = e.target.closest?.('.song-item[draggable="true"]');
+    if (!row) return;
+    from = Number(row.dataset.idx);
+    row.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', row.dataset.songId);
+  });
+  list.addEventListener('dragover', (e) => {
+    if (from < 0) return;
+    const t = target(e);
+    if (!t) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    list.querySelectorAll('.drop-before, .drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after'));
+    t.row.classList.add(t.after ? 'drop-after' : 'drop-before');
+  });
+  list.addEventListener('drop', (e) => {
+    const t = target(e);
+    if (from < 0 || !t) return;
+    e.preventDefault();
+    let to = t.idx + (t.after ? 1 : 0);
+    if (to > from) to -= 1;   // the row leaves its old place first
+    const src = from;
+    from = -1;
+    clearMarks();
+    moveInPlaylist(src, to);
+  });
+  list.addEventListener('dragend', () => { from = -1; clearMarks(); });
+}
 function renderPlaylistRows({ keepScroll = false } = {}) {
   const listEl = document.getElementById('pl-rows');
   if (!listEl) return;
@@ -12147,6 +12235,7 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   const focusedId = keepScroll && listEl.contains(document.activeElement) ? document.activeElement.closest('.song-item')?.dataset.songId : null;
   plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
   plSel.ids = pruneSelected(plSel.ids, plView.shown);
+  plView.reorder = !!reorderTarget();
   const meta = document.getElementById('pl-meta');
   const unit = plView.unit || '首';
   if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} ${unit} / 共 ${plView.all.length} ${unit}` : (plView.metaPrefix ? `${plView.metaPrefix} · ` : '') + summarise(plView.all).replace(/^(\d+) 首/, `$1 ${unit}`);
@@ -12353,6 +12442,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const rows = document.createElement('div');
   rows.id = 'pl-rows';
   wrap.appendChild(rows);
+  bindPlaylistDrag(rows);
   // The song list fills whatever height the header leaves (the header grows when a status line shows).
   const fitRows = () => wrap.style.setProperty('--pl-head-h', head.offsetHeight + 'px');
   fitRows();

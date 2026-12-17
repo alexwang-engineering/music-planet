@@ -257,3 +257,18 @@ export function sourceOf(page) {
   if (/^\d+$/.test(id)) return { label: `歌单「${name}」`, page: { id, name, host: page.host || 'mylist' } };
   return name ? { label: name, page: null } : null;
 }
+
+// Your own playlist's order can change (drag a row, or Alt+↑/↓) when the list shows
+// every song in its real order. 我喜欢的音乐 keeps NetEase's newest-first order, and
+// NetEase takes at most 1000 ids in one /song/order/update.
+export const REORDER_MAX = 1000;
+export function canReorder({ own, liked, host, mode, sort, query, count }) {
+  return !!own && !liked && host === 'mylist' && mode === 'songs' && sort === 'default' && !String(query || '').trim() && count > 1 && count <= REORDER_MAX;
+}
+/** /song/order/update's answer (the body may come wrapped) → { ok, message }. */
+export function orderResult(body) {
+  const b = body?.body ?? body;
+  if (b?.code === 200) return { ok: true, message: '' };
+  const reason = b?.message || b?.msg || '';
+  return { ok: false, message: reason ? `没能保存新的顺序：${reason}` : '没能保存新的顺序，已换回原来的顺序' };
+}
