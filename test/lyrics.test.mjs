@@ -13,6 +13,16 @@ test('parseLRC handles 2- and 3-digit fractions, multiple tags and blank lines',
   close(lines[1].time, 1.5); close(lines[2].time, 2.25); close(lines[3].time, 3);
 });
 
+test('parseLRC strips inline word tags and only times a line by its leading tags', () => {
+  const lines = parseLRC('[00:12.00]<00:12.00>hello <00:12.50>world\n[00:14.00]see [00:20.00] here\n[00:15.00] [00:30.00]chorus');
+  assert.deepEqual(lines, [
+    { time: 12, text: 'hello world' },
+    { time: 14, text: 'see here' },
+    { time: 15, text: 'chorus' },
+    { time: 30, text: 'chorus' },
+  ]);
+});
+
 test('parseYRC reads line and word timing in milliseconds and skips metadata', () => {
   const yrc = [
     '{"t":0,"c":[{"tx":"作曲: "},{"tx":"某人"}]}',
