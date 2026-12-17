@@ -3025,6 +3025,7 @@
     <div class="row">跳到 0%–90%（0 = 从头）<span><kbd>0</kbd>–<kbd>9</kbd></span></div>
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
     <div class="row">在歌曲列表里移动（焦点在列表上时）<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
+    <div class="row">从歌单、专辑、歌手页返回<span class="back-keys"><kbd>Alt</kbd><kbd>←</kbd> 或鼠标侧键</span></div>
     <div class="row">多选歌曲（歌单、专辑、歌手页）<span><kbd class="mod-key">⌘</kbd>／<kbd>⇧</kbd>＋点按</span></div>
     <div class="row">连选 / 全选（焦点在列表上时）<span><kbd>⇧</kbd><kbd>↑</kbd><kbd>↓</kbd> <kbd class="mod-key">⌘</kbd><kbd>A</kbd></span></div>
     <div class="row">沉浸模式<span><kbd>F</kbd></span></div>
@@ -6669,6 +6670,7 @@ function toggleShortcutHelp(force) {
   else if (_helpReturn?.isConnected && el.contains(document.activeElement) || document.activeElement === document.body) { _helpReturn?.focus?.(); _helpReturn = null; }
 }
 // ⌘ on a Mac, Ctrl elsewhere.
+if (/Mac/.test(navigator.platform || navigator.userAgent)) { const k = document.querySelector('#shortcut-help .back-keys'); if (k) k.innerHTML = '<kbd>⌘</kbd><kbd>[</kbd> 或鼠标侧键'; }
 if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) document.querySelectorAll('#shortcut-help .mod-key').forEach(k => { k.textContent = 'Ctrl'; });
 document.getElementById('shortcut-help')?.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') { e.preventDefault(); document.querySelector('#shortcut-help .close')?.focus(); }
@@ -9929,6 +9931,22 @@ function focusSearch() {
   input.focus();
   input.select();
 }
+// Back, like a browser: the mouse's back button, or Alt+← (⌘[ on a Mac), leaves the
+// open playlist, album or artist page the way its ← does.
+function pageBack() {
+  const back = document.getElementById('pl-back');
+  if (!back || !back.offsetParent) return false;
+  back.click();
+  return true;
+}
+window.addEventListener('mouseup', (e) => { if (e.button === 3 && pageBack()) e.preventDefault(); });
+window.addEventListener('keydown', (e) => {
+  if (typingIn(e.target)) return;
+  const mac = /Mac/.test(navigator.platform || navigator.userAgent);
+  const isBack = (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowLeft')
+    || (mac && e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '[');
+  if (isBack && pageBack()) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 // Keyboard shortcuts: Space=play/pause, ←→=seek ±5s, ↑↓=volume ±5%, M=静音, L=喜欢, Cmd/Ctrl+F=搜索
 window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {

@@ -84,6 +84,7 @@ warning. To update later: `git pull && npm run install:mac`.
 - **桌面歌词** (desktop app). The screen-and-note button in the dock, or `D`, floats the sung line over whatever else is on screen, filling word by word in the cover's colours, with the translation (or the next line) under it. Hover it for A-/A+ (text size), 🔒 and ✕. Unlocked it can be dragged anywhere; locked, clicks go through it to the app underneath (the 🔒 still answers). It stays above full-screen apps, and its place, size, lock and whether it was open are remembered. The player keeps it in time from a timer rather than the drawing loop, so it carries on while Nebula is behind other windows. (Screenshot: as it looks over a wallpaper, and while hovered.)
 
   ![桌面歌词](docs/media/desktop-lyrics.jpg)
+- **Back like a browser.** The mouse's back button, Alt+← (or ⌘[ on a Mac) leaves a playlist, album or artist page, just like its ← button.
 - **Search box.** Press `/` (or ⌘F) to jump to it with the last search selected. Clicking into the empty box lists your last ten searches (清除 forgets them all; × on one, or Shift+Delete while it is highlighted, forgets just that one) and NetEase's 热搜榜; while you type it suggests keywords. ↑/↓ and Enter work as in any search box, and Escape closes the list. (Screenshot: a test server's lists.) Song results come 30 at a time; 加载更多 under them adds the next 30 (it says how many NetEase found).
 
   ![热搜榜 and suggestions](docs/media/search-suggest.jpg)
