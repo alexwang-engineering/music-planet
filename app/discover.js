@@ -17,6 +17,31 @@ export function normaliseSong(s) {
 }
 
 /**
+ * 私人 FM moods, as NetEase's app offers them. 推荐 is the classic /personal_fm;
+ * the others ask /personal/fm/mode (the same radio, steered).
+ */
+export const FM_MODES = [
+  { id: 'default', label: '推荐', note: '按你的口味一直播下去' },
+  { id: 'familiar', label: '熟悉', note: '多放你喜欢过的歌', mode: 'FAMILIAR' },
+  { id: 'explore', label: '探索', note: '多放你没听过的新歌', mode: 'EXPLORE' },
+  { id: 'exercise', label: '运动', note: '适合运动的节奏', mode: 'SCENE_RCMD', sub: 'EXERCISE' },
+  { id: 'focus', label: '专注', note: '适合专注时听', mode: 'SCENE_RCMD', sub: 'FOCUS' },
+  { id: 'night', label: '深夜', note: '适合夜里听', mode: 'SCENE_RCMD', sub: 'NIGHT_EMO' },
+];
+
+/** The mode for a saved id (unknown ids fall back to 推荐). */
+export function fmMode(id) {
+  return FM_MODES.find(m => m.id === id) || FM_MODES[0];
+}
+
+/** The API path for the next few FM songs in a mode. */
+export function fmPath(id, now = Date.now()) {
+  const m = fmMode(id);
+  if (!m.mode) return `/personal_fm?timestamp=${now}`;
+  return `/personal/fm/mode?mode=${m.mode}${m.sub ? `&submode=${m.sub}` : ''}&limit=3&timestamp=${now}`;
+}
+
+/**
  * Songs to append to the FM queue: new ones only (FM sometimes repeats a song it
  * sent a minute ago), in the order NetEase gave them.
  */
@@ -48,6 +73,24 @@ export function dailySongs(data) {
     if (reason) s.reason = reason;
     return s;
   }).filter(Boolean);
+}
+
+/** 新歌速递 (/top/song): NetEase's newest releases, in its order, each once. Old-format songs. */
+export function newSongs(data) {
+  const seen = new Set();
+  return (Array.isArray(data?.data) ? data.data : []).map(normaliseSong)
+    .filter(s => s && !seen.has(String(s.id)) && seen.add(String(s.id))).slice(0, 100);
+}
+
+/**
+ * NetEase's answer to 每日推荐 不感兴趣 (/recommend/songs/dislike): it drops the song and
+ * sends one to take its place. Returns { ok, song } (song may be null) or { ok: false, message }.
+ */
+export function dailyDislikeResult(body) {
+  const b = body?.body || body;
+  if (b?.code === 200) return { ok: true, song: normaliseSong(b.data) };
+  const reason = b?.message || b?.msg || '';
+  return { ok: false, message: reason ? `没能换掉这首：${reason}` : '没能换掉这首，稍后再试' };
 }
 
 /** "8,214" / "12.3万" / "1.2亿" as NetEase writes play counts. */
@@ -191,4 +234,37 @@ export async function fetchAllCloud(fetchPage, { pageSize = 200, maxPages = 25 }
     if (!data?.hasMore || !(data?.data || []).length) break;
   }
   return { songs, count: count ?? songs.length };
+}
+
+/** 歌单广场 categories from /playlist/hot: 全部 first, then NetEase's hot tags (at most `max`). */
+export function squareCats(data, max = 10) {
+  const names = (data?.tags || []).map(t => String(t?.name || t?.playlistTag?.name || '').trim()).filter(Boolean);
+  return ['全部', ...[...new Set(names)].filter(n => n !== '全部').slice(0, max)];
+}
+
+/** The /top/playlist path for a page of a category's popular playlists. */
+export function squarePath(cat, offset = 0, limit = 6) {
+  return `/top/playlist?cat=${encodeURIComponent(cat || '全部')}&order=hot&limit=${limit}&offset=${offset}`;
+}
+
+/**
+ * Adds a /top/playlist page to a category's list ({ items, more }), skipping playlists
+ * already in it (NetEase's pages can overlap while counts change). Returns how many were new.
+ */
+export function addSquarePage(list, data) {
+  const seen = new Set(list.items.map(p => String(p.id)));
+  let added = 0;
+  for (const p of data?.playlists || []) {
+    if (!p || p.id == null || !p.name || seen.has(String(p.id))) continue;
+    seen.add(String(p.id));
+    list.items.push({
+      id: p.id, name: p.name, picUrl: p.coverImgUrl || p.picUrl || '',
+      trackCount: p.trackCount || 0, playcount: p.playCount || 0, by: p.creator?.nickname || '',
+      // What the playlist page's intro (creator, plays, tags, description) can show.
+      raw: { coverImgUrl: p.coverImgUrl || '', trackCount: p.trackCount || 0, playCount: p.playCount || 0, creator: p.creator ? { nickname: p.creator.nickname || '', userId: p.creator.userId } : undefined, tags: p.tags || [], description: p.description || '' },
+    });
+    added++;
+  }
+  list.more = added > 0 && !!data?.more;
+  return added;
 }
