@@ -4903,6 +4903,7 @@ let loudnessOn = (() => { try { return JSON.parse(localStorage.getItem('mp_prefs
 const abLoop = new ABLoop();   // A-B 循环 (see pressAB)
 let _abTimer = 0;
 let _startInFlight = 0;        // token of a song that is loading/starting, else 0
+let _startIntent = { token: 0, paused: false };   // 播放/暂停 pressed while a song loads (startPress)
 let _autoAdvancedFor = '';     // src of the song whose follow-up has already been started
 let _preloadedFor = '';        // src of the song whose follow-up is already buffered on the standby deck
 // Listen on both decks, but only act on the one playing the current song.
@@ -8751,9 +8752,12 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     }
     let playErr = null;
     // opts.paused: load and show the song, ready on 播放, without playing it.
-    if (!opts.paused) await incoming.play().catch(e => { playErr = e; });
+    // Paused while it loaded (startPress): it waits, paused, too.
+    if (!opts.paused && !(_startIntent.token === token && _startIntent.paused)) await incoming.play().catch(e => { playErr = e; });
     if (!current()) { releaseDeck(incoming); return; }
-    if (playErr) throw playErr;
+    // AbortError: something paused the song while play() was settling. That is a
+    // pause, not a load failure: show the song, paused, rather than skip it.
+    if (playErr && playErr.name !== 'AbortError') throw playErr;
 
     // Swap: the new song becomes `audio` (and takes the id, so anything that
     // looks the element up by id keeps finding the current song).
@@ -8774,6 +8778,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     if (wasPlaying) fadeDeck(outgoing, 0, overlap).then(() => { if (audioStandby === outgoing) stopDeck(outgoing); });
     else stopDeck(outgoing);
 
+    // Paused and then played again while it loaded: it plays now.
+    if (_startIntent.token === token && !_startIntent.paused && audio.paused) audio.play().catch(() => {});
     updateLikeUI();
     showQualityBadge();
     maybeShowFirstRunHint();
@@ -9112,7 +9118,7 @@ document.getElementById('scrobble-toggle').addEventListener('click', () => {
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
   ms.setActionHandler('play',  () => { initAudio(); if (nothingQueued()) startFromView(); else softPlay(); });
-  ms.setActionHandler('pause', () => softPause());
+  ms.setActionHandler('pause', () => { if (!startPress(true)) softPause(); });
   ms.setActionHandler('previoustrack', () => document.getElementById('btn-prev').click());
   ms.setActionHandler('nexttrack',     () => document.getElementById('btn-next').click());
   ms.setActionHandler('seekto', d => {
@@ -9247,8 +9253,22 @@ function startFromView() {
   showToast('先在左边选一首歌，或去「为你推荐」听每日推荐');
 }
 
+// 播放/暂停 while a song is still loading decides how that song starts: paused, or
+// playing again on a second press. It used to reach the song that was ending
+// instead, so the new one started anyway (or, pausing as play() settled, was
+// taken for a failed load and skipped). True when the press was handled here.
+function startPress(pauseOnly = false) {
+  if (!_startInFlight || _offlineHold) return false;
+  const was = _startIntent.token === _startInFlight && _startIntent.paused;
+  _startIntent = { token: _startInFlight, paused: pauseOnly || !was };
+  if (_startIntent.paused) for (const el of [audio, audioStandby]) if (!el.paused) el.pause();
+  syncPlayUI();
+  return true;
+}
+
 document.getElementById('btn-play-pause').addEventListener('click', () => {
   initAudio();
+  if (startPress()) return;
   // Demo on a phone-sized window: the track list is hidden there, so Play starts the first sample track.
   if (DEMO && state.currentIndex < 0 && _recCache?.length) { playFromBrowse(_recCache, 0); return; }
   if (nothingQueued()) { startFromView(); return; }
@@ -10150,6 +10170,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     initAudio();
     if (nothingQueued()) startFromView();
+    else if (startPress()) return;
     else softToggle();
   } else if (e.key === 'ArrowLeft') {
     // Shift: a bigger step (30 s), for podcasts and long mixes.
