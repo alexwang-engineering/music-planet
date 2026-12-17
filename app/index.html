@@ -3242,6 +3242,7 @@ import { ListenClock } from './scrobble.js';
 import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { followTarget, fetchSublist, fetchSublistItems, shapeFollowed, followedCount, followLabels, followResult, followPath, sublistRoute, programSongs } from './follows.js';
 import { FramePacer } from './frame-pacer.js';
+import { ScreenAwake } from './screen-awake.js';
 import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js';
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro, playlistIntro, shapeArtistSongs, mergeSongPages, searchArtists } from './search-extras.js';
 import { songFacts } from './song-info.js';
@@ -5061,6 +5062,13 @@ function updateAudio(dt) {
 let time = 0;
 // Immersive-mode state lives here so the first animate() frame can read it.
 const immersive = { on: false, uiTimer: 0, titleTimer: 0, shift: 0 };
+// Full screen with a song playing keeps the display on (it is given back on pause,
+// on leaving full screen, and while the window is hidden).
+const screenAwake = new ScreenAwake(navigator.wakeLock);
+function syncScreenAwake() {
+  screenAwake.set(immersive.on && !audio.paused && document.visibilityState === 'visible');
+}
+document.addEventListener('visibilitychange', syncScreenAwake);
 let _immShift = 0;   // px the scene is moved left in full screen, eased toward immersive.shift
 // How far the centre-piece moves left in full screen: to the middle of the room left of
 // the lyric column. Also handed to CSS (--im-shift) for the 动漫 picture.
@@ -6778,6 +6786,7 @@ function setImmersive(on) {
   // slides in over 0.7 s, and its rectangle counts the slide).
   requestAnimationFrame(() => { layoutLyrics(true); measureStageFit(); });
   if (!on) setTimeout(measureStageFit, 750);
+  syncScreenAwake();
   if (on) {
     closeDockPopovers();
     showImmersiveTitle();
@@ -8883,6 +8892,7 @@ function syncPlayUI() {
   document.getElementById('icon-play').style.display = playing ? 'none' : '';
   document.getElementById('icon-pause').style.display = playing ? '' : 'none';
   document.body.classList.toggle('body-playing', playing);
+  syncScreenAwake();
   if (fm.on) renderFmCard();
 }
 onDeck('play', () => {
