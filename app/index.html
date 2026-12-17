@@ -12274,15 +12274,35 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
 }
 
 // "定位" appears when the song that is playing is in this playlist.
-function updatePlaylistLocate() {
+let _locateFrame = 0;
+function updatePlaylistLocate(again = true) {
   const btn = document.getElementById('pl-locate');
   if (!btn) return;
   const cur = currentSong();
   const idx = cur ? plView.shown.findIndex(s => String(s.id) === String(cur.id)) : -1;
   const hostShown = (document.getElementById('panel-tabs').dataset.tab || 'search') === plView.host;
-  btn.classList.toggle('hidden', idx < 0 || !hostShown || plSel.ids.size > 0);   // the 多选 bar has the spot
+  // The 多选 bar has the spot; a row already in view needs no pointer to it.
+  btn.classList.toggle('hidden', idx < 0 || !hostShown || plSel.ids.size > 0 || (!btn.matches(':focus-visible') && playingRowInView(idx)));
   btn.dataset.idx = idx;
+  // A list just shown gets its final height a frame later (its header is measured then):
+  // look once more after that.
+  if (again && !_locateFrame) _locateFrame = requestAnimationFrame(() => { _locateFrame = requestAnimationFrame(() => { _locateFrame = 0; updatePlaylistLocate(false); }); });
 }
+// The playing song's row is on screen, clear of the 正在播放 button itself: the button
+// would only point at what you can already see. (A row in a chunk the browser skipped
+// has no size, so it counts as out of view.)
+function playingRowInView(idx) {
+  const box = document.getElementById('pl-rows');
+  const row = idx >= 0 && box?.querySelector(`.song-item[data-idx="${idx}"]`);
+  if (!row) return false;
+  const r = row.getBoundingClientRect(), c = box.getBoundingClientRect();
+  return r.height > 0 && r.top >= c.top && r.bottom <= c.bottom - 48;
+}
+// Scrolling the list brings the button back once the row has gone by (one check a frame).
+document.addEventListener('scroll', (e) => {
+  if (_locateFrame || !document.getElementById('pl-locate') || !e.target?.contains?.(document.getElementById('pl-rows'))) return;
+  _locateFrame = requestAnimationFrame(() => { _locateFrame = 0; updatePlaylistLocate(false); });
+}, { capture: true, passive: true });
 function locatePlayingInPlaylist(smooth = true) {
   const idx = Number(document.getElementById('pl-locate')?.dataset.idx ?? -1);
   if (idx < 0) return false;
@@ -12523,9 +12543,15 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     if (e.key === 'Escape') { e.target.value = ''; plView.query = ''; renderPlaylistRows(); e.target.blur(); }
     if (e.key === 'Enter' && plView.shown.length) playFromBrowse(plView.shown, 0);
   });
-  locate.addEventListener('click', () => locatePlayingInPlaylist());
   // A page of tiles, not songs (收藏的专辑, 关注的歌手): no 播放全部 or find box over it.
   if (opts.grid) { plView.mode = 'grid'; head.classList.add('albums-mode'); locate.remove(); opts.grid(rows, say); return; }
+  locate.addEventListener('click', (e) => {
+    // From the keyboard, focus goes on to the song (the button hides once it is in view).
+    const keyboard = e.detail === 0;
+    if (!locatePlayingInPlaylist(!keyboard) || !keyboard) return;
+    document.querySelector(`#pl-rows .song-item[data-idx="${locate.dataset.idx}"]`)?.focus({ preventScroll: true });
+    updatePlaylistLocate();
+  });
 
   // 1. What we remember shows at once.
   const cached = opts.store === false ? null : playlistStore.get(playlistId);
