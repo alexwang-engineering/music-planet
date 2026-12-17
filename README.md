@@ -60,10 +60,13 @@ warning. To update later: `git pull && npm run install:mac`.
 - Electron main/renderer separation with a local API lifecycle managed by the
   desktop host.
 - A playlist browser that opens instantly after the first time (songs are remembered and only re-fetched when the playlist changes), with search inside the playlist, five sort orders, play-all and shuffle, and a button that jumps to the song that is playing.
-- **为你推荐** (a tab next to 我的歌单, once logged in): 私人 FM that plays on and on in your taste, with 不喜欢 to skip a song and steer it (FM picks up again after a restart); 每日推荐 in the same browser as your playlists (search, sort, shuffle, and NetEase's reason for each pick); and today's recommended playlists. Hearts now match your account, so songs liked on your phone show as liked here too.
+- **为你推荐** (a tab next to 我的歌单, once logged in): 私人 FM that plays on and on in your taste, with 不喜欢 to skip a song and steer it, and moods under the card (推荐, 熟悉, 探索, 运动, 专注, 深夜; picking one swaps the songs queued after the current one) (FM picks up again after a restart); 每日推荐 in the same browser as your playlists (search, sort, shuffle, and NetEase's reason for each pick; right-click a song for 不感兴趣，换一首 and NetEase swaps in another); 新歌速递, NetEase's 100 newest releases opened the same way (kept for the day); and today's recommended playlists. Hearts now match your account, so songs liked on your phone show as liked here too.
+- A playlist browser that opens instantly after the first time (songs are remembered and only re-fetched when the playlist changes), with search inside the playlist, six sort orders in a menu (默认顺序, 倒序, 按歌名, 按歌手, 按专辑 in track order, 按时长), play-all and shuffle, and a button that jumps to the song that is playing.
 
   ![为你推荐: 私人 FM (left) and 每日推荐 (right)](docs/media/for-you.jpg)
-- **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), 从「歌单」删除 when you are browsing one of your own playlists (with 撤销 in the notice that follows), 相似的歌 (NetEase's songs like it, opened like a playlist), the song's album, its artists' top songs, 歌曲信息 and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.)
+- **Songs you like are marked.** Every song row (playlists, search, 最近播放…) shows a small red heart before the artist when the song is in 我喜欢的音乐, and it follows the heart as you like or unlike (screen readers hear 已喜欢).
+- **Right-click a song** (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, 加入队列, 喜欢, 收藏到歌单 (your own playlists), 从「歌单」删除 when you are browsing one of your own playlists (with 撤销 in the notice that follows), 相似的歌 (NetEase's songs like it, opened like a playlist, with a row of playlists that include the song above them), the song's album, its artists' top songs, 歌曲信息 and 复制歌曲链接. The menu only lists what that song and your login support, and works from the keyboard. (Screenshot: songs from a test server.) The song playing in the dock has the same menu: right-click its title (or press the menu key on its artist).
+- **歌单广场** (under 推荐歌单 in 为你推荐): NetEase's popular playlists by category (全部 and the hot tags such as 华语, 流行, 摇滚), six at a time with 再来 6 个.
 
   ![The song menu, and 收藏到歌单](docs/media/song-menu.jpg)
 
@@ -71,7 +74,9 @@ warning. To update later: `git pull && npm run install:mac`.
 
   ![歌曲信息 sheet](docs/media/song-info.jpg)
 
-- **Your own playlists** have a **⋯** on their page: 重命名… (a small form, NetEase's refusal shown as it comes) and 删除歌单…, which asks first, with 取消 focused so a stray Enter deletes nothing. 我喜欢的音乐 and playlists you follow don't get it.
+- **Put your own playlist in order**: drag a song to a new place, or press Alt+↑ / Alt+↓ (Option on a Mac) on it. The order is saved to NetEase a moment after the last move. If NetEase refuses, the old order comes back. This works only in the default order with an empty find box, and not for 我喜欢的音乐 (NetEase keeps that one newest first) or playlists over 1000 songs.
+- **Your own playlists** have a **⋯** on their page: 重命名… (a small form, NetEase's refusal shown as it comes), 编辑简介… (the description NetEase shows under the title; ⌘Enter saves, empty clears it), 删除歌单…, which asks first, with 取消 focused so a stray Enter deletes nothing, and 复制歌单链接. Other playlists, albums and artists get a ⋯ with just 复制歌单链接 / 复制专辑链接 / 复制歌手链接 (the music.163.com page, to send to someone).
+- **Pick several songs** on a playlist, album or artist page: ⌘/Ctrl+click picks one at a time, Shift+click a run, and from the keyboard Shift+↑/↓, ⌘/Ctrl+A (all) and Ctrl+Space. A bar over the foot of the list (or a right-click on a picked song) then offers 下一首 (in the order shown, with 撤销), 加入队列, 收藏 to one of your playlists and, on your own playlist, 删除 (with 撤销, put back where they were). A plain click or Esc lets them go; the rows never move while you pick (`app/song-select.js`).
 - **Right-click a lyric line** to copy it (with its translation), copy it as a picture card in the song's colours with its cover (ready to paste into a chat), copy all the lyrics, or play from that line.
 
   ![The lyric menu, and a 歌词卡片](docs/media/lyric-card.jpg)
@@ -81,10 +86,12 @@ warning. To update later: `git pull && npm run install:mac`.
 - **桌面歌词** (desktop app). The screen-and-note button in the dock, or `D`, floats the sung line over whatever else is on screen, filling word by word in the cover's colours, with the translation (or the next line) under it. Hover it for A-/A+ (text size), 🔒 and ✕. Unlocked it can be dragged anywhere; locked, clicks go through it to the app underneath (the 🔒 still answers). It stays above full-screen apps, and its place, size, lock and whether it was open are remembered. The player keeps it in time from a timer rather than the drawing loop, so it carries on while Nebula is behind other windows. (Screenshot: as it looks over a wallpaper, and while hovered.)
 
   ![桌面歌词](docs/media/desktop-lyrics.jpg)
-- **Search box.** Clicking into the empty box lists your last ten searches (清除 forgets them) and NetEase's 热搜榜; while you type it suggests keywords. ↑/↓ and Enter work as in any search box, and Escape closes the list. (Screenshot: a test server's lists.) Song results come 30 at a time; 加载更多 under them adds the next 30 (it says how many NetEase found).
+- **Bigger jumps.** ← / → seek 5 seconds; with Shift (⇧← / ⇧→) they jump 30 seconds and say where you landed. Handy in podcasts and long mixes.
+- **Back like a browser.** The mouse's back button, Alt+← (or ⌘[ on a Mac) leaves a playlist, album or artist page, just like its ← button.
+- **Search box.** Press `/` (or ⌘F) to jump to it with the last search selected. Clicking into the empty box lists your last ten searches (清除 forgets them all; × on one, or Shift+Delete while it is highlighted, forgets just that one) and NetEase's 热搜榜; while you type it suggests keywords. ↑/↓ and Enter work as in any search box, and Escape closes the list. (Screenshot: a test server's lists.) Song results come 30 at a time; 加载更多 under them adds the next 30 (it says how many NetEase found).
 
   ![热搜榜 and suggestions](docs/media/search-suggest.jpg)
-- **Edit the queue.** The queue (dock list button) shows how many songs it holds. Hover a song for × to remove it, drag songs to reorder them, or 清空 to keep only the song that is playing. Both say what they did with 撤销 in the notice (or ⌘Z / Ctrl+Z while it shows); playback carries on, and nothing is undone if the queue has changed since. When you are logged in, 存为歌单 saves the whole queue, in order, as a new NetEase playlist. From the keyboard: Alt+↑/↓ moves the focused song, Delete removes it. Right-click a queued song (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, which moves it up, 从队列移除, and the rest of the song menu. The song that is playing keeps playing whatever moves. Under the header, 「还剩 48 分钟 · 约 21:58 播完」 says how much music is left and when it will end (played in order; hidden on shuffle or repeat).
+- **Edit the queue.** The queue (dock list button) shows how many songs it holds and where they came from (来自 歌单「…」, 专辑, 歌手, 每日推荐, 私人 FM, 最近播放; press it to open that list again). Hover a song for × to remove it, drag songs to reorder them, 清空 to keep only the song that is playing, or 去重 (shown when a song is in it more than once) to keep each song once, the playing one where it is. They say what they did with 撤销 in the notice (or ⌘Z / Ctrl+Z while it shows); playback carries on, and nothing is undone if the queue has changed since. A queue of 20 songs or more has a box to find a song by name (↓ to the matches, Enter plays the first, Esc clears); found songs keep their place and number. When you are logged in, 存为歌单 saves the whole queue, in order, as a new NetEase playlist. From the keyboard: Alt+↑/↓ moves the focused song, Delete removes it. Right-click a queued song (or press the ContextMenu key / Shift+F10 on it) for 下一首播放, which moves it up, 从队列移除, and the rest of the song menu. The song that is playing keeps playing whatever moves. Under the header, 「还剩 48 分钟 · 约 21:58 播完」 says how much music is left and when it will end (played in order; hidden on shuffle or repeat).
 
   ![The play queue](docs/media/queue-edit.jpg)
 
@@ -95,6 +102,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
   ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
 - **最近播放 across devices.** Once logged in, 最近播放 also lists what the account played elsewhere (NetEase's own record, `/record/recent/song`), merged with this computer's plays, newest first, each song once; songs last played on a phone carry a small iPhone / Android tag. 清除 (it asks once more in place) and 从最近播放中删除 in the song menu hide plays up to that moment; NetEase's record itself is not changed, so anything played later shows again (`app/history.js`).
+- **接力.** Open Nebula after listening on your phone and it offers 「刚才在 iPhone 上听「…」 · 接着听」 for a few seconds: one press plays that song here, ahead of what was queued on this computer. Only when the phone played after this computer last did, within the last 6 hours, and once per play.
 
 - **本地音乐.** Drop songs from the computer onto the window (or 本地文件… in the queue) and they play next, with the visuals, crossfades and everything else. Title, artist, album and cover come from the file's own tags (ID3 in MP3, Vorbis comments in FLAC; old GBK-encoded Chinese tags read correctly), or from a name like `周杰伦 - 晴天.mp3`. A `.lrc` with the same name dropped along with it (UTF-8 or GBK), or timed lyrics inside the tags, scroll like NetEase lyrics. Files are not copied: they stay for this session only, so they are left out of 最近播放 and the queue restored at the next start. ♥, comments and the NetEase song menu items don't apply to them (`app/local-files.js`).
 
@@ -102,18 +110,21 @@ warning. To update later: `git pull && npm run install:mac`.
 
 
 - **我的云盘** in 我的歌单: the songs you uploaded to NetEase's cloud drive (often the ones NetEase has no rights to), opened like a playlist. Uploads NetEase couldn't match keep their own tags, or the file name. The row only shows when the drive has songs.
-- **我的歌单 in two groups**, as in NetEase's app: 创建的歌单 (我喜欢的音乐 first) and 收藏的歌单. With more than 10 playlists a box finds one by name as you type (every word, case and full-width letters ignored); ↓ goes to the first match, Enter opens it, Esc clears. The groups also show when NetEase is unreachable (the saved list now remembers who made each playlist).
+- **收藏的专辑 and 关注的歌手** in 我的歌单, under 收藏与关注: everything the 收藏 / 关注 pills on album and artist pages follow, as a page of covers. A cover opens the album or the artist, and back returns to the same cover (or the one now in its place, if you just let it go).
+- **我的播客** in the same section: the podcasts (电台) you subscribed to in NetEase. A podcast opens like a playlist with its episodes, newest first (up to 1000), each marked with when it came out (今天, 昨天, 12月1日), with 订阅 / 已订阅 at the top and a find box for an episode. Search finds podcasts too: a 播客 row of covers above the songs, opening the same episode page. 为你推荐 has a 推荐播客 row under 排行榜 too (NetEase's picks for you, asked once a day). An episode has no lyrics, so the lyric panel shows its notes (节目简介) instead, and they scroll. Episodes keep a playback speed of their own: set 1.5× while an episode plays and songs stay at their speed (both are remembered).
+- **我的歌单 in two groups**, as in NetEase's app: 创建的歌单 (我喜欢的音乐 first) and 收藏的歌单. With more than 10 playlists a box finds one by name as you type (every word, case and full-width letters ignored); ↓ goes to the first match, Enter opens it, Esc clears. The groups also show when NetEase is unreachable (the saved list now remembers who made each playlist). **Right-click a playlist** there (or press the ContextMenu key / Shift+F10 on it) to 播放 it, put it 下一首播放 or 加入队列 without opening it (with 撤销), or 复制歌单链接; your own also offer 重命名… and 删除歌单…, ones you follow 取消收藏.
 
   ![我的歌单: the find box and the two groups](docs/media/playlist-groups.jpg)
 
-- **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with two tabs: 热门 50 首, and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. An album page shows its year next to the song count, the release date, label and kind (EP, Live…), and NetEase's description in two lines with 展开 for the rest. An artist page starts with the artist's bio the same way (`/artist/desc`). When logged in, 关注 on an artist and 收藏 on an album follow them on the NetEase account (the same as in the phone app); the pill shows the account's current state (`app/follows.js`). A third tab, 相似歌手, shows NetEase's similar artists as round portraits that open their own pages (needs a NetEase login). Arrow keys switch the tabs.
+- **Playlist pages say whose they are.** Under the title of a NetEase playlist: who made it (left out for your own), how often it was played, up to three tags, and its description in two lines with 展开, all from what the playlist list already brought (no extra request).
+- **歌手 page.** An artist (from search, or 歌手 in the song menu) opens with tabs: 热门 (NetEase's top 50), 全部 (every song, newest first, loaded 200 at a time with the first page showing at once; up to 2000, kept while you switch tabs), and 专辑 with every album's cover, year and song count. An album opens in the same browser, and its back arrow returns to the artist's albums. An album page shows its year next to the song count, its artists (each opens their page, and back from there returns to the album), the release date, label and kind (EP, Live…), and NetEase's description in two lines with 展开 for the rest. An artist page starts with the artist's bio the same way (`/artist/desc`). When logged in, 关注 on an artist and 收藏 on an album follow them on the NetEase account (the same as in the phone app); the pill shows the account's current state (`app/follows.js`). A third tab, 相似歌手, shows NetEase's similar artists as round portraits that open their own pages (needs a NetEase login). Arrow keys switch the tabs.
 
   ![歌手 page: 热门 50 首 (left) and 专辑 (right)](docs/media/artist-page.jpg)
 - **心动模式.** The pink heart next to the title of 我喜欢的音乐 starts NetEase's 心动模式: from one of your liked songs (the one playing, if it is liked), a queue that mixes your liked songs with similar new ones, marked 心动推荐. If NetEase can't make one, it shuffles your liked songs instead.
 
   ![心动模式 button](docs/media/heartbeat-mode.jpg)
 - **Controls outside the window** (desktop app). Right-click Nebula in the macOS Dock for what's playing, 播放/暂停, 下一首, 上一首 and 桌面歌词; on Windows the same three buttons sit under the taskbar thumbnail. They follow the player (暂停 while playing, greyed out with no song).
-- **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing, with the comment each one replied to. 热门 (most liked) and 最新 (newest) switch at the top, and 加载更多 at the bottom reads on, 20 at a time. It follows the song as it changes. (Screenshot: sample comments from a test server.)
+- **热评.** The speech-bubble button in the dock (or `C`) opens what people wrote under the song that is playing, with the comment each one replied to. 热门 (most liked) and 最新 (newest) switch at the top, and 加载更多 at the bottom reads on, 20 at a time. The heart next to each comment likes it on your NetEase account (press again to take it back); if NetEase refuses, it goes back and says why. Logged in, a box at the bottom posts your own comment (Enter posts, Shift+Enter for a new line, 140 characters), 回复 under a comment answers it, and 删除 (pressed twice) takes back one of yours. It follows the song as it changes. (Screenshot: sample comments from a test server.) A comment that others answered shows **N 条回复**: it opens the replies right under it (20 at a time, 更多回复 for the rest, 收起回复 to fold them), each with who it answered; you can answer or delete your own there too.
 
   ![热评 panel](docs/media/comments.jpg)
 - **音效.** The `1×` popover also holds a five-band equaliser with eight presets (原声, 低音增强, 人声, 流行, 摇滚, 电子, 原木, 轻柔) and a live curve of what each one does (hover to preview). The bands are Web Audio biquads on the output path, after the analysers, so the visuals keep following the music itself; boosts come with matching headroom so loud songs do not clip, and switching glides instead of clicking. The curve is computed in `app/equalizer.js` with the same formulas Chrome's filters use (checked against `getFrequencyResponse`). A dot on `1×` shows a preset is on; it is remembered. **微调** opens five sliders (±12 dB, half-dB steps; double-click one to zero it): moving one turns the sound into **自定义**, starting from the preset you were on, and 自定义 stays one click away after trying other presets. The curve widens past ±7 dB when a band does.
@@ -182,6 +193,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
   average. Orb lines take the main colour; the core, rings, comets and glow
   take the second, easing over instead of snapping. Particles and the nebula
   keep their fixed muted purple.
+- **Soft pause.** 暂停 fades the song out over 0.18 s and 继续 brings it back over 0.3 s (button, Space, the FM card, media keys), so there is no click at the cut. Pressing again mid-fade turns it straight round; during a blend between two songs it pauses at once, as before.
 - **Song transitions.** On a new song the orb inhales, then blooms in the new
   colours.
 
@@ -212,11 +224,13 @@ unit-tested in `test/audio-analysis.test.mjs`.
   ![Rhythm: metronome swing and snare accents](docs/media/rhythm-sequence.png)
 - **Easier to use.** The tuner is grouped (节奏 / 星球 / 光效 / 镜头与环境)
   with 柔和 / 标准 / 燃 presets, a hint on each name and double-click to reset
-  one slider. Press `?` for a keyboard-shortcut sheet; a one-time hint
+  one slider. Press `?` for a keyboard-shortcut sheet (`S` 随机播放 and `O` 循环模式 among them); a one-time hint
   mentions `F` and `?`. If the music service isn't reachable the list says so
   and retries, then offers a 重试 button. A badge next to the time shows the
   quality you actually got (极高 / 标准 / 普通 / 试听). Icon buttons have
-  accessible names for VoiceOver.
+  accessible names for VoiceOver, and VoiceOver says which song is playing
+  when it changes (also when one song runs into the next; skipping fast says
+  only the last).
 
   ![Tuner, shortcuts and connection state](docs/media/ux-tuner-shortcuts-service.png)
 - **Calm motion.** One rule: only the kick and bass move the orb. It turns
@@ -262,6 +276,11 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Pronunciation line.** When NetEase has a romanisation for a song (for
   example romaji for Japanese), it is shown under each lyric line and in full
   screen, alongside the translation. `R` turns it on or off.
+- **睡眠定时 fades you out.** The moon button stops playback after 15 / 30 / 45 / 60
+  minutes or at the end of this song (本曲). In the last minute (the last 20 s
+  of the song with 本曲) the music gets quieter evenly, down 40 dB, before it
+  stops, instead of cutting off. The volume slider keeps your own setting, and
+  turning the timer off brings the volume straight back (`app/sleep-timer.js`).
 - **即将播放.** In a song's last seconds (a little before the blend starts), a
   small note above the controls names the next song and its artists, also for
   screen readers. Not before an album's next track (it follows on without a
@@ -279,6 +298,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
   compressor, and the bar moves with the volume, so a quiet setting never cuts
   a quiet ending; muted, it never skips. Songs under a minute are left alone.
   节奏调节器 → 跳过结尾静音 turns it off (`app/tail-silence.js`).
+- **长音频续播.** A track of 10 minutes or more (a podcast episode, a DJ mix) that you leave part-way starts where you left it the next time you play it, with a 从头播放 button in the note that says so. Its last 45 seconds count as finished. The 60 most recent places are kept for 60 days.
 - **A-B 循环.** Press `A` to mark where a part starts, `A` again where it ends, and
   that part repeats (shown as a band on the progress bar) until you press `A` a third
   time, seek well past it, or change songs. For learning a riff or a line.
@@ -349,12 +369,13 @@ unit-tested in `test/audio-analysis.test.mjs`.
   between 68 and 174 BPM inside one song; the new one held within 1 BPM of
   the listed tempo for four of them and at half-time for the fifth. Detected
   kicks now only set the phase of the grid.
-- **Search finds artists and playlists too.** When the search is an artist's name (or an alias, or "artist + song"), that artist comes first with a ▶ for their top 50 songs; matching albums (cover, artist, year) and playlists sit in sideways rows above the songs; NetEase's loosely related album padding is left out. Both open in the playlist browser inside 搜索结果, and the back arrow returns to the results instantly (`app/search-extras.js`). The artist under the title in the dock is clickable too.
+- **Search finds artists and playlists too.** When the search is an artist's name (or an alias, or "artist + song"), that artist comes first with a ▶ for their top 50 songs; other artists whose name holds the search (周 → 周杰伦, 周深, 周华健…) sit in a 歌手 row with round pictures; matching albums (cover, artist, year) and playlists sit in sideways rows above the songs (hover one for ‹ › to page it with a mouse that only scrolls up and down); NetEase's loosely related album padding is left out. Both open in the playlist browser inside 搜索结果, and the back arrow returns to the results instantly (`app/search-extras.js`). The artist under the title in the dock is clickable too.
 
   ![Search: artist and playlists](docs/media/search-artist-playlists.jpg)
 - **Search by a line of lyrics.** Type a phrase you remember (4+ Chinese characters, or 3+ words) and 歌词里有「…」 lists up to five songs that sing it, with the line under each. Spaces and punctuation don't matter. Playing one starts at that line.
 - **Search results have covers.** Search uses `/cloudsearch`, which returns
   each song's album art and duration (`/search` stays as the fallback).
+  **播放全部** next to the 单曲 heading queues every result, as on a playlist page.
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.

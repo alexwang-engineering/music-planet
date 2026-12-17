@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes } from '../app/discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, newSongs } from '../app/discover.js';
 
 test('normaliseSong reads the old FM format and the current one alike', () => {
   const fm = normaliseSong({ id: 1, name: 'a', artists: [{ id: 9, name: 'X' }], album: { name: 'Al', picUrl: 'p' }, duration: 1000 });
@@ -123,4 +123,54 @@ test('applyPendingLikes keeps offline hearts over the account list until they ar
   // An offline like of a song that already had a local entry keeps its details.
   assert.equal(applyPendingLikes({ 5: { id: 5, name: 'x', remote: true } }, { 5: true })[5].name, 'x');
   assert.deepEqual(applyPendingLikes(null, null), {});
+});
+
+test('newSongs: old-format /top/song entries, each once, at most 100', () => {
+  const raw = { code: 200, data: [
+    { id: 1, name: '新歌', duration: 200000, artists: [{ id: 9, name: '歌手' }], album: { id: 5, name: '专辑', picUrl: 'http://p/5.jpg' } },
+    { id: 1, name: '新歌' }, null, { name: 'no id' }, { id: 2, name: 'b', ar: [], al: {} },
+  ] };
+  const out = newSongs(raw);
+  assert.deepEqual(out.map(s => s.id), [1, 2]);
+  assert.deepEqual(out[0], { id: 1, name: '新歌', dt: 200000, fee: 0, ar: [{ id: 9, name: '歌手' }], al: { id: 5, name: '专辑', picUrl: 'http://p/5.jpg' } });
+  assert.equal(newSongs({ data: Array.from({ length: 130 }, (_, i) => ({ id: i + 1 })) }).length, 100);
+  assert.deepEqual(newSongs({}), []);
+});
+
+test('dailyDislikeResult reads the replacement song or the refusal', async () => {
+  const { dailyDislikeResult } = await import('../app/discover.js');
+  const ok = dailyDislikeResult({ code: 200, data: { id: 9, name: '新歌', artists: [{ id: 1, name: 'A' }], album: { id: 2, name: 'B', picUrl: 'p' }, duration: 1000 } });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.song, { id: 9, name: '新歌', dt: 1000, fee: 0, ar: [{ id: 1, name: 'A' }], al: { id: 2, name: 'B', picUrl: 'p' } });
+  assert.deepEqual(dailyDislikeResult({ code: 200, data: null }), { ok: true, song: null });
+  assert.deepEqual(dailyDislikeResult({ body: { code: 301, msg: '需要登录' } }), { ok: false, message: '没能换掉这首：需要登录' });
+  assert.equal(dailyDislikeResult(undefined).ok, false);
+});
+
+test('FM modes map to the right NetEase radio request', async () => {
+  const { fmPath, fmMode, FM_MODES } = await import('../app/discover.js');
+  assert.equal(fmPath('default', 5), '/personal_fm?timestamp=5');
+  assert.equal(fmPath('nope', 5), '/personal_fm?timestamp=5', 'unknown falls back to 推荐');
+  assert.equal(fmPath('explore', 5), '/personal/fm/mode?mode=EXPLORE&limit=3&timestamp=5');
+  assert.equal(fmPath('night', 5), '/personal/fm/mode?mode=SCENE_RCMD&submode=NIGHT_EMO&limit=3&timestamp=5');
+  assert.equal(fmMode(undefined).id, 'default');
+  assert.equal(new Set(FM_MODES.map(m => m.id)).size, FM_MODES.length);
+});
+
+test('歌单广场: categories, paths and pages', async () => {
+  const { squareCats, squarePath, addSquarePage } = await import('../app/discover.js');
+  assert.deepEqual(squareCats({ tags: [{ name: '华语' }, { name: '流行' }, { name: '华语' }, { name: '全部' }, {}] }), ['全部', '华语', '流行']);
+  assert.deepEqual(squareCats(null), ['全部']);
+  assert.equal(squareCats({ tags: Array.from({ length: 20 }, (_, i) => ({ name: `t${i}` })) }, 3).length, 4);
+  assert.equal(squarePath('R&B/Soul', 6), '/top/playlist?cat=R%26B%2FSoul&order=hot&limit=6&offset=6');
+  assert.equal(squarePath(undefined), '/top/playlist?cat=%E5%85%A8%E9%83%A8&order=hot&limit=6&offset=0');
+  const l = { items: [], more: false };
+  const pl = (id, extra = {}) => ({ id, name: `歌单${id}`, coverImgUrl: 'c', trackCount: 9, playCount: 100, creator: { nickname: 'n', userId: 1 }, ...extra });
+  assert.equal(addSquarePage(l, { playlists: [pl(1), pl(2)], more: true }), 2);
+  assert.equal(l.more, true);
+  assert.deepEqual(l.items[0].raw.creator, { nickname: 'n', userId: 1 });
+  assert.equal(l.items[0].by, 'n');
+  assert.equal(addSquarePage(l, { playlists: [pl(2), pl(3), { id: 4 }], more: true }), 1, 'overlap and nameless skipped');
+  assert.equal(addSquarePage(l, { playlists: [pl(3)], more: true }), 0);
+  assert.equal(l.more, false, 'a page with nothing new ends it');
 });
