@@ -10907,18 +10907,20 @@ function playFromLyricLine(songs, i, line) {
 
 async function searchExtras(q) {
   const kw = encodeURIComponent(q);
-  const [ar, pl, ly, alb] = await Promise.allSettled([
+  const [ar, pl, ly, alb, dj] = await Promise.allSettled([
     api(`/cloudsearch?keywords=${kw}&limit=3&type=100`),
     api(`/cloudsearch?keywords=${kw}&limit=6&type=1000`),
     // A phrase may be a line you remember: ask which songs sing it.
     looksLikeLyric(q) ? api(`/cloudsearch?keywords=${kw}&limit=10&type=1006`) : Promise.resolve(null),
     api(`/cloudsearch?keywords=${kw}&limit=12&type=10`),
+    api(`/cloudsearch?keywords=${kw}&limit=6&type=1009`),
   ]);
   return {
     artist: ar.status === 'fulfilled' ? pickArtist(q, ar.value?.result?.artists) : null,
     playlists: pl.status === 'fulfilled' ? shapePlaylists(pl.value?.result?.playlists) : [],
     lyrics: ly.status === 'fulfilled' ? lyricHits(ly.value, q) : [],
     albums: alb.status === 'fulfilled' ? shapeAlbums(alb.value?.result?.albums, q) : [],
+    podcasts: dj.status === 'fulfilled' ? shapeFollowed('dj', dj.value?.result?.djRadios).slice(0, 6) : [],
   };
 }
 
@@ -10964,12 +10966,12 @@ function showSearchResults() {
   const wrap = document.getElementById('playlist-wrap');
   const r = _lastSearch;
   if (!r) return;
-  const { artist, playlists = [], lyrics = [], albums = [] } = r.extras || {};
-  if (!r.songs.length && !artist && !playlists.length && !lyrics.length && !albums.length) {
+  const { artist, playlists = [], lyrics = [], albums = [], podcasts = [] } = r.extras || {};
+  if (!r.songs.length && !artist && !playlists.length && !lyrics.length && !albums.length && !podcasts.length) {
     wrap.innerHTML = `<div id="empty-state"><span style="color:rgba(255,255,255,0.35);font-size:13px">没有找到 "${escHtml(r.q)}"</span></div>`;
     return;
   }
-  if (r.songs.length) { renderPlaylist(r.songs, artist || playlists.length || lyrics.length || albums.length ? '单曲' : '搜索结果'); appendSearchMore(wrap, r); }
+  if (r.songs.length) { renderPlaylist(r.songs, artist || playlists.length || lyrics.length || albums.length || podcasts.length ? '单曲' : '搜索结果'); appendSearchMore(wrap, r); }
   else wrap.innerHTML = '';
   const top = document.createDocumentFragment();
   if (artist) {
@@ -11056,6 +11058,30 @@ function showSearchResults() {
           <span class="rec-count">${PL_ICON.play}${formatPlayCount(pl.playcount)}</span></div>
         <div class="rec-name">${escHtml(pl.name)}</div>`;
       const open = () => loadPlaylistTracks(pl.id, pl.name, { host: 'search', store: false, info: { ...pl, coverImgUrl: pl.picUrl } });
+      tile.addEventListener('click', open);
+      tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+      row.appendChild(tile);
+    }
+    top.appendChild(row);
+  }
+  if (podcasts.length) {
+    // 播客: NetEase podcasts (电台) whose name matches; each opens its episodes here.
+    const label = document.createElement('div');
+    label.className = 'section-label';
+    label.textContent = '播客';
+    top.appendChild(label);
+    const row = document.createElement('div');
+    row.className = 'search-pl-row search-dj-row';
+    for (const radio of podcasts) {
+      const tile = document.createElement('div');
+      tile.className = 'rec-tile';
+      tile.setAttribute('role', 'button'); tile.tabIndex = 0;
+      tile.title = radio.sub ? `${radio.name} · ${radio.sub}` : radio.name;
+      tile.setAttribute('aria-label', `播客 ${radio.label}`);
+      tile.innerHTML = `
+        <div class="rec-cover">${radio.pic ? `<img src="${escHtml(radio.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
+        <div class="rec-name">${escHtml(radio.name)}</div>${radio.sub ? `<div class="album-meta">${escHtml(radio.sub)}</div>` : ''}`;
+      const open = () => openRadio(radio, { host: 'search' });
       tile.addEventListener('click', open);
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
       row.appendChild(tile);
@@ -11792,11 +11818,11 @@ async function renderFollowed(kind, rows, say, { focusId, focusAt } = {}) {
 // A podcast's page: its episodes, newest first, played like songs (each is a NetEase
 // mainSong). 订阅 / 已订阅 is the same pill as an album's 收藏.
 const RADIO_MAX = 1000;   // episodes loaded for one podcast (the newest)
-function openRadio(radio, { back } = {}) {
+function openRadio(radio, { back, host = 'mylist' } = {}) {
   const pageId = 'dj-' + radio.id;
-  showTab('mylist');
+  showTab(host);
   return loadPlaylistTracks(pageId, radio.name, {
-    host: 'mylist', store: false, unit: '期', back, findLabel: '在这个播客里找节目',
+    host, store: false, unit: '期', back, findLabel: '在这个播客里找节目',
     info: { coverImgUrl: radio.pic || '', trackCount: radio.count || 0 },
     meta: radio.count ? `${radio.count} 期` : '',
     empty: '这个播客还没有节目。',
