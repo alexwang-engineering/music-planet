@@ -13,6 +13,16 @@ test('parseLRC handles 2- and 3-digit fractions, multiple tags and blank lines',
   close(lines[1].time, 1.5); close(lines[2].time, 2.25); close(lines[3].time, 3);
 });
 
+test('parseLRC strips inline word tags and only times a line by its leading tags', () => {
+  const lines = parseLRC('[00:12.00]<00:12.00>hello <00:12.50>world\n[00:14.00]see [00:20.00] here\n[00:15.00] [00:30.00]chorus');
+  assert.deepEqual(lines, [
+    { time: 12, text: 'hello world' },
+    { time: 14, text: 'see here' },
+    { time: 15, text: 'chorus' },
+    { time: 30, text: 'chorus' },
+  ]);
+});
+
 test('parseYRC reads line and word timing in milliseconds and skips metadata', () => {
   const yrc = [
     '{"t":0,"c":[{"tx":"作曲: "},{"tx":"某人"}]}',
@@ -31,6 +41,13 @@ test('LRC lines become one sweep-filled word lasting until the next line (capped
   const lines = linesFromLRC([{ time: 1, text: 'a' }, { time: 3, text: 'b' }, { time: 30, text: 'c' }], 8);
   close(lines[0].end, 3); close(lines[1].end, 11); close(lines[2].end, 38);
   assert.deepEqual(lines[0].words, [{ time: 1, end: 3, text: 'a' }]);
+});
+
+test('parseYRC keeps word text that contains brackets', () => {
+  const [line] = parseYRC('[1000,3000](1000,500,0)Hello (1500,500,0)(oh (2000,500,0)yeah)(2500,500,0) Live (2019)');
+  assert.deepEqual(line.words.map(w => w.text), ['Hello ', '(oh ', 'yeah)', ' Live (2019)']);
+  assert.equal(line.text, 'Hello (oh yeah) Live (2019)');
+  assert.equal(line.words[1].time, 1.5);
 });
 
 test('buildLyrics prefers word-timed YRC and falls back to LRC', () => {
@@ -170,4 +187,10 @@ test('word-timed lyrics take their credits from the JSON metadata rows', () => {
 test('a word sung for a while is marked so it can glow (held words come from word timing)', () => {
   const { lines } = buildLyrics({ yrc: '[1000,3000](1000,300,0)a(1300,1500,0)b(2800,200,0)c' });
   assert.deepEqual(lines[0].words.map(w => +(w.end - w.time).toFixed(2)), [0.3, 1.5, 0.2]);
+});
+
+test('parseLRC: [offset:] moves every line (positive = sooner), never before 0:00', () => {
+  assert.deepEqual(parseLRC('[offset:500]\n[00:10.00]早一点\n[00:00.20]开头').map(l => l.time), [0, 9.5]);
+  assert.deepEqual(parseLRC('[offset:-250]\n[00:10.00]晚一点').map(l => l.time), [10.25]);
+  assert.deepEqual(parseLRC('[ti:歌名]\n[offset: +1000 ]\n[00:03.00]行').map(l => l.time), [2]);
 });
