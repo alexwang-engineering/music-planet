@@ -12281,8 +12281,8 @@ function updatePlaylistLocate(again = true) {
   const cur = currentSong();
   const idx = cur ? plView.shown.findIndex(s => String(s.id) === String(cur.id)) : -1;
   const hostShown = (document.getElementById('panel-tabs').dataset.tab || 'search') === plView.host;
-  btn.classList.toggle('hidden', idx < 0 || !hostShown || plSel.ids.size > 0);   // the 多选 bar has the spot
-  btn.classList.toggle('hidden', idx < 0 || !hostShown || (!btn.matches(':focus-visible') && playingRowInView(idx)));
+  // The 多选 bar has the spot; a row already in view needs no pointer to it.
+  btn.classList.toggle('hidden', idx < 0 || !hostShown || plSel.ids.size > 0 || (!btn.matches(':focus-visible') && playingRowInView(idx)));
   btn.dataset.idx = idx;
   // A list just shown gets its final height a frame later (its header is measured then):
   // look once more after that.
@@ -12543,7 +12543,6 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     if (e.key === 'Escape') { e.target.value = ''; plView.query = ''; renderPlaylistRows(); e.target.blur(); }
     if (e.key === 'Enter' && plView.shown.length) playFromBrowse(plView.shown, 0);
   });
-  locate.addEventListener('click', () => locatePlayingInPlaylist());
   // A page of tiles, not songs (收藏的专辑, 关注的歌手): no 播放全部 or find box over it.
   if (opts.grid) { plView.mode = 'grid'; head.classList.add('albums-mode'); locate.remove(); opts.grid(rows, say); return; }
   locate.addEventListener('click', (e) => {
