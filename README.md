@@ -101,7 +101,7 @@ warning. To update later: `git pull && npm run install:mac`.
 - **我的歌单 starts with six small tiles**, three to a row: 我的云盘, 听歌排行 (最近一周, 所有时间), 收藏的专辑, 关注的歌手 and 我的播客, so your own playlists begin right under them. From the keyboard ←/→ move along a row and ↑/↓ a row up or down.
 - **听歌排行** at the top of 我的歌单: the songs you played most in the last week or of all time, opened like a playlist (play all, shuffle, search, sort), with how many times you played each. If the ranking is private in NetEase's settings, it says so.
 
-  ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
+  ![听歌排行: the tiles at the top of 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
 - **最近播放 across devices.** Once logged in, 最近播放 also lists what the account played elsewhere (NetEase's own record, `/record/recent/song`), merged with this computer's plays, newest first, each song once; songs last played on a phone carry a small iPhone / Android tag. 清除 (it asks once more in place) and 从最近播放中删除 in the song menu hide plays up to that moment; NetEase's record itself is not changed, so anything played later shows again (`app/history.js`).
 - **接力.** Open Nebula after listening on your phone and it offers 「刚才在 iPhone 上听「…」 · 接着听」 for a few seconds: one press plays that song here, ahead of what was queued on this computer. Only when the phone played after this computer last did, within the last 6 hours, and once per play.
 
