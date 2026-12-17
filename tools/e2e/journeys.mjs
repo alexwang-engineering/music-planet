@@ -1,7 +1,8 @@
 // Everyday journeys through the player, logged in against a NetEase stand-in
 // (tools/e2e/stub-api.mjs): the library, opening a playlist and playing from it,
-// lyrics, the song menu, search, comments and the shortcut sheet. Fails on a step
-// that does not happen, on any page error, and on a console error.
+// lyrics, the song menu, search, comments, the shortcut sheet, the queue, 每日推荐
+// and 私人 FM. Fails on a step that does not happen, on any page error, and on a
+// console error.
 //
 // Unit tests cannot see the page, and axe only reads it: these catch the code that
 // is there but no longer runs (a handler that lost its place, a shortcut row that
@@ -53,7 +54,9 @@ async function step(name, fn) {
     console.log(`✗ ${name}\n    ${String(e.message).split('\n')[0]}\n    player: ${JSON.stringify(seen)}`)
   }
 }
-const text = sel => page.locator(sel).first().innerText()
+// textContent, not innerText: a list that is still fading in (visibility: hidden for a
+// frame or two) has no innerText yet, and a slow runner read '' for a song's name.
+const text = async sel => (await page.locator(sel).first().textContent()) ?? ''
 const until = (fn, arg) => page.waitForFunction(fn, arg)
 // A click from the page itself: Playwright's own click waits while a notice covers the dock.
 const press = sel => page.locator(sel).first().evaluate(el => el.click())
@@ -64,6 +67,18 @@ const queueNames = () => page.evaluate(() => {
   btn.click()
   return names
 })
+
+// A slow network: each song takes 0.7 s to arrive. (A fresh address per song, so
+// the browser has nothing of it cached.)
+async function slowSongs() {
+  await page.route(/\/song\/url/, async r => {
+    const res = await r.fetch()
+    const body = await res.json()
+    for (const d of body.data || []) if (d.url) d.url += `?slow=${Date.now()}`
+    await r.fulfill({ response: res, json: body })
+  })
+  await page.route(/\.mp3\?slow=/, async r => { await new Promise(res => setTimeout(res, 700)); await r.continue() })
+}
 
 await page.goto(stub.appUrl)
 
@@ -76,7 +91,8 @@ let picked = ''
 await step('A playlist opens and a song plays from it', async () => {
   await page.evaluate(() => [...document.querySelectorAll('#mylist-wrap .my-playlist-item')].find(r => r.textContent.includes('深夜开车')).click())
   await until(() => document.querySelectorAll('#pl-rows .song-item').length === 20)
-  picked = (await page.locator('#pl-rows .song-item').nth(2).locator('.song-name').innerText()).trim()
+  picked = ((await page.locator('#pl-rows .song-item').nth(2).locator('.song-name').textContent()) ?? '').trim()
+  if (!picked) throw new Error('the third row has no song name')
   await press('#pl-rows .song-item:nth-child(3)')
   await until(name => document.getElementById('bar-title')?.textContent.trim() === name, picked)
   const queue = await queueNames()
@@ -89,7 +105,7 @@ await step('Lyrics follow the song', async () => {
 
 await step('下一首播放 from the song menu puts the song next', async () => {
   const row = page.locator('#pl-rows .song-item').nth(7)
-  const name = (await row.locator('.song-name').innerText()).trim()
+  const name = ((await row.locator('.song-name').textContent()) ?? '').trim()
   await row.evaluate(el => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 40, clientY: r.top + 10 })) })
   await until(() => !document.getElementById('ctx-menu').classList.contains('hidden'))
   await page.locator('#ctx-menu .ctx-item', { hasText: '下一首播放' }).first().evaluate(el => el.click())
@@ -135,14 +151,7 @@ await step('Space pauses and plays', async () => {
 
 await step('Pausing a song while it loads keeps it, paused', async () => {
   // A slow network: the song takes a moment to arrive, and 暂停 comes first.
-  // (A fresh address per song, so the browser has nothing of it cached.)
-  await page.route(/\/song\/url/, async r => {
-    const res = await r.fetch()
-    const body = await res.json()
-    for (const d of body.data || []) if (d.url) d.url += `?slow=${Date.now()}`
-    await r.fulfill({ response: res, json: body })
-  })
-  await page.route(/\.mp3\?slow=/, async r => { await new Promise(res => setTimeout(res, 700)); await r.continue() })
+  await slowSongs()
   await page.evaluate(() => document.querySelector('[aria-label="返回"], #pl-back')?.click())
   await page.evaluate(() => document.getElementById('tab-mylist').click())
   await page.evaluate(() => [...document.querySelectorAll('#mylist-wrap .my-playlist-item')].find(r => r.textContent.includes('深夜开车')).click())
@@ -158,6 +167,64 @@ await step('Pausing a song while it loads keeps it, paused', async () => {
   const now = await page.evaluate(() => ({ title: document.getElementById('bar-title').textContent.trim(), playing: document.body.classList.contains('body-playing') }))
   if (now.title !== name || now.playing) throw new Error(`after 暂停 the player shows 「${now.title}」${now.playing ? ', playing' : ''}; expected 「${name}」, paused`)
   await page.unroute(/\.mp3$/)
+})
+
+await step('下一首 then 上一首 while the next song loads goes back', async () => {
+  await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item')[2].click())
+  await until(() => document.body.classList.contains('body-playing') && !document.getElementById('audio').paused)
+  const name = await page.evaluate(() => {
+    const el = document.getElementById('audio')
+    el.currentTime = 10   // well into the song, where 上一首 alone would restart it
+    return document.getElementById('bar-title').textContent.trim()
+  })
+  await slowSongs()
+  await page.evaluate(() => {
+    document.getElementById('btn-next').click()
+    setTimeout(() => document.getElementById('btn-prev').click(), 150)
+  })
+  await page.waitForTimeout(2000)
+  const now = await page.evaluate(() => document.getElementById('bar-title').textContent.trim())
+  await page.unrouteAll()
+  if (now !== name) throw new Error(`the player shows 「${now}」, expected 「${name}」 again`)
+})
+
+await step('A song leaves the queue and 撤销 brings it back', async () => {
+  await page.evaluate(() => { if (document.getElementById('queue-panel').classList.contains('hidden')) document.getElementById('btn-queue').click() })
+  await until(() => document.querySelectorAll('#queue-list .queue-row').length > 2)
+  const before = await page.evaluate(() => [...document.querySelectorAll('#queue-list .q-name')].map(n => n.textContent.trim()))
+  await page.evaluate(() => [...document.querySelectorAll('#queue-list .queue-row')].at(-1).querySelector('.q-remove').click())
+  await until(n => document.querySelectorAll('#queue-list .queue-row').length === n - 1, before.length)
+  await press('#toast .toast-action')
+  await until(n => document.querySelectorAll('#queue-list .queue-row').length === n, before.length)
+  const after = await page.evaluate(() => [...document.querySelectorAll('#queue-list .q-name')].map(n => n.textContent.trim()))
+  if (after.join() !== before.join()) throw new Error('the queue after 撤销 is not the queue before')
+  await press('#btn-queue')
+})
+
+await step('为你推荐: 每日推荐 opens and plays', async () => {
+  await press('#tab-discover')
+  await until(() => document.querySelector('#discover-wrap .daily-row') && document.querySelectorAll('#discover-wrap .rec-tile:not(.skeleton)').length >= 2)
+  await page.evaluate(() => document.querySelector('#discover-wrap .daily-row .row-open').click())
+  await until(() => document.querySelectorAll('#discover-wrap #pl-rows .song-item').length === 30)
+  const first = await page.evaluate(() => document.querySelector('#discover-wrap #pl-rows .song-item .song-name').textContent.trim())
+  await press('#discover-wrap #pl-rows .song-item')
+  await until(n => document.getElementById('bar-title')?.textContent.trim() === n, first)
+  await press('#pl-back')
+})
+
+await step('私人 FM plays on, and 下一首 tops it up', async () => {
+  await until(() => document.querySelector('#discover-wrap .fm-card .fm-play'))
+  await press('#discover-wrap .fm-card .fm-play')
+  await until(() => document.body.classList.contains('body-playing') && document.querySelector('.fm-card .fm-title')?.textContent.trim() === document.getElementById('bar-title').textContent.trim())
+  const seen = new Set([await text('#bar-title')])
+  // Three songs come at a time: the fourth 下一首 needs more from NetEase.
+  for (let i = 0; i < 4; i++) {
+    const was = await text('#bar-title')
+    await press('#btn-next')
+    await until(w => { const t = document.getElementById('bar-title').textContent.trim(); return t && t !== w }, was)
+    seen.add(await text('#bar-title'))
+  }
+  if (seen.size < 5) throw new Error(`FM played ${[...seen].join(' / ')}: expected 5 different songs`)
 })
 
 await step('No page or console errors', async () => {
