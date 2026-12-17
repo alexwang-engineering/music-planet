@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickArtist, shapePlaylists, shapeArtistSongs, mergeSongPages } from '../app/search-extras.js';
+import { pickArtist, shapePlaylists, playlistIntro, shapeArtistSongs, mergeSongPages } from '../app/search-extras.js';
 
 const artists = [
   { id: 1, name: '周杰伦', alias: ['Jay Chou'] },
@@ -119,4 +119,14 @@ test('mergeSongPages keeps the first of a repeated song and the order', () => {
   const a = [{ id: 1 }, { id: 2 }];
   assert.deepEqual(mergeSongPages(a, [{ id: 2 }, { id: '3' }, { id: 1 }, { id: 4 }]).map(s => s.id), [1, 2, '3', 4]);
   assert.deepEqual(a.map(s => s.id), [1, 2]);
+});
+
+test('playlistIntro: creator (not yours), plays, up to three tags, tidy description', () => {
+  const pl = { creator: { userId: 7, nickname: '老唱片' }, playCount: 1234567, tags: ['华语', '经典', ' ', '怀旧', '流行'], description: '第一段。\r\n\r\n  \n第二段。 ' };
+  assert.deepEqual(playlistIntro(pl, 42), { facts: '老唱片 创建 · 播放 123万 次 · 华语 / 经典 / 怀旧', desc: '第一段。\n第二段。' });
+  assert.equal(playlistIntro({ ...pl, creator: { userId: 42, nickname: '我' } }, 42).facts, '播放 123万 次 · 华语 / 经典 / 怀旧');
+  assert.equal(playlistIntro({ ...pl, specialType: 5 }, null).facts.startsWith('播放'), true);   // 我喜欢的音乐
+  assert.equal(playlistIntro({ by: '某人', playcount: 999 }, 42).facts, '某人 创建 · 播放 999 次');   // search result shape
+  assert.deepEqual(playlistIntro({ trackCount: 3 }, 42), { facts: '', desc: '' });
+  assert.deepEqual(playlistIntro(null, 42), { facts: '', desc: '' });
 });
