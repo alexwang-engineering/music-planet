@@ -11810,7 +11810,10 @@ function showTab(name) {
 }
 document.getElementById('tab-search').addEventListener('click', () => showTab('search'));
 document.getElementById('tab-discover').addEventListener('click', () => {
+  // showTab draws an empty tab itself: drawing again at once sent every request twice.
+  const drawn = document.getElementById('discover-wrap').childElementCount > 0;
   showTab('discover');
+  if (!drawn) return;
   if (plView.host !== 'discover' || plView.id == null) renderDiscover();
   else updatePlaylistLocate();
 });
