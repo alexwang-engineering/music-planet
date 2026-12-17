@@ -14,6 +14,18 @@ export function ownPlaylists(playlists, uid) {
 /** The song's page on NetEase (what 复制歌曲链接 copies). */
 export const songLink = id => `https://music.163.com/song?id=${id}`;
 
+/**
+ * The NetEase page behind a page in the playlist browser, for 复制链接: a playlist
+ * (numeric id), an album ('album-N') or an artist ('artist-N'). Pages Nebula puts
+ * together itself (每日推荐, 听歌排行, 云盘, 相似的歌…) have none: null.
+ */
+export function pageLink(id) {
+  const m = /^(?:(album|artist)-)?(\d+)$/.exec(String(id ?? ''));
+  if (!m) return null;
+  const kind = m[1] || 'playlist';
+  return { url: `https://music.163.com/${kind}?id=${m[2]}`, label: { playlist: '复制歌单链接', album: '复制专辑链接', artist: '复制歌手链接' }[kind] };
+}
+
 const artistsOf = song => (song?.ar || song?.artists || []).filter(a => a && a.name);
 const albumOf = song => song?.al || song?.album || null;
 
@@ -150,4 +162,28 @@ export function playlistOpResult(body, { done, failed }) {
   if (b?.code === 200) return { ok: true, message: done };
   const reason = b?.message || b?.msg || '';
   return { ok: false, message: reason ? `${failed}：${reason}` : failed };
+}
+
+/** The playlist's page on NetEase (what 复制歌单链接 copies). */
+export const playlistLink = id => `https://music.163.com/playlist?id=${id}`;
+
+/**
+ * The right-click menu on a playlist in 我的歌单: play it, put it next or at the end
+ * of the queue, copy its link; your own (not 我喜欢的音乐) can be renamed or deleted,
+ * one you follow can be dropped (取消收藏).
+ */
+export function playlistRowItems(pl, uid) {
+  const items = [
+    { act: 'pl-play', icon: 'lyric-seek', label: '播放' },
+    { act: 'pl-next', icon: 'playnext', label: '下一首播放' },
+    { act: 'pl-queue', icon: 'addqueue', label: '加入队列' },
+    { sep: true },
+    { act: 'pl-link', icon: 'copylink', label: '复制歌单链接' },
+  ];
+  if (ownPlaylists([pl], uid).length) {
+    items.push({ sep: true }, { act: 'pl-rename', icon: 'edit', label: '重命名…' }, { act: 'pl-delete', icon: 'trash', label: '删除歌单…' });
+  } else if (uid != null && pl?.specialType !== 5 && (pl?.subscribed || String(pl?.creator?.userId ?? pl?.userId) !== String(uid))) {
+    items.push({ sep: true }, { act: 'pl-unfollow', icon: 'remove', label: '取消收藏' });
+  }
+  return items;
 }

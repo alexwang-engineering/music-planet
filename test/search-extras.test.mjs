@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickArtist, shapePlaylists } from '../app/search-extras.js';
+import { pickArtist, shapePlaylists, playlistIntro, shapeArtistSongs, mergeSongPages } from '../app/search-extras.js';
 
 const artists = [
   { id: 1, name: '周杰伦', alias: ['Jay Chou'] },
@@ -73,10 +73,12 @@ test('albumFacts: Beijing release date, label, kind, one paragraph per line', as
   const { albumFacts } = await import('../app/search-extras.js');
   // 2003-07-31 00:00 in Beijing = 2003-07-30 16:00 UTC
   const a = albumFacts({ publishTime: Date.UTC(2003, 6, 30, 16), company: ' 杰威尔音乐 ', subType: '录音室版', description: '第一段\r\n\r\n\r\n\r\n第二段　\n' });
-  assert.deepEqual(a, { year: '2003', facts: '发行 2003-07-31 · 杰威尔音乐', desc: '第一段\n第二段' });
+  assert.deepEqual(a, { year: '2003', facts: '发行 2003-07-31 · 杰威尔音乐', desc: '第一段\n第二段', artists: [] });
   assert.equal(albumFacts({ publishTime: 0, subType: 'Live版', company: '' }).facts, 'Live版');
   assert.equal(albumFacts({ type: 'EP/Single' }).facts, 'EP/Single');
-  assert.deepEqual(albumFacts(null), { year: '', facts: '', desc: '' });
+  assert.deepEqual(albumFacts(null), { year: '', facts: '', desc: '', artists: [] });
+  assert.deepEqual(albumFacts({ artist: { id: 6452, name: '周杰伦' } }).artists, [{ id: 6452, name: '周杰伦' }]);
+  assert.deepEqual(albumFacts({ artists: [{ id: 1, name: 'A' }, { id: 0, name: '群星' }, { id: 1, name: 'A' }, { id: 2, name: 'B' }], artist: { id: 9, name: 'X' } }).artists.map(x => x.name), ['A', 'B']);
 });
 
 test('artistIntro: brief first, then titled sections, no repeat of the brief', async () => {
@@ -101,4 +103,49 @@ test('shapeSimilarArtists: picks, without the artist itself or repeats', async (
   assert.throws(() => shapeSimilarArtists({ code: 500 }, 1), /code 500/);
   const many = { code: 200, artists: Array.from({ length: 50 }, (_, i) => ({ id: i + 10, name: 'a' + i })) };
   assert.equal(shapeSimilarArtists(many, 1).length, 30);
+});
+
+test('shapeArtistSongs reads one page of /artist/songs', () => {
+  const r = shapeArtistSongs({ code: 200, more: true, total: 230, songs: [{ id: 1, name: 'a' }, null, { name: 'no id' }, { id: 2 }] });
+  assert.deepEqual(r.songs.map(s => s.id), [1, 2]);
+  assert.equal(r.count, 4);
+  assert.equal(r.total, 230);
+  assert.equal(r.more, true);
+  assert.deepEqual(shapeArtistSongs({}), { songs: [], count: 0, total: 0, more: false });
+  assert.throws(() => shapeArtistSongs({ code: 404, msg: '歌手不存在' }), /歌手不存在/);
+});
+
+test('mergeSongPages keeps the first of a repeated song and the order', () => {
+  const a = [{ id: 1 }, { id: 2 }];
+  assert.deepEqual(mergeSongPages(a, [{ id: 2 }, { id: '3' }, { id: 1 }, { id: 4 }]).map(s => s.id), [1, 2, '3', 4]);
+  assert.deepEqual(a.map(s => s.id), [1, 2]);
+});
+
+test('playlistIntro: creator (not yours), plays, up to three tags, tidy description', () => {
+  const pl = { creator: { userId: 7, nickname: '老唱片' }, playCount: 1234567, tags: ['华语', '经典', ' ', '怀旧', '流行'], description: '第一段。\r\n\r\n  \n第二段。 ' };
+  assert.deepEqual(playlistIntro(pl, 42), { facts: '老唱片 创建 · 播放 123万 次 · 华语 / 经典 / 怀旧', desc: '第一段。\n第二段。' });
+  assert.equal(playlistIntro({ ...pl, creator: { userId: 42, nickname: '我' } }, 42).facts, '播放 123万 次 · 华语 / 经典 / 怀旧');
+  assert.equal(playlistIntro({ ...pl, specialType: 5 }, null).facts.startsWith('播放'), true);   // 我喜欢的音乐
+  assert.equal(playlistIntro({ by: '某人', playcount: 999 }, 42).facts, '某人 创建 · 播放 999 次');   // search result shape
+  assert.deepEqual(playlistIntro({ trackCount: 3 }, 42), { facts: '', desc: '' });
+  assert.deepEqual(playlistIntro(null, 42), { facts: '', desc: '' });
+});
+
+import { searchArtists } from '../app/search-extras.js';
+
+test('searchArtists keeps artists named like the search, minus the top hit', () => {
+  const list = [
+    { id: 1, name: '周杰伦', alias: ['Jay Chou'], img1v1Url: 'a.jpg' },
+    { id: 2, name: '周深', alias: [] },
+    { id: 3, name: '五月天' },                      // NetEase padding: no 周 in it
+    { id: 4, name: '周华健', trans: 'Wakin Chau' },
+    { id: 2, name: '周深' },                        // repeated
+  ];
+  assert.deepEqual(searchArtists('周', list, 1).map(a => [a.id, a.sub]), [[2, ''], [4, 'Wakin Chau']]);
+  assert.deepEqual(searchArtists('周', list).map(a => a.id), [1, 2, 4]);
+  assert.equal(searchArtists('周', list)[0].pic, 'a.jpg');
+  assert.deepEqual(searchArtists('jay', list).map(a => a.id), [1]);        // by alias
+  assert.deepEqual(searchArtists('周深 大鱼', list).map(a => a.id), [2]);   // the query holds the name
+  assert.deepEqual(searchArtists('', list), []);
+  assert.equal(searchArtists('周', list, null, 2).length, 2);
 });
