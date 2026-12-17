@@ -47,3 +47,16 @@ export function deviceLabel(device) {
   if (!d || /^(pc|web|mac|windows|电脑|网页)/i.test(d)) return '';
   return d.length > 10 ? d.slice(0, 10) : d;
 }
+
+/**
+ * 接力: the song last played on another device (a phone), when that was after this
+ * computer last played and recently enough to still be "what I was listening to".
+ * remote: remoteRecent() entries. Returns { song, at, device } or null.
+ */
+export function handoffCandidate(remote, { localAt = 0, seenAt = 0, now = Date.now(), maxAge = 6 * 3600e3 } = {}) {
+  let best = null;
+  for (const r of remote || []) if (!best || r.at > best.at) best = r;
+  if (!best || !deviceLabel(best.device)) return null;   // newest play was on this computer (or a PC)
+  if (best.at <= localAt || best.at <= seenAt || now - best.at > maxAge || best.at > now + 60e3) return null;
+  return best;
+}

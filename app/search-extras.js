@@ -1,6 +1,8 @@
 // Search beyond single songs: the artist you most likely meant and playlists
 // that match. Free of the DOM so it can be unit-tested.
 
+import { formatPlayCount } from './discover.js';
+
 const norm = t => String(t || '').toLowerCase().normalize('NFKC').replace(/[\s·・.\-_'’]/g, '');
 
 /**
@@ -18,11 +20,34 @@ export function pickArtist(query, artists) {
   return null;
 }
 
+/**
+ * The 歌手 row under search: artists whose name (or alias / translation) holds the search,
+ * or is held by it, other than the one already shown as the top hit. Loosely related
+ * names NetEase adds are left out.
+ */
+export function searchArtists(query, artists, pickedId = null, max = 8) {
+  const q = norm(query);
+  if (!q) return [];
+  const seen = new Set(pickedId != null ? [String(pickedId)] : []);
+  const out = [];
+  for (const a of artists || []) {
+    if (!a || a.id == null || !a.name || seen.has(String(a.id))) continue;
+    const names = [a.name, ...(a.alias || []), ...(a.transNames || []), a.trans].map(norm).filter(Boolean);
+    if (!names.some(n => n.includes(q) || (n.length >= 2 && q.includes(n)))) continue;
+    seen.add(String(a.id));
+    const alias = (a.alias || [])[0] || a.trans || (a.transNames || [])[0] || '';
+    out.push({ id: a.id, name: a.name, pic: a.img1v1Url || a.picUrl || '', sub: alias && norm(alias) !== norm(a.name) ? alias : '' });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 /** Playlist results in the shape the tiles use. */
 export function shapePlaylists(list, max = 6) {
   return (list || []).filter(p => p && p.id != null && p.name).slice(0, max).map(p => ({
     id: p.id, name: p.name, picUrl: p.coverImgUrl || p.picUrl || '',
     trackCount: p.trackCount || 0, playcount: p.playCount || p.playcount || 0, by: p.creator?.nickname || '',
+    ...(p.description ? { description: p.description } : {}), ...(p.tags?.length ? { tags: p.tags } : {}),
   }));
 }
 
@@ -125,7 +150,7 @@ export function shapeAlbums(list, q = '', max = 6) {
  * and the description with NetEase's blank lines tidied. Missing parts are empty.
  */
 export function albumFacts(album) {
-  if (!album) return { year: '', facts: '', desc: '' };
+  if (!album) return { year: '', facts: '', desc: '', artists: [] };
   let date = '', year = '';
   if (Number(album.publishTime) > 0) {
     const d = new Date(Number(album.publishTime) + 8 * 3600000);   // NetEase dates are midnight in Beijing
@@ -135,7 +160,12 @@ export function albumFacts(album) {
   const kind = album.subType && !/^录音室版$/.test(album.subType) ? album.subType : (album.type && /^(EP|Single|EP\/Single|单曲)$/i.test(album.type) ? album.type : '');
   const facts = [date && `发行 ${date}`, (album.company || '').trim(), kind].filter(Boolean).join(' · ');
   const desc = String(album.description || '').replace(/\r\n?/g, '\n').replace(/[ \t　]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();   // one paragraph per line: the two-line preview shows text, not a gap
-  return { year, facts, desc };
+  // The album's artists (a link to each page); NetEase's "Various Artists" stand-in (id 0) is not a page.
+  const seen = new Set();
+  const artists = (Array.isArray(album.artists) && album.artists.length ? album.artists : [album.artist])
+    .filter(a => a && Number(a.id) > 0 && a.name && !seen.has(String(a.id)) && seen.add(String(a.id)))
+    .slice(0, 4).map(a => ({ id: a.id, name: a.name }));
+  return { year, facts, desc, artists };
 }
 
 /**
@@ -167,4 +197,44 @@ export function shapeSimilarArtists(body, selfId) {
     seen.add(String(a.id));
     return { id: a.id, name: a.name || '', pic: a.picUrl || a.img1v1Url || '' };
   }).filter(Boolean).slice(0, 30);
+}
+
+// /artist/songs (one page of all the artist's songs, newest first with order=time) →
+// { songs, more, total, count }. Repeats (the same id on two pages) are left out by the
+// caller; count is the page's own length, for the next offset. Throws on an error answer.
+export function shapeArtistSongs(body) {
+  if (body?.code && body.code !== 200) {
+    const err = new Error(body.msg || body.message || `code ${body.code}`);
+    err.code = body.code;
+    throw err;
+  }
+  const raw = Array.isArray(body?.songs) ? body.songs : [];
+  const songs = raw.filter(s => s && s.id != null);
+  const total = Number(body?.total) || 0;
+  return { songs, count: raw.length, total, more: body?.more === true };
+}
+
+// Songs from several pages, first appearance kept.
+export function mergeSongPages(sofar, page) {
+  const seen = new Set(sofar.map(s => String(s.id)));
+  const out = sofar.slice();
+  for (const s of page) if (!seen.has(String(s.id))) { seen.add(String(s.id)); out.push(s); }
+  return out;
+}
+
+/**
+ * The line under a playlist's title, from what the list of playlists already brings
+ * (/user/playlist, search, 推荐歌单): who made it (not when it is yours), how often it
+ * was played, its tags, and its description tidied like an album's. No extra request.
+ */
+export function playlistIntro(pl, selfUid) {
+  if (!pl) return { facts: '', desc: '' };
+  const creatorId = pl.creator?.userId ?? pl.userId;
+  const mine = selfUid != null && creatorId != null && String(creatorId) === String(selfUid);
+  const by = mine || pl.specialType === 5 ? '' : String(pl.creator?.nickname || pl.by || '').trim();
+  const plays = Number(pl.playCount ?? pl.playcount) || 0;
+  const tags = (Array.isArray(pl.tags) ? pl.tags : []).map(t => String(t || '').trim()).filter(Boolean).slice(0, 3);
+  const facts = [by && `${by} 创建`, plays > 0 && `播放 ${formatPlayCount(plays)} 次`, tags.join(' / ')].filter(Boolean).join(' · ');
+  const desc = String(pl.description || '').replace(/\r\n?/g, '\n').replace(/[ \t　]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  return { facts, desc };
 }

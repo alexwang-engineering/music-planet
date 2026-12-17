@@ -32,3 +32,5 @@ jobs:
           npm ci --prefix tools/a11y
           (cd tools/a11y && npx playwright install --with-deps chromium)
           node tools/a11y/check.mjs
+      - name: Everyday journeys, logged in against a NetEase stand-in
+        run: node tools/e2e/journeys.mjs
