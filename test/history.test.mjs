@@ -50,3 +50,16 @@ test('deviceLabel hides this-computer labels', () => {
   assert.equal(deviceLabel('网页版'), '');
   assert.equal(deviceLabel(''), '');
 });
+
+test('handoffCandidate offers the phone song played after this computer, once, while fresh', async () => {
+  const { handoffCandidate } = await import('../app/history.js');
+  const now = 10 * 3600e3;
+  const phone = { song: { id: 1, name: '晴天' }, at: now - 600e3, device: 'iPhone' };
+  const pc = { song: { id: 2 }, at: now - 1200e3, device: 'pc' };
+  assert.equal(handoffCandidate([pc, phone], { localAt: now - 3600e3, now }), phone);
+  assert.equal(handoffCandidate([pc, phone], { localAt: now - 60e3, now }), null, 'this computer played later');
+  assert.equal(handoffCandidate([pc, phone], { localAt: 0, seenAt: phone.at, now }), null, 'already offered');
+  assert.equal(handoffCandidate([{ ...phone, at: now - 7 * 3600e3 }], { now }), null, 'too old');
+  assert.equal(handoffCandidate([{ ...pc, at: now - 10e3 }, phone], { now }), null, 'newest play was on a PC');
+  assert.equal(handoffCandidate([], { now }), null);
+});

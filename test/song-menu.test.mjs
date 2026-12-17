@@ -132,3 +132,16 @@ test('pageLink: playlists, albums and artists have a NetEase page; made-up pages
   assert.deepEqual(pageLink('artist-6452'), { url: 'https://music.163.com/artist?id=6452', label: '复制歌手链接' });
   for (const id of ['daily', 'cloud', 'record-week', 'similar-123', 'artist-', null, undefined, 'album-1x']) assert.equal(pageLink(id), null, String(id));
 });
+
+import { playlistRowItems, playlistLink } from '../app/song-menu.js';
+
+test('playlistRowItems: play, queue and link for any playlist; manage your own; unfollow followed ones', () => {
+  const acts = items => items.filter(i => !i.sep).map(i => i.act);
+  const base = ['pl-play', 'pl-next', 'pl-queue', 'pl-link'];
+  assert.deepEqual(acts(playlistRowItems({ id: 1, creator: { userId: 42 } }, 42)), [...base, 'pl-rename', 'pl-delete']);
+  assert.deepEqual(acts(playlistRowItems({ id: 2, specialType: 5, creator: { userId: 42 } }, 42)), base);
+  assert.deepEqual(acts(playlistRowItems({ id: 3, subscribed: true, creator: { userId: 7 } }, 42)), [...base, 'pl-unfollow']);
+  assert.deepEqual(acts(playlistRowItems({ id: 4, creator: { userId: 7 } }, 42)), [...base, 'pl-unfollow']);
+  assert.deepEqual(acts(playlistRowItems({ id: 5 }, null)), base);
+  assert.equal(playlistLink(19723756), 'https://music.163.com/playlist?id=19723756');
+});
