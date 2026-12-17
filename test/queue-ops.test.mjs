@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { removeAt, moveItem, clearExceptCurrent, resumeWindow } from '../app/queue-ops.js';
+import { removeAt, moveItem, clearExceptCurrent, resumeWindow, dedupeQueue, duplicateCount } from '../app/queue-ops.js';
 
 const q = ['a', 'b', 'c', 'd', 'e'];
 const playing = r => r.list[r.current];
@@ -97,4 +97,28 @@ test('undoQueue puts a cleared or trimmed queue back, following the playing song
   assert.deepEqual(undoQueue({ list: twice, current: 2 }, [a], [a], 0), { list: twice, current: 2 });
   // Nothing was playing (an empty queue stays empty after 清空).
   assert.deepEqual(undoQueue({ list: [], current: -1 }, [], [], -1), { list: [], current: -1 });
+});
+
+test('dedupeQueue keeps each song once and the playing entry where it is', () => {
+  const s = id => ({ id });
+  const q = [s(1), s(2), s(1), s(3), s(2), s('local:1'), s('local:1'), { name: 'no id' }, { name: 'no id' }];
+  const r = dedupeQueue(q, 3);
+  assert.deepEqual(r.list.map(x => x.id ?? x.name), [1, 2, 3, 'local:1', 'no id', 'no id']);
+  assert.equal(r.list[r.current], q[3]);
+  assert.equal(r.removed, 3);
+});
+
+test('dedupeQueue: copies of the playing song go, even earlier ones', () => {
+  const a = { id: 7 }, b = { id: 8 }, playing = { id: 7 };
+  const r = dedupeQueue([a, b, playing, { id: 7 }], 2);
+  assert.deepEqual(r.list, [b, playing]);
+  assert.equal(r.current, 1);
+});
+
+test('dedupeQueue with nothing playing, and duplicateCount', () => {
+  const r = dedupeQueue([{ id: 1 }, { id: '1' }, { id: 2 }], -1);
+  assert.deepEqual(r.list.map(x => x.id), [1, 2]);
+  assert.equal(r.current, -1);
+  assert.equal(duplicateCount([{ id: 1 }, { id: 2 }], 0), 0);
+  assert.equal(duplicateCount([], -1), 0);
 });
