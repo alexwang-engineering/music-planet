@@ -2666,6 +2666,21 @@
   .artist-hit .artist-play { margin-left: auto; }
   .search-pl-row { display: grid; grid-auto-flow: column; grid-auto-columns: 112px; gap: 10px; overflow-x: auto; padding: 0 8px 6px; scroll-snap-type: x mandatory; scroll-padding-inline: 8px; }
   .search-pl-row .rec-tile { scroll-snap-align: start; }
+  .pl-simi { margin: 8px 0 8px; }
+  .pl-simi-label { font-size: 11.5px; color: var(--ink-3); padding: 0 2px 5px; }
+  .pl-simi-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; }
+  .pl-simi-row::-webkit-scrollbar { height: 5px; }
+  .pl-simi-row::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+  .pl-simi-row:hover::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); }
+  .pl-simi-card { scroll-snap-align: start; display: flex; align-items: center; gap: 8px; width: 176px; padding: 5px 8px 5px 5px; border: 1px solid var(--hair); border-radius: 10px;
+    background: rgba(255,255,255,0.05); color: var(--ink-1); font: inherit; text-align: left; cursor: pointer; }
+  .pl-simi-card:hover { background: rgba(255,255,255,0.1); }
+  .pl-simi-card:focus-visible { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 1px; }
+  .pl-simi-cover { flex: none; width: 36px; height: 36px; border-radius: 7px; overflow: hidden; display: grid; place-items: center; background: rgba(255,255,255,0.08); color: var(--ink-3); }
+  .pl-simi-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .pl-simi-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .pl-simi-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl-simi-sub { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .search-pl-row::-webkit-scrollbar { height: 6px; }
   .search-pl-row::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
   .search-pl-row:hover::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); }
@@ -7716,11 +7731,37 @@ function openSimilar(song) {
   const name = song.name || '这首歌';
   const pic = song.al?.picUrl || song.album?.picUrl || '';
   showTab('search');
-  return loadPlaylistTracks('similar-' + song.id, `和「${name}」相似的歌`, {
+  // Playlists that have this song (asked for alongside; a slow or failed answer leaves the row out).
+  const pls = api(`/simi/playlist?id=${song.id}`).then(d => shapePlaylists(d?.playlists, 6)).catch(() => []);
+  const page = loadPlaylistTracks('similar-' + song.id, `和「${name}」相似的歌`, {
     host: 'search', store: false, info: { coverImgUrl: pic, trackCount: 50 },
     empty: 'NetEase 还没有给这首歌找到相似的歌。',
     load: async () => ((await api(`/simi/song?id=${song.id}&limit=50`, { timeout: 15000 })).songs || []).map(normaliseSong).filter(Boolean).map(slimSong),
   });
+  const id = 'similar-' + song.id, token = plView.token;
+  pls.then(list => { if (plView.id === id && plView.token === token) showSimilarPlaylists(song, list); });
+  return page;
+}
+// 收录这首歌的歌单: a row of small cards under the similar-songs header. Each opens the
+// playlist, whose back button returns here.
+function showSimilarPlaylists(song, list) {
+  const head = document.getElementById('pl-head');
+  if (!head || !list.length || head.querySelector('.pl-simi')) return;
+  const box = document.createElement('div');
+  box.className = 'pl-simi';
+  box.innerHTML = `<div class="pl-simi-label" id="pl-simi-label">收录这首歌的歌单</div>
+    <div class="pl-simi-row" role="list" aria-labelledby="pl-simi-label">${list.map((pl, i) => `
+      <div role="listitem"><button type="button" class="pl-simi-card" data-i="${i}" title="${escHtml(pl.by ? `${pl.name} · ${pl.by}` : pl.name)}">
+        <span class="pl-simi-cover">${pl.picUrl ? `<img src="${escHtml(pl.picUrl)}?param=80y80" alt="" loading="lazy">` : PL_ICON.note}</span>
+        <span class="pl-simi-text"><span class="pl-simi-name">${escHtml(pl.name)}</span><span class="pl-simi-sub">${pl.trackCount ? `${pl.trackCount} 首` : ''}${pl.trackCount && pl.playcount ? ' · ' : ''}${pl.playcount ? `${formatPlayCount(pl.playcount)} 次播放` : ''}</span></span>
+      </button></div>`).join('')}</div>`;
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('.pl-simi-card');
+    if (!b) return;
+    const pl = list[Number(b.dataset.i)];
+    loadPlaylistTracks(pl.id, pl.name, { host: 'search', store: false, info: { coverImgUrl: pl.picUrl, trackCount: pl.trackCount }, back: () => openSimilar(song) });
+  });
+  head.querySelector('.pl-actions').before(box);
 }
 function openArtist(id, name, pic = '', { tab = 'songs', back } = {}) {
   if (id == null) {   // no NetEase id (the demo tracks): search by name instead
