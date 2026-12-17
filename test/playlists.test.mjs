@@ -206,3 +206,45 @@ test('matchPlaylists: every word, ignoring case and full-width letters', async (
   assert.equal(matchPlaylists(list, '  ').length, 3);
   assert.deepEqual(matchPlaylists(list, '爵士'), []);
 });
+
+test('sortSongs album: albums together in track order, songs with no album last', () => {
+  const s = (id, al, no, cd = '01') => ({ id, name: 'x' + id, al: { name: al }, no, cd });
+  const songs = [s(1, 'B 专辑', 2), s(2, '', 0), s(3, 'A 专辑', 3), s(4, 'B 专辑', 1), s(5, 'A 专辑', 1, '02'), s(6, 'A 专辑', 1)];
+  assert.deepEqual(sortSongs(songs, 'album').map(x => x.id), [6, 3, 5, 4, 1, 2]);
+});
+
+test('sourceOf names the page the queue came from and how to reopen it', async () => {
+  const { sourceOf } = await import('../app/playlists.js');
+  assert.deepEqual(sourceOf({ id: 4, name: '深夜开车', host: 'mylist' }), { label: '歌单「深夜开车」', page: { id: '4', name: '深夜开车', host: 'mylist' } });
+  assert.deepEqual(sourceOf({ id: 99, name: '华语经典', host: 'discover' }).page.host, 'discover');
+  assert.equal(sourceOf({ id: 'album-501', name: '范特西' }).label, '专辑「范特西」');
+  assert.deepEqual(sourceOf({ id: 'album-501', name: '专辑 · 范特西' }), { label: '专辑「范特西」', page: { id: 'album-501', name: '范特西', host: 'search' } });
+  assert.equal(sourceOf({ id: 'artist-6452', name: '周杰伦' }).label, '歌手「周杰伦」');
+  assert.equal(sourceOf({ id: 'daily', name: '每日推荐' }).label, '每日推荐');
+  assert.deepEqual(sourceOf({ id: 'similar-5', name: '和「晴天」相似的歌' }), { label: '和「晴天」相似的歌', page: null });
+  assert.equal(sourceOf({ id: null }), null);
+  assert.equal(sourceOf(null), null);
+});
+
+test('canReorder: own playlists in their real order only', async () => {
+  const { canReorder, REORDER_MAX } = await import('../app/playlists.js');
+  const base = { own: true, liked: false, host: 'mylist', mode: 'songs', sort: 'default', query: '', count: 12 };
+  assert.equal(canReorder(base), true);
+  assert.equal(canReorder({ ...base, own: false }), false);
+  assert.equal(canReorder({ ...base, liked: true }), false);
+  assert.equal(canReorder({ ...base, host: 'search' }), false);
+  assert.equal(canReorder({ ...base, sort: 'name' }), false);
+  assert.equal(canReorder({ ...base, query: '晴' }), false);
+  assert.equal(canReorder({ ...base, query: '  ' }), true);
+  assert.equal(canReorder({ ...base, count: 1 }), false);
+  assert.equal(canReorder({ ...base, count: REORDER_MAX + 1 }), false);
+  assert.equal(canReorder({ ...base, mode: 'grid' }), false);
+});
+
+test('orderResult reads wrapped and plain answers', async () => {
+  const { orderResult } = await import('../app/playlists.js');
+  assert.deepEqual(orderResult({ status: 200, body: { code: 200 } }), { ok: true, message: '' });
+  assert.deepEqual(orderResult({ code: 200 }), { ok: true, message: '' });
+  assert.equal(orderResult({ body: { code: 400, message: '操作太频繁' } }).message, '没能保存新的顺序：操作太频繁');
+  assert.equal(orderResult(undefined).ok, false);
+});
