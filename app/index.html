@@ -11108,7 +11108,7 @@ document.getElementById('search-input').addEventListener('input', (e) => {
   clearTimeout(searchTimer);
   const q = e.target.value.trim();
   if (!q) {
-    _searchToken++; _searchingFor = null;   // a search still on its way must not come back over the history
+    _searchToken++;   // a search still on its way must not come back over the history
     // Show history in the browse list but leave the play queue untouched.
     renderHistory();
     return;
@@ -11552,8 +11552,8 @@ function showSearchResults() {
   mark.hidden = true; mark.className = 'results-for'; mark.dataset.q = r.q;
   wrap.appendChild(mark);
 }
-let _searchingFor = null;   // the query a search is on its way for
-const resultsOnScreen = q => _searchingFor === q
+let _searchingFor = null;   // the query last searched for; it is on its way while the spinner shows
+const resultsOnScreen = q => (_searchingFor === q && !!document.querySelector('#playlist-wrap > #empty-state .spinner'))
   || (document.getElementById('playlist-wrap').style.display !== 'none' && document.querySelector('#playlist-wrap > .results-for')?.dataset.q === q);
 
 async function performSearch(q) {
@@ -11585,11 +11585,9 @@ async function performSearch(q) {
     _lastSearch = { q, songs, total, extras: await extras };
     if (token !== _searchToken) return;
     searchSuggest.remember(q);
-    _searchingFor = null;
     showSearchResults();
   } catch (err) {
     if (token !== _searchToken) return;
-    _searchingFor = null;
     console.error(err);
     if (String(err?.message).includes('Failed to fetch') || err?.name === 'TimeoutError') {
       // The API is bundled and auto-started by the app, so this means it
