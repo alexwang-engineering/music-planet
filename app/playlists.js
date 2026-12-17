@@ -137,6 +137,15 @@ export class PlaylistStore {
       return rec && Array.isArray(rec.songs) ? rec : null;
     } catch { return null; }
   }
+  /** Drops the least recently used playlist, to make room for something else. False when none is left. */
+  dropOldest() {
+    const ix = this._index();
+    const key = ix.pop();
+    if (key == null) return false;
+    this.s.removeItem(this.prefix + key);
+    this._saveIndex(ix);
+    return true;
+  }
   isFresh(id, stamp) { const r = this.peek(id); return !!r && r.stamp === stamp; }
 }
 
