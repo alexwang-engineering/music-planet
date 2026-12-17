@@ -3208,6 +3208,21 @@
 <audio id="audio-b" preload="auto" crossorigin="anonymous"></audio>
 
 <script type="module">
+// Keys pressed while an input method (拼音, 注音, 日本語…) is composing belong to
+// the IME: Enter picks the candidate, Space/↑↓ move through candidates, Escape
+// cancels. Stop them here, before any of the app's shortcuts or the search box
+// sees them, so committing "周杰伦" doesn't also search the half-typed letters.
+// The IME's own default action still runs (no preventDefault).
+window.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) e.stopImmediatePropagation();
+}, true);
+// The same for the text: while composing, the box holds the raw letters
+// ("zhou"), so searches and filters wait until the candidate is committed,
+// then see one input event with the real text.
+window.addEventListener('input', (e) => { if (e.isComposing) e.stopImmediatePropagation(); }, true);
+window.addEventListener('compositionend', (e) => {
+  e.target.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
 // ===================================================================
 // THREE.JS IMPORTS
 // ===================================================================
