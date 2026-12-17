@@ -9083,7 +9083,25 @@ onDeck('ended', () => {
 // If a CDN host ever rejects the CORS media request (crossorigin attr), retry
 // the same source once without it — playback beats visualization.
 let _corsRetriedSrc = '';
+let _freshUrlFor = -1;   // the start (_playToken) that already asked for a fresh address
+// Whether the song was playing when its stream failed. The element pauses itself on an
+// error, so this is kept from the play/pause events (pause arrives after error).
+let _deckWasPlaying = false;
+onDeck('play', () => { _deckWasPlaying = true; });
+onDeck('pause', () => { _deckWasPlaying = false; });
 onDeck('error', () => {
+  // A stream that was playing and then fails has most often outlived NetEase's signed
+  // address: the song sat paused for half an hour, and the next piece of it is refused.
+  // Ask for a fresh address once and carry on from the same second (still paused if it
+  // was), instead of skipping a song there is nothing wrong with.
+  const failedSong = currentSong();
+  if (failedSong && !isLocalId(failedSong.id) && audio.currentTime > 0 && _freshUrlFor !== _playToken) {
+    const at = audio.currentTime, paused = !_deckWasPlaying;
+    songUrlCache.drop(failedSong.id);
+    playIndex(state.currentIndex, 0, { startAt: at, paused });
+    _freshUrlFor = _playToken;
+    return;
+  }
   if (audio.crossOrigin && audio.src && _corsRetriedSrc !== audio.src) {
     _corsRetriedSrc = audio.src;
     const src = audio.src;
