@@ -370,6 +370,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
   between 68 and 174 BPM inside one song; the new one held within 1 BPM of
   the listed tempo for four of them and at half-time for the fifth. Detected
   kicks now only set the phase of the grid.
+- **A search that finds nothing** says what to try and offers six 热搜 words to go on from (click or Tab + Enter). It is not kept under 最近搜索.
 - **Search finds artists and playlists too.** When the search is an artist's name (or an alias, or "artist + song"), that artist comes first with a ▶ for their top 50 songs; other artists whose name holds the search (周 → 周杰伦, 周深, 周华健…) sit in a 歌手 row with round pictures; matching albums (cover, artist, year) and playlists sit in sideways rows above the songs (hover one for ‹ › to page it with a mouse that only scrolls up and down); NetEase's loosely related album padding is left out. Both open in the playlist browser inside 搜索结果, and the back arrow returns to the results instantly (`app/search-extras.js`). The artist under the title in the dock is clickable too.
 
   ![Search: artist and playlists](docs/media/search-artist-playlists.jpg)
