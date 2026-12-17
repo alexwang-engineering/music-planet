@@ -239,3 +239,21 @@ export function matchPlaylists(list, query) {
   if (!words.length) return list || [];
   return (list || []).filter(p => { const n = norm(p?.name); return words.every(w => n.includes(w)); });
 }
+
+/**
+ * Where the queue came from, for the queue's 「来自」 line: { label, page } from the page
+ * that was open ({ id, name, host }) when playing started. `page` is what reopens it, or
+ * null when that page can't be opened again on its own (相似的歌 needs the song).
+ */
+export function sourceOf(page) {
+  if (!page || page.id == null) return null;
+  const id = String(page.id), name = String(page.name || '');
+  if (id === 'daily') return { label: '每日推荐', page: { id: 'daily', name: '每日推荐', host: 'discover' } };
+  if (id.startsWith('album-')) {
+    const al = name.replace(/^专辑\s*·\s*/, '');   // the album page is titled 「专辑 · name」
+    return { label: `专辑「${al}」`, page: { id, name: al, host: 'search' } };
+  }
+  if (id.startsWith('artist-')) return { label: `歌手「${name}」`, page: { id, name, host: 'search' } };
+  if (/^\d+$/.test(id)) return { label: `歌单「${name}」`, page: { id, name, host: page.host || 'mylist' } };
+  return name ? { label: name, page: null } : null;
+}
