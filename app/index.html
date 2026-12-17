@@ -3181,7 +3181,7 @@ import { apiPortFromSearch } from './api-port.js';
 import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes, squareCats, squarePath, addSquarePage, FM_MODES, fmMode, fmPath, dailyDislikeResult, newSongs } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
-import { remoteRecent, mergeHistory, deviceLabel } from './history.js';
+import { remoteRecent, mergeHistory, deviceLabel, handoffCandidate } from './history.js';
 import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE, commentLikePath, setCommentLiked, commentPostPath, postedComment, removeComment, COMMENT_MAX } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath, CUSTOM_ID, CUSTOM_RANGE, cleanGains, eqPreset, curveRange, bandText } from './equalizer.js';
 import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric, localSong, decodeLegacy } from './local-files.js';
@@ -9683,6 +9683,7 @@ function saveResume() {
       paused: audio.paused || undefined,
       fm: fm.on || undefined,
       source: playSource || undefined,
+      at: Date.now(),   // when this computer last played: 接力 compares the phone's plays with it
     }));
   } catch (_) { /* quota exceeded — skip this save */ }
 }
@@ -11075,7 +11076,7 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
   b.click();
 });
-function showToastAction(msg, label, fn) {
+function showToastAction(msg, label, fn, { ms = 6000 } = {}) {
   const t = document.getElementById('toast');
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'toast-action'; b.textContent = label;
@@ -11083,7 +11084,7 @@ function showToastAction(msg, label, fn) {
   t.replaceChildren(document.createTextNode(msg), b);
   t.classList.add('show', 'has-action');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show', 'has-action'), 6000);
+  toastTimer = setTimeout(() => t.classList.remove('show', 'has-action'), ms);
 }
 
 // The open playlist (one at a time). host: the tab it lives in — 'mylist', 'discover' (每日推荐,
@@ -11137,7 +11138,33 @@ async function refreshRemoteHistory() {
     const before = shownHistory().map(s => s.id).join();
     remoteHistory = list;
     if (shownHistory().map(s => s.id).join() !== before && historyOnShow()) renderHistory();
+    offerHandoff(list);
   } catch (_) { remoteHistoryAt = 0; /* try again next time the list is drawn */ }
+}
+// 接力: just opened after listening on the phone? Offer to carry on with that song here.
+// Once per song play, and only while nothing has been started on this computer yet.
+let _handoffOffered = false;
+function offerHandoff(remote) {
+  if (_handoffOffered) return;
+  _handoffOffered = true;
+  let localAt = 0, seenAt = 0;
+  try { localAt = Number(JSON.parse(localStorage.getItem('mp_resume') || 'null')?.at) || 0; } catch (_) {}
+  seenAt = Number(localStorage.getItem('mp_handoff_seen')) || 0;
+  const c = handoffCandidate(remote, { localAt, seenAt });
+  if (!c || !audio.paused || currentSong()?.id === c.song.id) return;
+  try { localStorage.setItem('mp_handoff_seen', String(c.at)); } catch (_) {}
+  showToastAction(`刚才在 ${deviceLabel(c.device)} 上听「${c.song.name}」`, '接着听', () => {
+    initAudio();
+    if (!state.playlist.length || state.currentIndex < 0) { playFromBrowse([c.song], 0); return; }
+    // Played next to what was queued here, which stays for after it.
+    state.playlist.splice(state.currentIndex + 1, 0, c.song);
+    if (shuffling()) shuffleOrder.playNext(c.song.id);
+    playIndex(state.currentIndex + 1);
+  }, { ms: 12000 });
+  // Starting a song here answers the offer too: it goes then, not 12 s later.
+  const offer = document.getElementById('toast').firstChild;
+  const drop = () => { const t = document.getElementById('toast'); if (t.firstChild === offer) t.classList.remove('show', 'has-action'); };
+  for (const el of DECKS) el.addEventListener('playing', drop, { once: true });
 }
 // 清除 asks once more in place ("确定清除？") instead of a dialog; it only hides what was
 // played up to now, here and on NetEase's record, which this app cannot edit.
