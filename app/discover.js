@@ -17,6 +17,31 @@ export function normaliseSong(s) {
 }
 
 /**
+ * 私人 FM moods, as NetEase's app offers them. 推荐 is the classic /personal_fm;
+ * the others ask /personal/fm/mode (the same radio, steered).
+ */
+export const FM_MODES = [
+  { id: 'default', label: '推荐', note: '按你的口味一直播下去' },
+  { id: 'familiar', label: '熟悉', note: '多放你喜欢过的歌', mode: 'FAMILIAR' },
+  { id: 'explore', label: '探索', note: '多放你没听过的新歌', mode: 'EXPLORE' },
+  { id: 'exercise', label: '运动', note: '适合运动的节奏', mode: 'SCENE_RCMD', sub: 'EXERCISE' },
+  { id: 'focus', label: '专注', note: '适合专注时听', mode: 'SCENE_RCMD', sub: 'FOCUS' },
+  { id: 'night', label: '深夜', note: '适合夜里听', mode: 'SCENE_RCMD', sub: 'NIGHT_EMO' },
+];
+
+/** The mode for a saved id (unknown ids fall back to 推荐). */
+export function fmMode(id) {
+  return FM_MODES.find(m => m.id === id) || FM_MODES[0];
+}
+
+/** The API path for the next few FM songs in a mode. */
+export function fmPath(id, now = Date.now()) {
+  const m = fmMode(id);
+  if (!m.mode) return `/personal_fm?timestamp=${now}`;
+  return `/personal/fm/mode?mode=${m.mode}${m.sub ? `&submode=${m.sub}` : ''}&limit=3&timestamp=${now}`;
+}
+
+/**
  * Songs to append to the FM queue: new ones only (FM sometimes repeats a song it
  * sent a minute ago), in the order NetEase gave them.
  */
