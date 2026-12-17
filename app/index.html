@@ -659,6 +659,7 @@
   .episode-notes:focus-visible { box-shadow: 0 0 0 2px rgba(255,255,255,0.35); border-radius: 8px; }
   .episode-notes-title { font-size: 12px; letter-spacing: 0.08em; color: rgba(255,255,255,0.42); margin-bottom: 10px; }
   .episode-notes-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .speed-kind { font-size: 11.5px; line-height: 1.5; color: var(--ink-3, rgba(255,255,255,0.55)); margin: 0 2px 8px; max-width: 260px; }
   .lyric-roma { display: block; font-size: calc(11px * var(--lyr-scale, 1)); line-height: 1.35; margin-top: 2px; color: rgba(255,255,255,0.3); letter-spacing: 0.02em; font-weight: 500; }
   .lyric-line.active .lyric-roma { color: rgba(255,255,255,0.62); }
   body.no-roma .lyric-roma { display: none; }
@@ -2971,6 +2972,7 @@
 
 <!-- SPEED PANEL (speed buttons are built from SPEEDS) -->
 <div id="speed-panel" class="hidden" role="region" aria-label="速度与音效">
+  <div id="speed-kind" class="speed-kind" hidden>正在听播客：这里的速度只用于播客，听歌时还是原来的速度</div>
   <div class="speeds"></div>
   <label id="speed-pitch" title="开：慢放更低沉、快放更明亮（像磁带变速）。关：只变速度，音高不变。">
     <input type="checkbox" id="speed-pitch-box"> 音调跟着速度变
@@ -8597,6 +8599,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     else if (incoming.error) incoming.load();               // the same link failed earlier (offline): load it afresh
     else if (incoming.currentTime > 0) incoming.currentTime = 0;
     applyLoudness(incoming, songId);
+    useSpeedFor(song);
     incoming.defaultPlaybackRate = incoming.playbackRate = playSpeed.rate;
     incoming.preservesPitch = !playSpeed.pitch;
     // Reopening the app: start where the song was left, instead of playing the
@@ -9507,7 +9510,7 @@ function savePrefs() {
     shuffle: state.shuffle, repeat: state.repeat,
     theme: state.theme, volume: state.volume,
     visualMode: state.visualMode,
-    speed: playSpeed.rate, speedPitch: playSpeed.pitch,
+    speed: speeds.music, speedTalk: speeds.talk, speedPitch: playSpeed.pitch,
     eq: eq.id, eqCustom: eq.custom, quality: audioQuality, loudness: loudnessOn,
   }));
 }
@@ -9515,8 +9518,19 @@ function savePrefs() {
 // ── Playback speed ────────────────────────────────────────────────
 // The analyser hears the speed-changed audio, so the visuals, the beat clock
 // and the lyrics (which follow audio.currentTime) all stay in step by themselves.
+// Podcast episodes keep a speed of their own (1.25× or 1.5× is common for talk, while
+// songs stay at 1×): changing it during an episode changes the podcast speed only.
+const speeds = { music: 1, talk: 1 };
+let speedKind = 'music';
+function useSpeedFor(song) {
+  const kind = song?.dj ? 'talk' : 'music';
+  if (kind === speedKind) return;
+  speedKind = kind;
+  applySpeed(speeds[kind], { silent: true });
+}
 function applySpeed(rate, { silent = false, pitch = playSpeed.pitch } = {}) {
   playSpeed.rate = clampSpeed(rate);
+  speeds[speedKind] = playSpeed.rate;
   playSpeed.pitch = !!pitch;
   // defaultPlaybackRate keeps the speed when the next song loads.
   for (const el of DECKS) {
@@ -9527,14 +9541,18 @@ function applySpeed(rate, { silent = false, pitch = playSpeed.pitch } = {}) {
   btn.textContent = speedLabel(playSpeed.rate);
   // The name starts with the shown speed, so voice control users can say
   // what they see ("1.25×") as well as what it is (WCAG 2.5.3).
-  btn.setAttribute('aria-label', `${speedLabel(playSpeed.rate)} 速度与音效`);
+  btn.setAttribute('aria-label', `${speedLabel(playSpeed.rate)} ${speedKind === 'talk' ? '播客速度' : '速度'}与音效`);
+  btn.title = speedKind === 'talk' ? '播客速度，和听歌的速度分开记 ([ 慢 · ] 快)' : '速度与音效 ([ 慢 · ] 快)';
+  const kindNote = document.getElementById('speed-kind');
+  if (kindNote) kindNote.hidden = speedKind !== 'talk';
   btn.classList.toggle('active', playSpeed.rate !== 1);
   document.querySelectorAll('#speed-panel .speeds .visual-option').forEach(b => {
     b.classList.toggle('active', Number(b.dataset.speed) === playSpeed.rate);
     b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === playSpeed.rate));
   });
   document.getElementById('speed-pitch-box').checked = playSpeed.pitch;
-  if (!silent) showToast(playSpeed.rate === 1 ? '原速' : `${playSpeed.rate < 1 ? '放慢' : '加快'} ${speedLabel(playSpeed.rate)}`);
+  const what = speedKind === 'talk' ? '播客' : '';
+  if (!silent) showToast(playSpeed.rate === 1 ? `${what}原速` : `${what}${playSpeed.rate < 1 ? '放慢' : '加快'} ${speedLabel(playSpeed.rate)}`);
 }
 (function buildSpeedPanel() {
   const row = document.querySelector('#speed-panel .speeds');
@@ -9773,6 +9791,7 @@ function saveResume() {
     ar: (s.artists || s.ar || []).map(a => ({ name: a.name })),
     al: { picUrl: s.al?.picUrl || s.album?.picUrl || '' },
     dt: s.dt || 0, fee: s.fee || 0,
+    ...(s.dj ? { dj: 1 } : {}),   // a podcast episode keeps its own speed after a restart
   }));
   try {
     localStorage.setItem('mp_resume', JSON.stringify({
@@ -9797,6 +9816,8 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
   if (prefs) {
     applyTheme('violet');   // colour follows the album cover; old saved themes ignored
     if (prefs.visualMode) applyVisualMode(prefs.visualMode, true);
+    speeds.music = clampSpeed(prefs.speed || 1);
+    speeds.talk = clampSpeed(prefs.speedTalk || 1);
     if (prefs.speed) applySpeed(prefs.speed, { silent: true, pitch: !!prefs.speedPitch });
     if (typeof prefs.volume === 'number') {
       state.volume = prefs.volume;

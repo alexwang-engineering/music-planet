@@ -90,6 +90,7 @@ export function episodeDate(ms, now = Date.now()) {
 export function programSongs(body, radio = {}, now = Date.now()) {
   return (body?.programs || []).filter(p => p?.mainSong?.id).map(p => ({
     id: p.mainSong.id,
+    dj: true,   // a podcast episode: its own playback speed
     name: p.name || p.mainSong.name || '',
     dt: p.mainSong.duration || p.duration || 0,
     fee: 0,
