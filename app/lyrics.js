@@ -13,6 +13,7 @@
 // LRC lines get a single "word" spanning the whole line, so the renderer can
 // sweep-fill any song the same way.
 
+const LRC_INLINE = /[<\[]\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?[>\]]/g;
 const LRC_TAG = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
 
 /**
@@ -22,25 +23,33 @@ const LRC_TAG = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
  */
 export function parseLRC(lrc, { blanks = false } = {}) {
   const lines = [];
-  for (const raw of String(lrc || '').split(/\r?\n/)) {
+  const text = String(lrc || '');
+  // [offset:+500]: the file's own correction, in ms. Positive means the lyrics come sooner.
+  const offset = Number(/^\s*\[offset:\s*([+-]?\d+)\s*\]/im.exec(text)?.[1] || 0) / 1000;
+  for (const raw of text.split(/\r?\n/)) {
     const times = [];
     let m, last = 0;
     LRC_TAG.lastIndex = 0;
     while ((m = LRC_TAG.exec(raw)) !== null) {
+      // Only the tags at the start of a line are its times; a tag further in
+      // is an inline word mark (enhanced LRC) and is stripped from the text.
+      if (m.index !== last && raw.slice(last, m.index).trim()) break;
       const frac = m[3] ? Number(m[3]) / 10 ** m[3].length : 0;
       times.push(Number(m[1]) * 60 + Number(m[2]) + frac);
       last = LRC_TAG.lastIndex;
     }
-    const text = raw.slice(last).trim();
-    if (!times.length || (!text && !blanks)) continue;
-    for (const time of times) lines.push({ time, text });
+    const line = raw.slice(last).replace(LRC_INLINE, '').replace(/\s{2,}/g, ' ').trim();
+    if (!times.length || (!line && !blanks)) continue;
+    for (const time of times) lines.push({ time: Math.max(0, time - offset), text: line });
   }
   lines.sort((a, b) => a.time - b.time);
   return lines;
 }
 
 const YRC_LINE = /^\[(\d+),(\d+)\](.*)$/;
-const YRC_WORD = /\((\d+),(\d+),\d+\)([^(]*)/g;
+// A word's text runs up to the next (start,duration,0) group, so text that
+// itself holds a bracket, like "(oh " or "Live (2019)", stays whole.
+const YRC_WORD = /\((\d+),(\d+),\d+\)((?:(?!\(\d+,\d+,\d+\))[^])*)/g;
 
 /** Parses NetEase YRC word-timed lyrics. Metadata (JSON) lines are skipped. */
 export function parseYRC(yrc) {

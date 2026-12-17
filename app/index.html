@@ -283,6 +283,14 @@
   #playlist-wrap::-webkit-scrollbar-track { background: transparent; }
   #playlist-wrap::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
 
+  .search-empty .se-title { max-width: 240px; font-size: 14px; color: var(--ink-2, rgba(255,255,255,0.7)); text-align: center; overflow-wrap: anywhere; }
+  .search-empty .se-hint { max-width: 230px; font-size: 12px; line-height: 1.6; color: rgba(255,255,255,0.6); text-align: center; }
+  .search-empty .se-hot { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 250px; margin-top: 6px; }
+  .search-empty .se-hot.hidden { display: none; }
+  .search-empty .se-label { flex-basis: 100%; text-align: center; font-size: 11px; color: rgba(255,255,255,0.6); margin-bottom: 2px; }
+  .search-empty .se-chip { font: inherit; font-size: 12px; padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.82); cursor: pointer; }
+  .search-empty .se-chip:hover { background: rgba(255,255,255,0.12); }
+  .search-empty .se-chip:focus-visible { outline: 2px solid rgba(255,255,255,0.4); outline-offset: 1px; }
   #empty-state {
     display: flex;
     flex-direction: column;
@@ -2103,6 +2111,10 @@
 
   /* ── 我的歌单: playlist browser ─────────────────────────────────── */
   .pl-note { padding: 18px 16px; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); }
+  #pl-play[aria-disabled="true"], #pl-shuffle[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+  .pl-search-all { display: block; margin: 2px 16px 0; max-width: calc(100% - 32px); padding: 7px 14px; border-radius: 999px; font: inherit; font-size: 12.5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl-search-all:hover { background: rgba(255,255,255,0.12); }
+  .pl-search-all:focus-visible { outline: 2px solid rgba(255,255,255,0.4); outline-offset: 1px; }
   .my-playlist-item { display: flex; align-items: center; gap: 12px; padding: 8px; margin: 1px 0; border-radius: 12px; cursor: pointer; transition: background 0.16s; }
   .my-playlist-item:hover { background: rgba(255,255,255,0.07); }
   .my-playlist-item:focus-visible { outline: 2px solid rgba(255,255,255,0.35); outline-offset: -2px; }
@@ -2123,17 +2135,23 @@
             mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 44px), transparent 100%); }
   #pl-rows::-webkit-scrollbar { width: 8px; }
   #pl-rows::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
-  .pl-top { display: flex; align-items: center; gap: 10px; }
+  .pl-top { display: flex; align-items: center; gap: 8px; }
   .pl-round.pl-heart { flex-shrink: 0; margin-left: auto; color: #ff8fab; background: rgba(255,90,130,0.13); }
   .pl-round.pl-heart:hover { background: rgba(255,90,130,0.22); }
   .pl-heart:disabled, .pl-heart[aria-busy="true"] { opacity: 0.6; cursor: progress; }
   .pl-heart:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
   .pl-round { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.08); color: var(--ink-1); display: grid; place-items: center; cursor: pointer; }
   .pl-round:hover { background: rgba(255,255,255,0.16); }
-  .pl-cover { flex: none; width: 52px; height: 52px; border-radius: 11px; overflow: hidden; background: rgba(255,255,255,0.07); color: var(--ink-3); display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,0.4); }
+  .pl-cover { flex: none; width: 46px; height: 46px; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,0.07); color: var(--ink-3); display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,0.4); }
   .pl-cover img { width: 100%; height: 100%; object-fit: cover; }
   .pl-titles { min-width: 0; }
-  .pl-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* A long name takes a second line rather than being cut after a few characters. */
+  .pl-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; color: var(--ink-1); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .pl-titles { flex: 1; }
+  /* When the name needs two lines, 收藏 keeps its icon and spoken name and drops the
+     word (.tight, set in fitRows), so the title is not cut to 「收…」. */
+  .pl-top.tight .pl-follow { padding: 0 9px; }
+  .pl-top.tight .pl-follow span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .pl-sub { font-size: 12px; color: var(--ink-2); margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pl-actions { display: flex; gap: 6px; margin-top: 12px; }
   .pl-actions button { height: 30px; border-radius: 999px; padding: 0 12px; font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -2530,6 +2548,14 @@
   .record-tile { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff;
     background: linear-gradient(135deg, var(--accent, #7c6cff), var(--accent2, #3fb8ff)); }
   .my-playlist-item.cloud-row[hidden] { display: none; }
+  /* 云盘 / 听歌排行 / 收藏与关注 as small tiles, three to a row */
+  .my-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; margin: 2px 0 8px; }
+  .my-shortcuts .section-label { display: none; }
+  .my-shortcuts .my-playlist-item { flex-direction: column; gap: 7px; padding: 10px 4px 9px; margin: 0; min-width: 0; text-align: center; }
+  .my-shortcuts .my-playlist-item .pl-icon { width: 42px; height: 42px; }
+  .my-shortcuts .pl-info { width: 100%; min-width: 0; }
+  .my-shortcuts .pl-name { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .my-shortcuts .pl-count { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cloud-tile { background: linear-gradient(135deg, #3b82f6, #22d3ee); }
   .pl-icon:has(.record-tile), .pl-cover:has(.record-tile) { overflow: hidden; }
   /* Three buttons and the sort label fit the sheet's width (the sort label used to run past its edge). */
@@ -3218,6 +3244,21 @@
 <audio id="audio-b" preload="auto" crossorigin="anonymous"></audio>
 
 <script type="module">
+// Keys pressed while an input method (拼音, 注音, 日本語…) is composing belong to
+// the IME: Enter picks the candidate, Space/↑↓ move through candidates, Escape
+// cancels. Stop them here, before any of the app's shortcuts or the search box
+// sees them, so committing "周杰伦" doesn't also search the half-typed letters.
+// The IME's own default action still runs (no preventDefault).
+window.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) e.stopImmediatePropagation();
+}, true);
+// The same for the text: while composing, the box holds the raw letters
+// ("zhou"), so searches and filters wait until the candidate is committed,
+// then see one input event with the real text.
+window.addEventListener('input', (e) => { if (e.isComposing) e.stopImmediatePropagation(); }, true);
+window.addEventListener('compositionend', (e) => {
+  e.target.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
 // ===================================================================
 // THREE.JS IMPORTS
 // ===================================================================
@@ -3259,6 +3300,7 @@ import { ownPlaylists, songLink, playlistLink, playlistRowItems, songMenuItems, 
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue, insertSongs, dedupeQueue, duplicateCount } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, canReorder, orderResult, sourceOf } from './playlists.js';
+import { readSaved, isRecord, writeSaved } from './saved.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast, sleepGain, SLEEP_FADE, SLEEP_FADE_SONG } from './sleep-timer.js';
 import { toggleSelected, selectRange, selectedSongs, pruneSelected, selectionLabel } from './song-select.js';
 import { ShuffleOrder } from './shuffle.js';
@@ -4953,7 +4995,7 @@ const lyricOffset = {
       if (this.s) all[this.id] = this.s; else delete all[this.id];
       const keys = Object.keys(all);
       if (keys.length > 300) delete all[keys[0]];   // keep the store small
-      localStorage.setItem('mp_lyric_offset', JSON.stringify(all));
+      keepSaved('mp_lyric_offset', JSON.stringify(all));
     } catch (_) { /* storage full or blocked: the offset still applies for now */ }
   },
 };
@@ -6749,7 +6791,7 @@ window.addEventListener('keydown', (e) => {
 function maybeShowFirstRunHint() {
   try {
     if (localStorage.getItem('mp_hint_v1')) return;
-    localStorage.setItem('mp_hint_v1', '1');
+    keepSaved('mp_hint_v1', '1');
   } catch (_) { return; }
   // Never over a notice with 撤销 in it: that one matters more.
   setTimeout(() => { if (!document.querySelector('#toast.show.has-action')) showToast('小提示：按 F 进入沉浸模式，按 ? 查看全部快捷键'); }, 2500);
@@ -7083,12 +7125,27 @@ const SONG_ROW = '.song-item[role="button"]:not(.skeleton), .my-playlist-item[ro
 const songListOf = el => el.closest('#pl-rows, #playlist-wrap, #discover-wrap, #mylist-wrap') || el.parentElement;
 function moveInSongList(el, e) {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
-  const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+  // The tiles at the top of 我的歌单 are a grid: ←/→ along a row, ↑/↓ a row up or down.
+  const grid = el.closest('.my-shortcuts');
+  const side = grid ? { ArrowRight: 1, ArrowLeft: -1 }[e.key] : 0;
+  const step = side || { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
   if (!step && e.key !== 'Home' && e.key !== 'End') return false;
   const rows = [...songListOf(el).querySelectorAll(SONG_ROW)].filter(r => r.offsetParent);
   const i = rows.indexOf(el);
   if (i < 0) return false;
-  const to = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, i + step));
+  let to = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, i + step));
+  if (grid && (side || e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    const tiles = rows.filter(r => grid.contains(r)), k = tiles.indexOf(el), first = rows.indexOf(tiles[0]);
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    if (side) to = first + Math.max(0, Math.min(tiles.length - 1, k + side));
+    else {
+      const t = k + (e.key === 'ArrowDown' ? cols : -cols);
+      const lastRow = Math.floor(k / cols) === Math.floor((tiles.length - 1) / cols);
+      to = t < 0 ? Math.max(0, first - 1)
+        : t < tiles.length ? first + t
+        : lastRow ? Math.min(rows.length - 1, first + tiles.length) : first + tiles.length - 1;
+    }
+  }
   rows[to].focus();
   rows[to].scrollIntoView({ block: 'nearest' });
   return true;
@@ -8651,6 +8708,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     : (song.ar ? song.ar.map(a => a.name).join(' / ') : '未知歌手');
   document.getElementById('bar-title').textContent = song.name || '加载中...';
   document.getElementById('bar-artist').textContent = artistStr;
+  showBarAt(opts.startAt > 0 ? opts.startAt : 0, (song.dt || song.duration || 0) / 1000);
   const rightTitle = document.getElementById('right-song-title');
   const rightArtist = document.getElementById('right-song-artist');
   if (rightTitle) rightTitle.textContent = song.name || '';
@@ -8851,9 +8909,9 @@ document.addEventListener('mouseover', (e) => {
 let _scrub = null;   // { id, frac } while the progress bar is being dragged
 // The time at the end of the bar: the song's length, or (click it) the time left, as −1:23.
 let timeLeft = localStorage.getItem('mp_time_left') === '1';
-function showTimeEnd(dur = isFinite(audio?.duration) && audio.duration > 0 ? audio.duration : 0) {
+function showTimeEnd(dur = isFinite(audio?.duration) && audio.duration > 0 ? audio.duration : 0, at = audio.currentTime) {
   const el = document.getElementById('time-total');
-  const text = !(dur > 0) ? '--:--' : timeLeft ? `−${formatTime(Math.max(0, dur - audio.currentTime))}` : formatTime(dur);
+  const text = !(dur > 0) ? '--:--' : timeLeft ? `−${formatTime(Math.max(0, dur - at))}` : formatTime(dur);
   if (el.textContent === text) return;
   el.textContent = text;
   // The name starts with what it shows (WCAG 2.5.3), then says what a press does.
@@ -8861,16 +8919,24 @@ function showTimeEnd(dur = isFinite(audio?.duration) && audio.duration > 0 ? aud
 }
 document.getElementById('time-total').addEventListener('click', (e) => {
   timeLeft = !timeLeft;
-  localStorage.setItem('mp_time_left', timeLeft ? '1' : '0');
+  keepSaved('mp_time_left', timeLeft ? '1' : '0');
   e.currentTarget.title = timeLeft ? '点一下显示总时长' : '点一下显示剩余时间';
   e.currentTarget.textContent = '';   // redraw the text and its name now
   showTimeEnd();
 });
 document.getElementById('time-total').title = timeLeft ? '点一下显示总时长' : '点一下显示剩余时间';
+// The bar at a time of a song that is not sounding yet (one that is loading).
+function showBarAt(t, dur) {
+  document.getElementById('progress-fill').style.width = dur > 0 ? `${Math.min(100, t / dur * 100)}%` : '0%';
+  document.getElementById('time-current').textContent = formatTime(t);
+  showTimeEnd(dur, t);
+}
 onDeck('timeupdate', () => {
   saveLongPos();
   syncLyrics();
   listenClock.tick(audio.currentTime, audio.duration);
+  // While the next song loads, the old one plays on, but the bar is the new song's.
+  if (_startInFlight) return;
   const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
   const pct = dur > 0 ? (audio.currentTime / dur) * 100 : 0;
   if (!_scrub) {   // while dragging, the bar shows where the finger or pointer is
@@ -9068,7 +9134,25 @@ onDeck('ended', () => {
 // If a CDN host ever rejects the CORS media request (crossorigin attr), retry
 // the same source once without it — playback beats visualization.
 let _corsRetriedSrc = '';
+let _freshUrlFor = -1;   // the start (_playToken) that already asked for a fresh address
+// Whether the song was playing when its stream failed. The element pauses itself on an
+// error, so this is kept from the play/pause events (pause arrives after error).
+let _deckWasPlaying = false;
+onDeck('play', () => { _deckWasPlaying = true; });
+onDeck('pause', () => { _deckWasPlaying = false; });
 onDeck('error', () => {
+  // A stream that was playing and then fails has most often outlived NetEase's signed
+  // address: the song sat paused for half an hour, and the next piece of it is refused.
+  // Ask for a fresh address once and carry on from the same second (still paused if it
+  // was), instead of skipping a song there is nothing wrong with.
+  const failedSong = currentSong();
+  if (failedSong && !isLocalId(failedSong.id) && audio.currentTime > 0 && _freshUrlFor !== _playToken) {
+    const at = audio.currentTime, paused = !_deckWasPlaying;
+    songUrlCache.drop(failedSong.id);
+    playIndex(state.currentIndex, 0, { startAt: at, paused });
+    _freshUrlFor = _playToken;
+    return;
+  }
   if (audio.crossOrigin && audio.src && _corsRetriedSrc !== audio.src) {
     _corsRetriedSrc = audio.src;
     const src = audio.src;
@@ -9119,7 +9203,7 @@ function syncScrobbleToggle() {
 syncScrobbleToggle();
 document.getElementById('scrobble-toggle').addEventListener('click', () => {
   scrobbleOn = !scrobbleOn;
-  localStorage.setItem('mp_scrobble', scrobbleOn ? '1' : '0');
+  keepSaved('mp_scrobble', scrobbleOn ? '1' : '0');
   syncScrobbleToggle();
   showToast(scrobbleOn ? '听歌记录会同步到网易云' : '不再同步听歌记录');
 });
@@ -9286,7 +9370,10 @@ document.getElementById('btn-play-pause').addEventListener('click', () => {
 });
 
 document.getElementById('btn-prev').addEventListener('click', () => {
-  if (audio.currentTime > 3) {
+  // Past 3 s, 上一首 restarts the song. While the next one is still loading, the
+  // song 3 s in is the one on its way out: 上一首 then goes back to it instead
+  // (下一首 then 上一首 is an undo), rather than rewinding a song that is ending.
+  if (audio.currentTime > 3 && !_startInFlight) {
     audio.currentTime = 0;
   } else {
     const back = shuffling() ? shuffleOrder.prev(state.playlist, state.currentIndex) : -1;
@@ -9676,7 +9763,7 @@ document.addEventListener('click', (e) => {
 // PERSIST PREFERENCES + RESUME
 // ===================================================================
 function savePrefs() {
-  localStorage.setItem('mp_prefs', JSON.stringify({
+  keepSaved('mp_prefs', JSON.stringify({
     shuffle: state.shuffle, repeat: state.repeat,
     theme: state.theme, volume: state.volume,
     visualMode: state.visualMode,
@@ -9827,7 +9914,7 @@ const previewCurve = (gains) => document.getElementById('eq-path').setAttribute(
     tune.setAttribute('aria-expanded', String(open));
   });
   try {
-    const prefs = JSON.parse(localStorage.getItem('mp_prefs') || '{}');
+    const prefs = readSaved('mp_prefs', {}, isRecord);
     eq.custom = cleanGains(prefs.eqCustom);
     applyEq(prefs.eq || 'flat', { silent: true });
   } catch { applyEq('flat', { silent: true }); }
@@ -9929,7 +10016,7 @@ async function refreshOutputs({ announce = false } = {}) {
     const id = b.dataset.out, name = b.textContent;
     outputDevice.saved = id; outputDevice.savedName = id ? name : '';
     try {
-      if (id) { localStorage.setItem('mp_output', id); localStorage.setItem('mp_output_name', name); }
+      if (id) { keepSaved('mp_output', id); keepSaved('mp_output_name', name); }
       else { localStorage.removeItem('mp_output'); localStorage.removeItem('mp_output_name'); }
     } catch (_) { /* storage blocked: the choice still holds for now */ }
     renderOutputs();
@@ -9964,7 +10051,7 @@ function saveResume() {
     ...(s.dj ? { dj: 1 } : {}),   // a podcast episode keeps its own speed after a restart
   }));
   try {
-    localStorage.setItem('mp_resume', JSON.stringify({
+    keepSaved('mp_resume', JSON.stringify({
       queue,
       idx: playing?.local
         ? Math.min(slice.slice(0, win.current).filter(s => !s.local).length, queue.length - 1)
@@ -9982,7 +10069,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
 
 // Restore on startup
 (function restoreState() {
-  const prefs = JSON.parse(localStorage.getItem('mp_prefs') || 'null');
+  const prefs = readSaved('mp_prefs', null, isRecord);
   if (prefs) {
     applyTheme('violet');   // colour follows the album cover; old saved themes ignored
     if (prefs.visualMode) applyVisualMode(prefs.visualMode, true);
@@ -10011,10 +10098,11 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
   }
 
   syncModeLabels();
-  const resume = JSON.parse(localStorage.getItem('mp_resume') || 'null');
+  const resume = readSaved('mp_resume', null, isRecord);
   // New format: { queue, idx, time }. Old format ({ song, time }) still restores as a 1-song queue.
-  const rQueue = resume?.queue?.length ? resume.queue : (resume?.song ? [resume.song] : null);
-  if (rQueue) {
+  const rQueue = Array.isArray(resume?.queue) && resume.queue.length ? resume.queue.filter(isRecord)
+    : (isRecord(resume?.song) ? [resume.song] : null);
+  if (rQueue?.length) {
     state.playlist = rQueue;
     shuffleOrder.reset();
     if (resume.fm && !DEMO) setFm(true);   // FM carries on where it left off
@@ -10051,7 +10139,8 @@ function _endScrub(seek) {
   if (!_progressWrap.matches(':hover')) _progressTooltip.classList.add('hidden');
 }
 _progressWrap.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || !(isFinite(audio.duration) && audio.duration > 0)) return;
+  // (Not while a song loads: the duration here is still the old song's.)
+  if (e.button !== 0 || _startInFlight || !(isFinite(audio.duration) && audio.duration > 0)) return;
   e.preventDefault();
   _progressWrap.setPointerCapture(e.pointerId);
   _scrub = { id: e.pointerId, frac: _progressFrac(e.clientX) };
@@ -10067,7 +10156,7 @@ _progressWrap.addEventListener('pointerup', (e) => { if (_scrub && e.pointerId =
 _progressWrap.addEventListener('pointercancel', () => _endScrub(false));
 _progressWrap.addEventListener('lostpointercapture', () => _endScrub(true));
 _progressWrap.addEventListener('mousemove', (e) => {
-  if (!audio.duration || _scrub) return;
+  if (!audio.duration || _scrub || _startInFlight) return;
   const rect = _progressWrap.getBoundingClientRect();
   const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
   _progressTooltip.textContent = formatTime(pct * audio.duration);
@@ -10563,6 +10652,7 @@ function toggleQueue(show) {
   document.getElementById('queue-panel').classList.toggle('hidden', !_queueOpen);
   document.getElementById('btn-queue').setAttribute('aria-expanded', String(_queueOpen));
   if (_queueOpen) { _queueScrolled = false; renderQueue(); }
+  placeToast();   // a notice showing moves above the queue (and back down)
   clearInterval(_queueLeftTimer);
   if (_queueOpen) _queueLeftTimer = setInterval(updateQueueLeft, 20000);
 }
@@ -11016,9 +11106,15 @@ document.getElementById('btn-mute').addEventListener('click', toggleMute);
 
 // ── Favorites: per-song, persisted, synced to NetEase when logged in ──
 // (The old handler was a single global boolean — the heart lied to the user.)
-let favMap = JSON.parse(localStorage.getItem('mp_favs') || '{}');
+let favMap = readSaved('mp_favs', {}, isRecord);
 
-function saveFavs() { try { localStorage.setItem('mp_favs', JSON.stringify(favMap)); } catch (_) {} queueLikedMarks(); }
+// Keeps a value between runs. When storage is full (most of it is the playlists kept
+// for opening offline), the playlist opened longest ago makes room; a value that
+// still does not fit is skipped rather than thrown into the code that saved it.
+function keepSaved(key, text) {
+  return writeSaved(key, text, { makeRoom: () => { try { return playlistStore.dropOldest(); } catch { return false; } } });
+}
+function saveFavs() { keepSaved('mp_favs', JSON.stringify(favMap)); queueLikedMarks(); }
 // A small red heart before the artist on every song row you like (playlists, search,
 // 最近播放…), as in NetEase's lists. Rows get it as they are drawn (one observer, so no
 // list needs to know) and again whenever a heart changes.
@@ -11049,7 +11145,7 @@ queueLikedMarks();
 // Hearts changed while NetEase could not be reached: { songId: true (like) | false (unlike) },
 // sent when the network is back (on the next sync, or when the system says it is online).
 let likePending = (() => { try { return JSON.parse(localStorage.getItem('mp_like_pending') || '{}'); } catch { return {}; } })();
-function savePending() { try { localStorage.setItem('mp_like_pending', JSON.stringify(likePending)); } catch (_) {} }
+function savePending() { keepSaved('mp_like_pending', JSON.stringify(likePending)); }
 // Sends one heart to NetEase. Returns 'sent', 'waiting' (no network: kept for later) or 'refused'.
 async function pushLike(id, like) {
   try {
@@ -11300,6 +11396,9 @@ const searchSuggest = (() => {
   }, true);
   return {
     remember(q) { recent = rememberQuery(recent, q); save(); },
+    // 热搜 words for the "nothing found" page (asked for once, kept ten minutes).
+    async hotWords(limit = 6) { await loadHot(); return (hot || []).slice(0, limit).map(h => h.word); },
+    pick,
   };
 })();
 
@@ -11406,7 +11505,18 @@ function showSearchResults() {
   if (!r) return;
   const { artist, artists = [], playlists = [], lyrics = [], albums = [], podcasts = [] } = r.extras || {};
   if (!r.songs.length && !artist && !artists.length && !playlists.length && !lyrics.length && !albums.length && !podcasts.length) {
-    wrap.innerHTML = `<div id="empty-state"><span style="color:rgba(255,255,255,0.35);font-size:13px">没有找到 "${escHtml(r.q)}"</span></div>`;
+    // Nothing found: say so, say what to try, and offer 热搜 to go on from here.
+    wrap.innerHTML = `<div id="empty-state" class="search-empty" role="status">
+      <div class="se-title">没有找到「${escHtml(r.q)}」</div>
+      <div class="se-hint">换个写法试试：只写歌名或歌手，去掉括号里的版本说明。</div>
+      <div class="se-hot hidden" role="group" aria-label="热搜"></div></div>`;
+    searchSuggest.hotWords().then(words => {
+      const box = wrap.querySelector('.se-hot');
+      if (!box || _lastSearch !== r || !words.length) return;
+      box.innerHTML = '<span class="se-label">大家在搜</span>' + words.map(w => `<button type="button" class="se-chip">${escHtml(w)}</button>`).join('');
+      box.querySelectorAll('.se-chip').forEach((b, i) => b.addEventListener('click', () => searchSuggest.pick(words[i])));
+      box.classList.remove('hidden');
+    });
     return;
   }
   if (r.songs.length) { renderPlaylist(r.songs, artist || artists.length || playlists.length || lyrics.length || albums.length || podcasts.length ? '单曲' : '搜索结果'); appendSearchMore(wrap, r); }
@@ -11584,7 +11694,9 @@ async function performSearch(q) {
     if (token !== _searchToken) return;
     _lastSearch = { q, songs, total, extras: await extras };
     if (token !== _searchToken) return;
-    searchSuggest.remember(q);
+    // A search that found nothing is not worth offering again under 最近搜索.
+    const ex = _lastSearch.extras || {};
+    if (songs.length || ex.artist || ['artists', 'playlists', 'lyrics', 'albums', 'podcasts'].some(k => ex[k]?.length)) searchSuggest.remember(q);
     showSearchResults();
   } catch (err) {
     if (token !== _searchToken) return;
@@ -11615,9 +11727,19 @@ function escHtml(str) {
 }
 
 let toastTimer = null;
+// A notice never covers the open queue: it sits just above it. (Its own bottom, its
+// height, not the on-screen box: that one is still sliding in.)
+function placeToast() {
+  const t = document.getElementById('toast'), q = document.getElementById('queue-panel');
+  if (!q || q.classList.contains('hidden')) { t.style.bottom = ''; return; }
+  const qTop = innerHeight - parseFloat(getComputedStyle(q).bottom) - q.offsetHeight;
+  t.style.bottom = `${Math.round(innerHeight - qTop + 12)}px`;
+}
+
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
+  placeToast();
   t.classList.remove('has-action');
   t.classList.add('show');
   clearTimeout(toastTimer);
@@ -11639,6 +11761,7 @@ function showToastAction(msg, label, fn, { ms = 6000 } = {}) {
   b.type = 'button'; b.className = 'toast-action'; b.textContent = label;
   b.addEventListener('click', () => { t.classList.remove('show', 'has-action'); clearTimeout(toastTimer); fn(); });
   t.replaceChildren(document.createTextNode(msg), b);
+  placeToast();
   t.classList.add('show', 'has-action');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show', 'has-action'), ms);
@@ -11653,7 +11776,7 @@ const plView = { id: null, name: '', all: [], shown: [], query: '', sort: 'defau
 // PLAY HISTORY
 // ===================================================================
 const MAX_HISTORY = 20;
-let playHistory = DEMO ? [] : JSON.parse(localStorage.getItem('mp_history') || '[]');
+let playHistory = DEMO ? [] : readSaved('mp_history', [], Array.isArray).filter(isRecord);
 
 function addToHistory(song) {
   if (DEMO || song.local) return;   // the demo keeps its three tracks; local files can't be reopened later
@@ -11664,7 +11787,7 @@ function addToHistory(song) {
     al: song.al || {}, dt: song.dt || 0, fee: song.fee || 0
   });
   if (playHistory.length > MAX_HISTORY) playHistory.length = MAX_HISTORY;
-  localStorage.setItem('mp_history', JSON.stringify(playHistory));
+  keepSaved('mp_history', JSON.stringify(playHistory));
   // Redraw the home list, unless a list opened from it (an album, artist or 相似的歌) is showing there.
   if (!searchShowing() && !(plView.host === 'search' && plView.id != null)) {
     // Keyboard focus on a row stays on that song, which may have moved to the top.
@@ -11737,9 +11860,9 @@ function bindHistoryClear(btn) {
     }
     clearTimeout(armed);
     historyClearedAt = Date.now();
-    localStorage.setItem('mp_history_cleared', String(historyClearedAt));
+    keepSaved('mp_history_cleared', String(historyClearedAt));
     playHistory = [];
-    localStorage.setItem('mp_history', '[]');
+    keepSaved('mp_history', '[]');
     historyHidden = {}; localStorage.removeItem('mp_history_hidden');
     renderHistory();
     showToast('已清除最近播放');
@@ -11748,9 +11871,9 @@ function bindHistoryClear(btn) {
 }
 function forgetHistory(song) {
   historyHidden[String(song.id)] = Date.now();
-  localStorage.setItem('mp_history_hidden', JSON.stringify(historyHidden));
+  keepSaved('mp_history_hidden', JSON.stringify(historyHidden));
   playHistory = playHistory.filter(s => String(s.id) !== String(song.id));
-  localStorage.setItem('mp_history', JSON.stringify(playHistory));
+  keepSaved('mp_history', JSON.stringify(playHistory));
   if (historyOnShow()) renderHistory();
   showToast(`已从最近播放中删除：${song.name || ''}`);
 }
@@ -12055,7 +12178,14 @@ function renderPlaylistList() {
     return div;
   };
   if (lastPl) wrap.appendChild(row(lastPl, true));
-  if (userUid) { appendCloudRow(wrap); appendRecordRows(wrap); appendFollowRows(wrap); }
+  // 云盘, 听歌排行, 收藏与关注: six small tiles in two rows, so your own playlists start
+  // right under them instead of below the fold.
+  if (userUid) {
+    const tiles = document.createElement('div');
+    tiles.className = 'my-shortcuts';
+    wrap.appendChild(tiles);
+    appendCloudRow(tiles); appendRecordRows(tiles); appendFollowRows(tiles);
+  }
   // A long library gets a box to find a playlist by name; the groups below redraw as
   // you type, so the box keeps focus (and its text across refreshes).
   const groups = document.createElement('div');
@@ -12161,7 +12291,8 @@ function appendCloudRow(wrap) {
     div.hidden = _cloud.count === 0;
     div.innerHTML = `
       <div class="pl-icon"><div class="record-tile cloud-tile">${CLOUD_ICON}</div></div>
-      <div class="pl-info"><div class="pl-name">我的云盘</div><div class="pl-count">${_cloud.count ? `${_cloud.count} 首 · ` : ''}你上传的歌</div></div>`;
+      <div class="pl-info"><div class="pl-name">我的云盘</div><div class="pl-count">${_cloud.count ? `${_cloud.count} 首` : '你上传的歌'}</div></div>`;
+    div.title = '我的云盘：你上传到网易云的歌';
   };
   draw();
   div.addEventListener('click', openCloud);
@@ -12316,7 +12447,8 @@ function appendRecordRows(wrap) {
     div.setAttribute('role', 'button'); div.tabIndex = 0;
     div.innerHTML = `
       <div class="pl-icon"><div class="record-tile">${RECORD_ICON}</div></div>
-      <div class="pl-info"><div class="pl-name">${r.week ? '最近一周' : '所有时间'}</div><div class="pl-count">${r.sub}</div></div>`;
+      <div class="pl-info"><div class="pl-name">${r.week ? '最近一周' : '所有时间'}</div><div class="pl-count">听歌排行</div></div>`;
+    div.title = `听歌排行 · ${r.week ? '最近一周' : '所有时间'}：${r.sub}`;
     div.addEventListener('click', () => openRecord(r));
     div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); openRecord(r); } });
     wrap.appendChild(div);
@@ -12439,6 +12571,11 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
   plSel.ids = pruneSelected(plSel.ids, plView.shown);
   plView.reorder = !!reorderTarget();
+  // Nothing to play (an empty list, or a filter that matches nothing): 播放全部 and 随机播放 say so.
+  for (const id of ['pl-play', 'pl-shuffle']) {
+    const b = document.getElementById(id);
+    if (b) { if (plView.shown.length) b.removeAttribute('aria-disabled'); else b.setAttribute('aria-disabled', 'true'); }
+  }
   const meta = document.getElementById('pl-meta');
   const unit = plView.unit || '首';
   if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} ${unit} / 共 ${plView.all.length} ${unit}` : (plView.metaPrefix ? `${plView.metaPrefix} · ` : '') + summarise(plView.all).replace(/^(\d+) 首/, `$1 ${unit}`);
@@ -12449,6 +12586,20 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
     none.className = 'pl-note';
     none.textContent = plView.all.length ? (plView.unit === '期' ? `这个播客里没有和“${plView.query}”匹配的节目。` : `歌单里没有和“${plView.query}”匹配的歌。`) : (plView.empty || '这个歌单还是空的。');
     listEl.appendChild(none);
+    // Not in this list: one press looks for it everywhere instead.
+    if (plView.all.length && plView.query.trim() && plView.unit !== '期' && !DEMO) {
+      const q = plView.query.trim();
+      const everywhere = document.createElement('button');
+      everywhere.type = 'button'; everywhere.className = 'pl-ghost pl-search-all';
+      everywhere.textContent = `在全部歌曲里搜「${q}」`;
+      everywhere.addEventListener('click', () => {
+        const input = document.getElementById('search-input');
+        input.value = q;
+        clearTimeout(searchTimer);
+        performSearch(q);
+      });
+      listEl.appendChild(everywhere);
+    }
     paintSelection();
     return;
   }
@@ -12667,7 +12818,15 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   wrap.appendChild(rows);
   bindPlaylistDrag(rows);
   // The song list fills whatever height the header leaves (the header grows when a status line shows).
-  const fitRows = () => wrap.style.setProperty('--pl-head-h', head.offsetHeight + 'px');
+  const fitRows = () => {
+    // A name that would take two lines first gets the 收藏 pill's word back as room.
+    const top = head.querySelector('.pl-top'), title = head.querySelector('.pl-title');
+    if (top && title && head.querySelector('.pl-follow')) {
+      top.classList.remove('tight');
+      if (title.getBoundingClientRect().height > parseFloat(getComputedStyle(title).lineHeight) * 1.5) top.classList.add('tight');
+    }
+    wrap.style.setProperty('--pl-head-h', head.offsetHeight + 'px');
+  };
   fitRows();
   if (window.ResizeObserver) { plView.ro?.disconnect(); plView.ro = new ResizeObserver(fitRows); plView.ro.observe(head); }
   const locate = document.createElement('button');
@@ -12933,7 +13092,7 @@ function renderFmCard() {
   card.classList.toggle('on', fm.on);
   card.querySelector('.fm-bg').style.backgroundImage = pic ? `url("${pic}?param=200y200")` : '';
   card.querySelector('.fm-cover').innerHTML = pic ? `<img src="${escHtml(pic)}?param=160y160" alt="">` : FM_ICON.radio;
-  card.querySelector('.fm-title').textContent = fm.on && song ? song.name : '按你的口味，一直播下去';
+  card.querySelector('.fm-title').textContent = fm.on && song ? song.name : '按你的口味一直播';
   card.querySelector('.fm-sub').textContent = fm.on && song ? artist : (song ? `先听：${song.name}${artist ? ' · ' + artist : ''}` : '不用挑歌，喜欢的会越来越多');
   const play = card.querySelector('.fm-play');
   play.innerHTML = playing ? FM_ICON.pause : FM_ICON.play;
@@ -13367,7 +13526,7 @@ async function startQrLogin() {
           closeLoginModal();
           if (check.cookie) {
             sessionCookie = cleanCookieString(check.cookie);
-            localStorage.setItem('netease_cookie', sessionCookie);
+            keepSaved('netease_cookie', sessionCookie);
           }
           let qrUid = null;
           try {
@@ -13531,7 +13690,7 @@ document.getElementById('phone-submit').addEventListener('click', async () => {
     if (data.code === 200 || data.profile) {
       if (data.cookie) {
         sessionCookie = cleanCookieString(data.cookie);
-        localStorage.setItem('netease_cookie', sessionCookie);
+        keepSaved('netease_cookie', sessionCookie);
       }
       closeLoginModal();
       markLoggedIn(data.profile?.userId ?? data.account?.id ?? null);

@@ -1,6 +1,6 @@
 // A logged-in NetEase stand-in for the journey checks (tools/e2e/journeys.mjs).
 // It answers the routes the player calls on start, when a playlist is opened and a
-// song played, for search and for comments, with made-up data; the audio and
+// song played, for search, comments, 每日推荐, 推荐歌单 and 私人 FM, with made-up data; the audio and
 // covers are the demo files in app/demo. Anything else answers 404, which the
 // player already treats as "NetEase did not answer".
 //
@@ -78,6 +78,7 @@ function makeApi(appBase) {
   ]
   const tracks = { 1: songs.slice(0, 20), 2: songs.slice(20, 40), 3: songs.slice(40, 60) }
   const likes = new Set(tracks[1].map(s => s.id))
+  let fm = 0   // 私人 FM hands out the next three songs each time
   const comment = (id, likedCount, i) => ({ commentId: id, content: `第 ${id} 条评论`, likedCount, time: Date.now() - i * 3600000, user: { nickname: `听众${id}`, avatarUrl: '' } })
 
   return (path, q) => {
@@ -88,6 +89,10 @@ function makeApi(appBase) {
       case '/album/sublist': case '/artist/sublist': return { code: 200, data: [], count: 0, hasMore: false }
       case '/record/recent/song': return { code: 200, data: { total: 0, list: [] } }
       case '/user/cloud': return { code: 200, data: [], count: 0, hasMore: false }
+      case '/recommend/songs': return { code: 200, data: { dailySongs: songs.slice(10, 40).map(s => ({ ...s, reason: '根据你可能喜欢的单曲' })) } }
+      case '/recommend/resource': return { code: 200, recommend: playlists.slice(1).map(p => ({ ...p, picUrl: p.coverImgUrl, playcount: 12345, copywriter: '为你推荐' })) }
+      case '/personal_fm': fm += 3; return { code: 200, data: [0, 1, 2].map(i => songs[(fm + i) % songs.length]) }
+      case '/fm_trash': return { code: 200 }
       case '/top/song': return { code: 200, data: songs.slice(40, 50).map(s => ({ id: s.id, name: s.name, duration: s.dt, artists: s.ar, album: s.al })) }
       case '/playlist/track/all': {
         const all = tracks[q.get('id')] || []
