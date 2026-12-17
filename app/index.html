@@ -11108,7 +11108,7 @@ document.getElementById('search-input').addEventListener('input', (e) => {
   clearTimeout(searchTimer);
   const q = e.target.value.trim();
   if (!q) {
-    _searchToken++;   // a search still on its way must not come back over the history
+    _searchToken++; _searchingFor = null;   // a search still on its way must not come back over the history
     // Show history in the browse list but leave the play queue untouched.
     renderHistory();
     return;
@@ -11152,7 +11152,8 @@ document.getElementById('search-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     clearTimeout(searchTimer);
     const q = e.target.value.trim();
-    if (q) performSearch(q);
+    // Typing already searched: Enter on the same words keeps the list (and your place in it).
+    if (q && !resultsOnScreen(q)) performSearch(q);
   }
 });
 
@@ -11545,11 +11546,20 @@ function showSearchResults() {
   }
   wrap.prepend(top);
   wrap.scrollTop = 0;
+  // Marks the list as this query's results (gone as soon as anything else is drawn
+  // here), so Enter on the same words does not fetch and redraw them again.
+  const mark = document.createElement('i');
+  mark.hidden = true; mark.className = 'results-for'; mark.dataset.q = r.q;
+  wrap.appendChild(mark);
 }
+let _searchingFor = null;   // the query a search is on its way for
+const resultsOnScreen = q => _searchingFor === q
+  || (document.getElementById('playlist-wrap').style.display !== 'none' && document.querySelector('#playlist-wrap > .results-for')?.dataset.q === q);
 
 async function performSearch(q) {
   const wrap = document.getElementById('playlist-wrap');
   const token = ++_searchToken;
+  _searchingFor = q;
   // Results go to the 搜索结果 tab; switch to it if 我的歌单 is showing (they landed out of sight).
   if (document.getElementById('playlist-wrap').style.display === 'none') document.getElementById('tab-search').click();
   releaseSearchHost();
@@ -11575,9 +11585,11 @@ async function performSearch(q) {
     _lastSearch = { q, songs, total, extras: await extras };
     if (token !== _searchToken) return;
     searchSuggest.remember(q);
+    _searchingFor = null;
     showSearchResults();
   } catch (err) {
     if (token !== _searchToken) return;
+    _searchingFor = null;
     console.error(err);
     if (String(err?.message).includes('Failed to fetch') || err?.name === 'TimeoutError') {
       // The API is bundled and auto-started by the app, so this means it
