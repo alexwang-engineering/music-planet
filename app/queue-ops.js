@@ -112,3 +112,14 @@ export function undoQueue(before, after, list, current) {
   });
   return best < 0 ? null : { list: [...before.list], current: best };
 }
+
+/**
+ * Puts several songs in the queue, right after the one playing (`next`) or at the end,
+ * in their own order. Returns { list, current } (the playing song keeps playing).
+ */
+export function insertSongs(list, current, songs, { next = false } = {}) {
+  const out = [...list];
+  const at = next ? Math.min(out.length, Math.max(0, current + 1)) : out.length;
+  out.splice(at, 0, ...songs);
+  return { list: out, current };
+}

@@ -122,3 +122,12 @@ test('dedupeQueue with nothing playing, and duplicateCount', () => {
   assert.equal(duplicateCount([{ id: 1 }, { id: 2 }], 0), 0);
   assert.equal(duplicateCount([], -1), 0);
 });
+
+import { insertSongs } from '../app/queue-ops.js';
+
+test('insertSongs puts songs right after the playing one, or at the end, in order', () => {
+  assert.deepEqual(insertSongs(['a', 'b', 'c'], 0, ['x', 'y'], { next: true }), { list: ['a', 'x', 'y', 'b', 'c'], current: 0 });
+  assert.deepEqual(insertSongs(['a', 'b', 'c'], 2, ['x', 'y'], { next: true }), { list: ['a', 'b', 'c', 'x', 'y'], current: 2 });
+  assert.deepEqual(insertSongs(['a', 'b', 'c'], 1, ['x']), { list: ['a', 'b', 'c', 'x'], current: 1 });
+  assert.deepEqual(insertSongs([], -1, ['x'], { next: true }), { list: ['x'], current: -1 });
+});
