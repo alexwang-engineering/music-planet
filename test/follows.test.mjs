@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followTarget, sublistIds, fetchSublist, fetchSublistItems, shapeFollowed, followedCount, followLabels, followResult, followPath, sublistRoute, programSongs } from '../app/follows.js';
+import { followTarget, sublistIds, fetchSublist, fetchSublistItems, shapeFollowed, followedCount, followLabels, followResult, followPath, sublistRoute, programSongs, episodeDate } from '../app/follows.js';
 
 test('followTarget reads album and artist page ids only', () => {
   assert.deepEqual(followTarget('album-18915'), { kind: 'album', id: 18915 });
@@ -102,4 +102,15 @@ test('programSongs keeps the episode notes (trimmed, capped)', () => {
   assert.equal(a.desc, '本期聊了旅行。\n\n嘉宾：小王');
   assert.equal('desc' in b, false);
   assert.equal(programSongs({ programs: [{ mainSong: { id: 3 }, description: 'x'.repeat(5000) }] })[0].desc.length, 3000);
+});
+
+test('episodeDate: 今天 / 昨天 / month-day / with the year', () => {
+  const now = new Date(2026, 11, 16, 9).getTime();
+  assert.equal(episodeDate(new Date(2026, 11, 16, 0, 5).getTime(), now), '今天');
+  assert.equal(episodeDate(new Date(2026, 11, 15, 23).getTime(), now), '昨天');
+  assert.equal(episodeDate(new Date(2026, 0, 3).getTime(), now), '1月3日');
+  assert.equal(episodeDate(new Date(2025, 2, 2).getTime(), now), '2025年3月2日');
+  assert.equal(episodeDate(0, now), '');
+  const [ep] = programSongs({ programs: [{ name: 'E', createTime: new Date(2026, 11, 1).getTime(), mainSong: { id: 1 } }] }, {}, now);
+  assert.equal(ep.reason, '12月1日');
 });
