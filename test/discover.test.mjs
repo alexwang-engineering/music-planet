@@ -136,3 +136,13 @@ test('newSongs: old-format /top/song entries, each once, at most 100', () => {
   assert.equal(newSongs({ data: Array.from({ length: 130 }, (_, i) => ({ id: i + 1 })) }).length, 100);
   assert.deepEqual(newSongs({}), []);
 });
+
+test('dailyDislikeResult reads the replacement song or the refusal', async () => {
+  const { dailyDislikeResult } = await import('../app/discover.js');
+  const ok = dailyDislikeResult({ code: 200, data: { id: 9, name: '新歌', artists: [{ id: 1, name: 'A' }], album: { id: 2, name: 'B', picUrl: 'p' }, duration: 1000 } });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.song, { id: 9, name: '新歌', dt: 1000, fee: 0, ar: [{ id: 1, name: 'A' }], al: { id: 2, name: 'B', picUrl: 'p' } });
+  assert.deepEqual(dailyDislikeResult({ code: 200, data: null }), { ok: true, song: null });
+  assert.deepEqual(dailyDislikeResult({ body: { code: 301, msg: '需要登录' } }), { ok: false, message: '没能换掉这首：需要登录' });
+  assert.equal(dailyDislikeResult(undefined).ok, false);
+});
