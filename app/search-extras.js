@@ -20,6 +20,28 @@ export function pickArtist(query, artists) {
   return null;
 }
 
+/**
+ * The 歌手 row under search: artists whose name (or alias / translation) holds the search,
+ * or is held by it, other than the one already shown as the top hit. Loosely related
+ * names NetEase adds are left out.
+ */
+export function searchArtists(query, artists, pickedId = null, max = 8) {
+  const q = norm(query);
+  if (!q) return [];
+  const seen = new Set(pickedId != null ? [String(pickedId)] : []);
+  const out = [];
+  for (const a of artists || []) {
+    if (!a || a.id == null || !a.name || seen.has(String(a.id))) continue;
+    const names = [a.name, ...(a.alias || []), ...(a.transNames || []), a.trans].map(norm).filter(Boolean);
+    if (!names.some(n => n.includes(q) || (n.length >= 2 && q.includes(n)))) continue;
+    seen.add(String(a.id));
+    const alias = (a.alias || [])[0] || a.trans || (a.transNames || [])[0] || '';
+    out.push({ id: a.id, name: a.name, pic: a.img1v1Url || a.picUrl || '', sub: alias && norm(alias) !== norm(a.name) ? alias : '' });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 /** Playlist results in the shape the tiles use. */
 export function shapePlaylists(list, max = 6) {
   return (list || []).filter(p => p && p.id != null && p.name).slice(0, max).map(p => ({
