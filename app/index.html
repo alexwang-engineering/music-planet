@@ -11872,11 +11872,9 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
   plSel.ids = pruneSelected(plSel.ids, plView.shown);
   const meta = document.getElementById('pl-meta');
-  if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} 首 / 共 ${plView.all.length} 首` : (plView.metaPrefix ? `${plView.metaPrefix} · ` : '') + summarise(plView.all);
-  if (plView.mode === 'albums' || plView.mode === 'simi') return;   // a grid is showing; songs draw when their tab is chosen
   const unit = plView.unit || '首';
   if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} ${unit} / 共 ${plView.all.length} ${unit}` : (plView.metaPrefix ? `${plView.metaPrefix} · ` : '') + summarise(plView.all).replace(/^(\d+) 首/, `$1 ${unit}`);
-  if (plView.mode === 'albums') return;                   // the artist's albums are showing; songs draw when that tab is chosen
+  if (plView.mode === 'albums' || plView.mode === 'simi') return;   // a grid is showing; songs draw when their tab is chosen
   listEl.innerHTML = '';
   if (!plView.shown.length) {
     const none = document.createElement('div');
