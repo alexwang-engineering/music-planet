@@ -2125,17 +2125,23 @@
             mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 44px), transparent 100%); }
   #pl-rows::-webkit-scrollbar { width: 8px; }
   #pl-rows::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
-  .pl-top { display: flex; align-items: center; gap: 10px; }
+  .pl-top { display: flex; align-items: center; gap: 8px; }
   .pl-round.pl-heart { flex-shrink: 0; margin-left: auto; color: #ff8fab; background: rgba(255,90,130,0.13); }
   .pl-round.pl-heart:hover { background: rgba(255,90,130,0.22); }
   .pl-heart:disabled, .pl-heart[aria-busy="true"] { opacity: 0.6; cursor: progress; }
   .pl-heart:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 2px; }
   .pl-round { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.08); color: var(--ink-1); display: grid; place-items: center; cursor: pointer; }
   .pl-round:hover { background: rgba(255,255,255,0.16); }
-  .pl-cover { flex: none; width: 52px; height: 52px; border-radius: 11px; overflow: hidden; background: rgba(255,255,255,0.07); color: var(--ink-3); display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,0.4); }
+  .pl-cover { flex: none; width: 46px; height: 46px; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,0.07); color: var(--ink-3); display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,0.4); }
   .pl-cover img { width: 100%; height: 100%; object-fit: cover; }
   .pl-titles { min-width: 0; }
-  .pl-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* A long name takes a second line rather than being cut after a few characters. */
+  .pl-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; color: var(--ink-1); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .pl-titles { flex: 1; }
+  /* When the name needs two lines, 收藏 keeps its icon and spoken name and drops the
+     word (.tight, set in fitRows), so the title is not cut to 「收…」. */
+  .pl-top.tight .pl-follow { padding: 0 9px; }
+  .pl-top.tight .pl-follow span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .pl-sub { font-size: 12px; color: var(--ink-2); margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pl-actions { display: flex; gap: 6px; margin-top: 12px; }
   .pl-actions button { height: 30px; border-radius: 999px; padding: 0 12px; font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -12802,7 +12808,15 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   wrap.appendChild(rows);
   bindPlaylistDrag(rows);
   // The song list fills whatever height the header leaves (the header grows when a status line shows).
-  const fitRows = () => wrap.style.setProperty('--pl-head-h', head.offsetHeight + 'px');
+  const fitRows = () => {
+    // A name that would take two lines first gets the 收藏 pill's word back as room.
+    const top = head.querySelector('.pl-top'), title = head.querySelector('.pl-title');
+    if (top && title && head.querySelector('.pl-follow')) {
+      top.classList.remove('tight');
+      if (title.getBoundingClientRect().height > parseFloat(getComputedStyle(title).lineHeight) * 1.5) top.classList.add('tight');
+    }
+    wrap.style.setProperty('--pl-head-h', head.offsetHeight + 'px');
+  };
   fitRows();
   if (window.ResizeObserver) { plView.ro?.disconnect(); plView.ro = new ResizeObserver(fitRows); plView.ro.observe(head); }
   const locate = document.createElement('button');
