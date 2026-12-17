@@ -168,3 +168,26 @@ export function shapeSimilarArtists(body, selfId) {
     return { id: a.id, name: a.name || '', pic: a.picUrl || a.img1v1Url || '' };
   }).filter(Boolean).slice(0, 30);
 }
+
+// /artist/songs (one page of all the artist's songs, newest first with order=time) →
+// { songs, more, total, count }. Repeats (the same id on two pages) are left out by the
+// caller; count is the page's own length, for the next offset. Throws on an error answer.
+export function shapeArtistSongs(body) {
+  if (body?.code && body.code !== 200) {
+    const err = new Error(body.msg || body.message || `code ${body.code}`);
+    err.code = body.code;
+    throw err;
+  }
+  const raw = Array.isArray(body?.songs) ? body.songs : [];
+  const songs = raw.filter(s => s && s.id != null);
+  const total = Number(body?.total) || 0;
+  return { songs, count: raw.length, total, more: body?.more === true };
+}
+
+// Songs from several pages, first appearance kept.
+export function mergeSongPages(sofar, page) {
+  const seen = new Set(sofar.map(s => String(s.id)));
+  const out = sofar.slice();
+  for (const s of page) if (!seen.has(String(s.id))) { seen.add(String(s.id)); out.push(s); }
+  return out;
+}
