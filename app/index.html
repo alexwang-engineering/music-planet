@@ -2921,6 +2921,7 @@
       <button type="button" class="vol-icon" id="btn-mute" title="静音 (M)" aria-label="静音" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M2 5h2.5L8 2v10L4.5 9H2V5z"/><path class="vol-on" d="M11 2.5a6 6 0 010 9M8.5 5a3 3 0 010 4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path class="vol-off" d="M9.5 5l3.5 4m0-4l-3.5 4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
       <input type="range" id="volume-slider" aria-label="音量" min="0" max="100" value="80">
     </div>
+    <div class="row">从歌单、专辑、歌手页返回<span class="back-keys"><kbd>Alt</kbd><kbd>←</kbd> 或鼠标侧键</span></div>
     <button class="ctrl-btn" id="btn-like" title="喜欢 (L)" aria-label="喜欢" aria-pressed="false">
       <svg id="icon-heart" width="15" height="14" viewBox="0 0 15 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>
       <svg id="icon-heart-filled" width="15" height="14" viewBox="0 0 15 14" fill="currentColor" style="display:none"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>
@@ -6669,6 +6670,7 @@ function toggleShortcutHelp(force) {
   else if (_helpReturn?.isConnected && el.contains(document.activeElement) || document.activeElement === document.body) { _helpReturn?.focus?.(); _helpReturn = null; }
 }
 // ⌘ on a Mac, Ctrl elsewhere.
+if (/Mac/.test(navigator.platform || navigator.userAgent)) { const k = document.querySelector('#shortcut-help .back-keys'); if (k) k.innerHTML = '<kbd>⌘</kbd><kbd>[</kbd> 或鼠标侧键'; }
 if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) document.querySelectorAll('#shortcut-help .mod-key').forEach(k => { k.textContent = 'Ctrl'; });
 document.getElementById('shortcut-help')?.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') { e.preventDefault(); document.querySelector('#shortcut-help .close')?.focus(); }
@@ -9379,6 +9381,22 @@ document.querySelectorAll('.tuner-presets button').forEach(btn => btn.addEventLi
   saveViz();
   buildTunerPanel();
   showToast(`视觉预设：${btn.textContent}`);
+// Back, like a browser: the mouse's back button, or Alt+← (⌘[ on a Mac), leaves the
+// open playlist, album or artist page the way its ← does.
+function pageBack() {
+  const back = document.getElementById('pl-back');
+  if (!back || !back.offsetParent) return false;
+  back.click();
+  return true;
+}
+window.addEventListener('mouseup', (e) => { if (e.button === 3 && pageBack()) e.preventDefault(); });
+window.addEventListener('keydown', (e) => {
+  if (typingIn(e.target)) return;
+  const mac = /Mac/.test(navigator.platform || navigator.userAgent);
+  const isBack = (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowLeft')
+    || (mac && e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '[');
+  if (isBack && pageBack()) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 }));
 
 function buildTunerPanel() {
