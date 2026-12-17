@@ -59,7 +59,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
 - Electron main/renderer separation with a local API lifecycle managed by the
   desktop host.
-- A playlist browser that opens instantly after the first time (songs are remembered and only re-fetched when the playlist changes), with search inside the playlist, five sort orders, play-all and shuffle, and a button that jumps to the song that is playing.
+- A playlist browser that opens instantly after the first time (songs are remembered and only re-fetched when the playlist changes), with search inside the playlist, six sort orders in a menu (默认顺序, 倒序, 按歌名, 按歌手, 按专辑 in track order, 按时长), play-all and shuffle, and a button that jumps to the song that is playing.
 - **为你推荐** (a tab next to 我的歌单, once logged in): 私人 FM that plays on and on in your taste, with 不喜欢 to skip a song and steer it (FM picks up again after a restart); 每日推荐 in the same browser as your playlists (search, sort, shuffle, and NetEase's reason for each pick); and today's recommended playlists. Hearts now match your account, so songs liked on your phone show as liked here too.
 
   ![为你推荐: 私人 FM (left) and 每日推荐 (right)](docs/media/for-you.jpg)
