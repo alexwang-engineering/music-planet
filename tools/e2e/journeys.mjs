@@ -1,0 +1,170 @@
+// Everyday journeys through the player, logged in against a NetEase stand-in
+// (tools/e2e/stub-api.mjs): the library, opening a playlist and playing from it,
+// lyrics, the song menu, search, comments and the shortcut sheet. Fails on a step
+// that does not happen, on any page error, and on a console error.
+//
+// Unit tests cannot see the page, and axe only reads it: these catch the code that
+// is there but no longer runs (a handler that lost its place, a shortcut row that
+// ended up in the dock).
+//
+//   npm ci --prefix tools/a11y && (cd tools/a11y && npx playwright install chromium)
+//   node tools/e2e/journeys.mjs
+//
+// CHROME_PATH=/path/to/chrome uses an installed browser instead.
+import { createRequire } from 'node:module'
+import { startStub } from './stub-api.mjs'
+
+const require = createRequire(new URL('../a11y/package.json', import.meta.url))
+const { chromium } = require('playwright')
+
+const stub = await startStub()
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+  args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
+})
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+page.setDefaultTimeout(15000)
+const problems = []
+page.on('pageerror', e => problems.push(`page error: ${e.message}`))
+page.on('console', m => {
+  if (m.type() !== 'error') return
+  // WebGL performance notes from the software renderer are not the app's, and a NetEase
+  // route the stand-in does not answer is the player's "no answer" path, not a fault.
+  if (/GL Driver|GPU stall|WebGL/.test(m.text()) || m.location().url?.startsWith(stub.apiOrigin)) return
+  problems.push(`console error: ${m.text()} ${m.location().url || ''}`.trim())
+})
+await page.addInitScript(() => {
+  localStorage.setItem('netease_cookie', 'MUSIC_U=stub')
+  localStorage.setItem('mp_hint_v1', '1')
+})
+
+let failed = 0
+async function step(name, fn) {
+  try { await fn(); console.log(`✓ ${name}`) }
+  catch (e) {
+    failed++
+    // What the player showed when the step gave up, to tell a slow runner from a real fault.
+    const seen = await page.evaluate(() => ({
+      title: document.getElementById('bar-title')?.textContent.trim(),
+      playing: document.body.classList.contains('body-playing'),
+      rows: document.querySelectorAll('#pl-rows .song-item').length,
+      toast: document.querySelector('#toast')?.textContent.trim() || '',
+    })).catch(() => ({}))
+    console.log(`✗ ${name}\n    ${String(e.message).split('\n')[0]}\n    player: ${JSON.stringify(seen)}`)
+  }
+}
+const text = sel => page.locator(sel).first().innerText()
+const until = (fn, arg) => page.waitForFunction(fn, arg)
+// A click from the page itself: Playwright's own click waits while a notice covers the dock.
+const press = sel => page.locator(sel).first().evaluate(el => el.click())
+const queueNames = () => page.evaluate(() => {
+  const btn = document.getElementById('btn-queue')
+  btn.click()
+  const names = [...document.querySelectorAll('#queue-list .queue-item')].map(r => r.querySelector('.q-name')?.textContent.trim())
+  btn.click()
+  return names
+})
+
+await page.goto(stub.appUrl)
+
+await step('我的歌单 lists the account\'s playlists', async () => {
+  await press('#tab-mylist')
+  await until(() => ['深夜开车', '收藏：华语经典'].every(n => [...document.querySelectorAll('#mylist-wrap .my-playlist-item')].some(r => r.textContent.includes(n))))
+})
+
+let picked = ''
+await step('A playlist opens and a song plays from it', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('#mylist-wrap .my-playlist-item')].find(r => r.textContent.includes('深夜开车')).click())
+  await until(() => document.querySelectorAll('#pl-rows .song-item').length === 20)
+  picked = (await page.locator('#pl-rows .song-item').nth(2).locator('.song-name').innerText()).trim()
+  await press('#pl-rows .song-item:nth-child(3)')
+  await until(name => document.getElementById('bar-title')?.textContent.trim() === name, picked)
+  const queue = await queueNames()
+  if (queue.length !== 20) throw new Error(`queue holds ${queue.length} songs, expected 20`)
+})
+
+await step('Lyrics follow the song', async () => {
+  await until(() => [...document.querySelectorAll('.lyric-line')].some(l => l.textContent.includes('窗外的麻雀')))
+})
+
+await step('下一首播放 from the song menu puts the song next', async () => {
+  const row = page.locator('#pl-rows .song-item').nth(7)
+  const name = (await row.locator('.song-name').innerText()).trim()
+  await row.evaluate(el => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 40, clientY: r.top + 10 })) })
+  await until(() => !document.getElementById('ctx-menu').classList.contains('hidden'))
+  await page.locator('#ctx-menu .ctx-item', { hasText: '下一首播放' }).first().evaluate(el => el.click())
+  const queue = await queueNames()
+  const at = queue.indexOf(picked)
+  if (queue[at + 1] !== name) throw new Error(`after 「${picked}」 the queue has 「${queue[at + 1]}」, expected 「${name}」`)
+})
+
+await step('Search finds and plays a song', async () => {
+  await page.fill('#search-input', '稻香')
+  await page.keyboard.press('Enter')
+  await until(() => [...document.querySelectorAll('#playlist-wrap .song-item .song-name')].some(n => n.textContent.includes('稻香')))
+  await page.evaluate(() => [...document.querySelectorAll('#playlist-wrap .song-item')].find(r => r.textContent.includes('稻香')).click())
+  await until(() => document.getElementById('bar-title')?.textContent.includes('稻香'))
+})
+
+await step('C opens the comments of the song playing', async () => {
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('c')
+  await until(() => !document.getElementById('comments-panel').classList.contains('hidden') && document.querySelectorAll('#comments-list .cm-item').length >= 10)
+  await page.keyboard.press('Escape')
+  await until(() => document.getElementById('comments-panel').classList.contains('hidden'))
+})
+
+await step('? opens the shortcut sheet, and every shortcut row is in it', async () => {
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('?')
+  await until(() => !document.getElementById('shortcut-help').classList.contains('hidden'))
+  const stray = await page.evaluate(() => [...document.querySelectorAll('.row kbd')].map(k => k.closest('.row')).filter(r => !r.closest('#shortcut-help')).map(r => r.textContent.trim()))
+  if (stray.length) throw new Error(`shortcut rows outside the sheet: ${stray.join(' | ')}`)
+  await page.keyboard.press('Escape')
+  await until(() => document.getElementById('shortcut-help').classList.contains('hidden'))
+})
+
+await step('Space pauses and plays', async () => {
+  await page.evaluate(() => document.activeElement?.blur())
+  await until(() => document.body.classList.contains('body-playing'))
+  await page.keyboard.press('Space')
+  await until(() => !document.body.classList.contains('body-playing'))
+  await page.keyboard.press('Space')
+  await until(() => document.body.classList.contains('body-playing'))
+})
+
+await step('Pausing a song while it loads keeps it, paused', async () => {
+  // A slow network: the song takes a moment to arrive, and 暂停 comes first.
+  // (A fresh address per song, so the browser has nothing of it cached.)
+  await page.route(/\/song\/url/, async r => {
+    const res = await r.fetch()
+    const body = await res.json()
+    for (const d of body.data || []) if (d.url) d.url += `?slow=${Date.now()}`
+    await r.fulfill({ response: res, json: body })
+  })
+  await page.route(/\.mp3\?slow=/, async r => { await new Promise(res => setTimeout(res, 700)); await r.continue() })
+  await page.evaluate(() => document.querySelector('[aria-label="返回"], #pl-back')?.click())
+  await page.evaluate(() => document.getElementById('tab-mylist').click())
+  await page.evaluate(() => [...document.querySelectorAll('#mylist-wrap .my-playlist-item')].find(r => r.textContent.includes('深夜开车')).click())
+  await until(() => document.querySelectorAll('#pl-rows .song-item').length === 20)
+  const name = await page.evaluate(() => {
+    const row = document.querySelectorAll('#pl-rows .song-item')[5]
+    row.click()
+    setTimeout(() => document.getElementById('btn-play-pause').click(), 200)
+    return row.querySelector('.song-name').textContent.trim()
+  })
+  await until(n => document.getElementById('bar-title')?.textContent.trim() === n, name)
+  await page.waitForTimeout(1500)
+  const now = await page.evaluate(() => ({ title: document.getElementById('bar-title').textContent.trim(), playing: document.body.classList.contains('body-playing') }))
+  if (now.title !== name || now.playing) throw new Error(`after 暂停 the player shows 「${now.title}」${now.playing ? ', playing' : ''}; expected 「${name}」, paused`)
+  await page.unroute(/\.mp3$/)
+})
+
+await step('No page or console errors', async () => {
+  if (problems.length) throw new Error(problems.slice(0, 5).join(' / '))
+})
+
+await browser.close()
+stub.close()
+if (failed) { console.log(`\n${failed} journey step(s) failed`); process.exit(1) }
+console.log('\nAll journeys passed')

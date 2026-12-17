@@ -50,6 +50,7 @@ export const SORTS = [
   { id: 'reverse', label: '倒序' },
   { id: 'name', label: '按歌名' },
   { id: 'artist', label: '按歌手' },
+  { id: 'album', label: '按专辑' },
   { id: 'duration', label: '按时长' },
 ];
 
@@ -62,6 +63,9 @@ export function sortSongs(songs, mode) {
     case 'name': return songs.slice().sort((a, b) => cmp(a.name, b.name));
     case 'artist': return songs.slice().sort((a, b) => cmp(artist(a), artist(b)) || cmp(a.name, b.name));
     case 'duration': return songs.slice().sort((a, b) => (a.dt || 0) - (b.dt || 0));
+    // An album's songs together and in track order; songs with no album last.
+    case 'album': return songs.slice().sort((a, b) => (!a.al?.name - !b.al?.name) || cmp(a.al?.name || '', b.al?.name || '')
+      || cmp(a.cd || '', b.cd || '') || (a.no || 0) - (b.no || 0) || cmp(a.name, b.name));
     default: return songs;
   }
 }
@@ -243,4 +247,37 @@ export function matchPlaylists(list, query) {
   const words = norm(query).split(/\s+/).filter(Boolean);
   if (!words.length) return list || [];
   return (list || []).filter(p => { const n = norm(p?.name); return words.every(w => n.includes(w)); });
+}
+
+/**
+ * Where the queue came from, for the queue's 「来自」 line: { label, page } from the page
+ * that was open ({ id, name, host }) when playing started. `page` is what reopens it, or
+ * null when that page can't be opened again on its own (相似的歌 needs the song).
+ */
+export function sourceOf(page) {
+  if (!page || page.id == null) return null;
+  const id = String(page.id), name = String(page.name || '');
+  if (id === 'daily') return { label: '每日推荐', page: { id: 'daily', name: '每日推荐', host: 'discover' } };
+  if (id.startsWith('album-')) {
+    const al = name.replace(/^专辑\s*·\s*/, '');   // the album page is titled 「专辑 · name」
+    return { label: `专辑「${al}」`, page: { id, name: al, host: 'search' } };
+  }
+  if (id.startsWith('artist-')) return { label: `歌手「${name}」`, page: { id, name, host: 'search' } };
+  if (/^\d+$/.test(id)) return { label: `歌单「${name}」`, page: { id, name, host: page.host || 'mylist' } };
+  return name ? { label: name, page: null } : null;
+}
+
+// Your own playlist's order can change (drag a row, or Alt+↑/↓) when the list shows
+// every song in its real order. 我喜欢的音乐 keeps NetEase's newest-first order, and
+// NetEase takes at most 1000 ids in one /song/order/update.
+export const REORDER_MAX = 1000;
+export function canReorder({ own, liked, host, mode, sort, query, count }) {
+  return !!own && !liked && host === 'mylist' && mode === 'songs' && sort === 'default' && !String(query || '').trim() && count > 1 && count <= REORDER_MAX;
+}
+/** /song/order/update's answer (the body may come wrapped) → { ok, message }. */
+export function orderResult(body) {
+  const b = body?.body ?? body;
+  if (b?.code === 200) return { ok: true, message: '' };
+  const reason = b?.message || b?.msg || '';
+  return { ok: false, message: reason ? `没能保存新的顺序：${reason}` : '没能保存新的顺序，已换回原来的顺序' };
 }
