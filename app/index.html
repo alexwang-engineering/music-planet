@@ -2592,6 +2592,13 @@
   .cm-reply { margin-top: 6px; padding: 6px 9px; border-radius: 8px; background: rgba(255,255,255,0.05); font-size: 12px; line-height: 1.5; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
   .cm-reply b { font-weight: 500; color: var(--ink-2); }
   .cm-likes { flex: none; display: flex; align-items: center; gap: 4px; align-self: flex-start; padding-top: 1px; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  button.cm-like { margin: -4px -6px 0 0; padding: 4px 6px; min-height: 22px; border: 0; border-radius: 7px; background: none; font: inherit; font-size: 11px; color: var(--ink-3); cursor: pointer; }
+  button.cm-like:hover { color: var(--ink-1); background: rgba(255,255,255,0.08); }
+  button.cm-like:focus-visible { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 1px; }
+  button.cm-like[aria-pressed="true"] { color: #ff5c8a; }
+  button.cm-like[aria-pressed="true"] svg path { fill: currentColor; }
+  button.cm-like:active svg { transform: scale(0.85); }
+  button.cm-like svg { transition: transform .12s; }
   body.immersive #comments-panel { display: none; }
 
   /* ── 音效 (in the speed popover) ─────────────────────────────────── */
@@ -3109,7 +3116,7 @@ import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, newSongs, formatP
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { remoteRecent, mergeHistory, deviceLabel } from './history.js';
-import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE } from './comments.js';
+import { pickComments, shortCount, commentTime, commentLists, addPage, commentPath, COMMENT_PAGE, commentLikePath, setCommentLiked } from './comments.js';
 import { EQ_BANDS, EQ_PRESETS, presetById, preampDb, curvePath, CUSTOM_ID, CUSTOM_RANGE, cleanGains, eqPreset, curveRange, bandText } from './equalizer.js';
 import { isAudioFile, isLocalId, pairLyrics, readTagBytes, readTags, timedLyric, localSong, decodeLegacy } from './local-files.js';
 import { ListenClock } from './scrobble.js';
@@ -10111,9 +10118,51 @@ function commentHtml(c) {
         <div class="cm-text">${escHtml(c.text)}</div>
         ${c.reply ? `<div class="cm-reply"><b>@${escHtml(c.reply.name)}</b>：${escHtml(c.reply.text)}</div>` : ''}
       </div>
-      ${c.likes ? `<div class="cm-likes" title="${c.likes} 人觉得很赞">${CM_HEART}<span>${shortCount(c.likes)}</span></div>` : ''}
+      ${likeHtml(c)}
     </div>`;
 }
+// The heart and count. A real NetEase comment can be liked (a button); one without an id
+// just shows its count.
+function likeHtml(c) {
+  const count = c.likes ? shortCount(c.likes) : '';
+  if (c.cid == null) return c.likes ? `<div class="cm-likes" title="${c.likes} 人觉得很赞">${CM_HEART}<span>${count}</span></div>` : '';
+  return `<button type="button" class="cm-likes cm-like" data-cid="${escHtml(String(c.cid))}" aria-pressed="${c.liked}"
+    aria-label="赞${count ? ` ${count}` : ''}" title="${c.liked ? '取消赞' : '赞'}${c.likes ? ` · ${c.likes} 人觉得很赞` : ''}">${CM_HEART}<span>${count}</span></button>`;
+}
+function paintLike(btn, c) {
+  const count = c.likes ? shortCount(c.likes) : '';
+  btn.setAttribute('aria-pressed', String(c.liked));
+  btn.setAttribute('aria-label', `赞${count ? ` ${count}` : ''}`);
+  btn.title = `${c.liked ? '取消赞' : '赞'}${c.likes ? ` · ${c.likes} 人觉得很赞` : ''}`;
+  btn.querySelector('span').textContent = count;
+}
+// Liking shows at once; if NetEase refuses, it goes back and a toast says why.
+const _likeBusy = new Set();
+document.getElementById('comments-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('.cm-like');
+  if (!btn) return;
+  const songId = _comments.shownFor;
+  const data = songId != null && _comments.cache.get(songId);
+  if (!data) return;
+  if (!isLoggedIn()) { showToast('登录网易云账号后才能点赞评论'); return; }
+  const cid = btn.dataset.cid;
+  if (_likeBusy.has(cid)) return;
+  const c = [...data.hot.items, ...data.recent.items].find(x => String(x.cid) === cid);
+  if (!c) return;
+  const on = !c.liked;
+  const repaint = () => document.querySelectorAll(`#comments-list .cm-like[data-cid="${CSS.escape(cid)}"]`).forEach(b => paintLike(b, c));
+  setCommentLiked([data.hot, data.recent], cid, on);
+  repaint();
+  _likeBusy.add(cid);
+  try {
+    const res = await api(commentLikePath(songId, cid, on));
+    if (res?.code != null && res.code !== 200) throw Object.assign(new Error(`code ${res.code}`), { reason: res.message || res.msg || '' });
+  } catch (err) {
+    setCommentLiked([data.hot, data.recent], cid, !on);
+    repaint();
+    showToast(`${on ? '点赞' : '取消赞'}没有成功：${err.reason || friendlyNetError(err)}`);
+  } finally { _likeBusy.delete(cid); }
+});
 // 热门 (most liked) and 最新 (newest), 20 at a time with 加载更多.
 async function renderComments() {
   const list = document.getElementById('comments-list');
