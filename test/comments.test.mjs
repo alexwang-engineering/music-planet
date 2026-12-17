@@ -74,3 +74,105 @@ test('commentLists splits the first answer; addPage pages on without repeats', a
   assert.equal(commentPath('hot', 7, 20), '/comment/hot?id=7&type=0&limit=20&offset=20');
   assert.equal(commentPath('recent', 7, 0), '/comment/music?id=7&limit=20&offset=0');
 });
+
+test('comments carry their liked state and a likeable id', async () => {
+  const { commentLists } = await import('../app/comments.js');
+  const d = commentLists({ hotComments: [{ commentId: 7, content: 'a', likedCount: 3, liked: true, user: {} }], comments: [{ content: 'b', time: 5, user: { userId: 1 } }] });
+  assert.equal(d.hot.items[0].liked, true);
+  assert.equal(d.hot.items[0].cid, 7);
+  assert.equal(d.recent.items[0].liked, false);
+  assert.equal(d.recent.items[0].cid, null);
+});
+
+test('setCommentLiked updates the comment in both lists and keeps the count in step', async () => {
+  const { setCommentLiked, commentLikePath } = await import('../app/comments.js');
+  const hot = { items: [{ cid: 7, liked: false, likes: 10 }] };
+  const recent = { items: [{ cid: 7, liked: false, likes: 10 }, { cid: 8, liked: false, likes: 0 }] };
+  assert.equal(setCommentLiked([hot, recent], 7, true).length, 2);
+  assert.deepEqual([hot.items[0].likes, recent.items[0].likes, hot.items[0].liked], [11, 11, true]);
+  assert.equal(setCommentLiked([hot, recent], 7, true).length, 0, 'already liked: no change');
+  setCommentLiked([hot, recent], '7', false);
+  assert.equal(hot.items[0].likes, 10);
+  setCommentLiked([recent], 8, false);
+  assert.equal(recent.items[1].likes, 0, 'never below zero');
+  assert.equal(commentLikePath(186016, 7, true), '/comment/like?id=186016&cid=7&t=1&type=0');
+  assert.equal(commentLikePath(186016, 7, false), '/comment/like?id=186016&cid=7&t=0&type=0');
+});
+
+test('commentPostPath builds add, reply and delete requests', async () => {
+  const { commentPostPath, COMMENT_MAX } = await import('../app/comments.js');
+  assert.equal(commentPostPath(5, { text: '  好听 & 喜欢 ' }), '/comment?t=1&type=0&id=5&content=%E5%A5%BD%E5%90%AC%20%26%20%E5%96%9C%E6%AC%A2');
+  assert.equal(commentPostPath(5, { text: 'hi', replyTo: 9 }), '/comment?t=2&type=0&id=5&commentId=9&content=hi');
+  assert.equal(commentPostPath(5, { del: 9 }), '/comment?t=0&type=0&id=5&commentId=9');
+  assert.equal(commentPostPath(5, { text: '   ' }), null);
+  assert.equal(commentPostPath(5, { text: '好'.repeat(COMMENT_MAX) })?.startsWith('/comment?t=1'), true);
+  assert.equal(commentPostPath(5, { text: '好'.repeat(COMMENT_MAX + 1) }), null);
+});
+
+test('postedComment fills in what the answer leaves out; removeComment drops it everywhere', async () => {
+  const { postedComment, removeComment } = await import('../app/comments.js');
+  const me = { nickname: '我', avatarUrl: 'a.jpg', userId: 42 };
+  const r = postedComment({ code: 200, comment: { commentId: 77 } }, { text: '真好听', me, now: 1000, replyTo: { name: '听众1', text: '原评论' } });
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.comment.cid, r.comment.text, r.comment.name, r.comment.uid, r.comment.time, r.comment.likes], [77, '真好听', '我', 42, 1000, 0]);
+  assert.deepEqual(r.comment.reply, { name: '听众1', text: '原评论' });
+  assert.deepEqual(postedComment({ code: 250, message: '内容含有敏感词' }, { text: 'x', me }), { ok: false, message: '没能发布：内容含有敏感词' });
+  assert.equal(postedComment(undefined, { text: 'x', me }).ok, false);
+  const hot = { items: [{ cid: 1 }, { cid: 77 }], seen: new Set(['1', '77']) };
+  const recent = { items: [{ cid: 77 }], seen: new Set(['77']) };
+  assert.equal(removeComment([hot, recent], '77'), 2);
+  assert.deepEqual(hot.items, [{ cid: 1 }]);
+  assert.equal(recent.seen.has('77'), false);
+});
+
+import { floorPath, newFloor, addFloorPage, floorLabel, commentLists } from '../app/comments.js';
+
+test('a comment carries how many replies it has', () => {
+  const s = commentLists({ hotComments: [{ commentId: 1, content: 'a', showFloorComment: { replyCount: 12 } }], comments: [{ commentId: 2, content: 'b' }] });
+  assert.equal(s.hot.items[0].replies, 12);
+  assert.equal(s.recent.items[0].replies, 0);
+});
+
+test('floorPath asks for one comment’s replies after a cursor', () => {
+  assert.equal(floorPath(33, 7), '/comment/floor?parentCommentId=7&id=33&type=0&limit=20&time=-1');
+  assert.equal(floorPath(33, 7, 1700000000000), '/comment/floor?parentCommentId=7&id=33&type=0&limit=20&time=1700000000000');
+});
+
+test('addFloorPage adds replies once, keeps the cursor and drops quotes of the parent', () => {
+  const f = newFloor(7);
+  const page = {
+    code: 200,
+    data: {
+      totalCount: 3, hasMore: true, time: 500,
+      comments: [
+        { commentId: 71, content: '同感', time: 900, beReplied: [{ beRepliedCommentId: 7, content: '原评论', user: { nickname: '楼主' } }] },
+        { commentId: 72, content: '你说得对', time: 800, beReplied: [{ beRepliedCommentId: 71, content: '同感', user: { nickname: '听众' } }] },
+      ],
+    },
+  };
+  assert.equal(addFloorPage(f, page), 2);
+  assert.deepEqual(f.items.map(c => [c.cid, c.reply, c.floorOf]), [[71, null, '7'], [72, { name: '听众', text: '同感' }, '7']]);
+  assert.equal(f.time, 500);
+  assert.equal(f.total, 3);
+  assert.equal(f.more, true);
+  // The same page again adds nothing and stops asking.
+  assert.equal(addFloorPage(f, page), 0);
+  assert.equal(f.more, false);
+});
+
+test('addFloorPage falls back to the last reply’s time and an empty answer', () => {
+  const f = newFloor(9);
+  addFloorPage(f, { data: { comments: [{ commentId: 1, content: 'x', time: 42 }], hasMore: false } });
+  assert.equal(f.time, 42);
+  assert.equal(f.total, 1);
+  const g = newFloor(9);
+  assert.equal(addFloorPage(g, { code: 200 }), 0);
+  assert.deepEqual([g.loaded, g.more, g.items.length], [true, false, 0]);
+});
+
+test('floorLabel', () => {
+  assert.equal(floorLabel(12, false), '12 条回复');
+  assert.equal(floorLabel(23456, false), '2.3万 条回复');
+  assert.equal(floorLabel(0, false), '查看回复');
+  assert.equal(floorLabel(12, true), '收起回复');
+});
