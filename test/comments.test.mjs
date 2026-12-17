@@ -74,3 +74,27 @@ test('commentLists splits the first answer; addPage pages on without repeats', a
   assert.equal(commentPath('hot', 7, 20), '/comment/hot?id=7&type=0&limit=20&offset=20');
   assert.equal(commentPath('recent', 7, 0), '/comment/music?id=7&limit=20&offset=0');
 });
+
+test('comments carry their liked state and a likeable id', async () => {
+  const { commentLists } = await import('../app/comments.js');
+  const d = commentLists({ hotComments: [{ commentId: 7, content: 'a', likedCount: 3, liked: true, user: {} }], comments: [{ content: 'b', time: 5, user: { userId: 1 } }] });
+  assert.equal(d.hot.items[0].liked, true);
+  assert.equal(d.hot.items[0].cid, 7);
+  assert.equal(d.recent.items[0].liked, false);
+  assert.equal(d.recent.items[0].cid, null);
+});
+
+test('setCommentLiked updates the comment in both lists and keeps the count in step', async () => {
+  const { setCommentLiked, commentLikePath } = await import('../app/comments.js');
+  const hot = { items: [{ cid: 7, liked: false, likes: 10 }] };
+  const recent = { items: [{ cid: 7, liked: false, likes: 10 }, { cid: 8, liked: false, likes: 0 }] };
+  assert.equal(setCommentLiked([hot, recent], 7, true).length, 2);
+  assert.deepEqual([hot.items[0].likes, recent.items[0].likes, hot.items[0].liked], [11, 11, true]);
+  assert.equal(setCommentLiked([hot, recent], 7, true).length, 0, 'already liked: no change');
+  setCommentLiked([hot, recent], '7', false);
+  assert.equal(hot.items[0].likes, 10);
+  setCommentLiked([recent], 8, false);
+  assert.equal(recent.items[1].likes, 0, 'never below zero');
+  assert.equal(commentLikePath(186016, 7, true), '/comment/like?id=186016&cid=7&t=1&type=0');
+  assert.equal(commentLikePath(186016, 7, false), '/comment/like?id=186016&cid=7&t=0&type=0');
+});
