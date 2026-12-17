@@ -235,3 +235,36 @@ export async function fetchAllCloud(fetchPage, { pageSize = 200, maxPages = 25 }
   }
   return { songs, count: count ?? songs.length };
 }
+
+/** 歌单广场 categories from /playlist/hot: 全部 first, then NetEase's hot tags (at most `max`). */
+export function squareCats(data, max = 10) {
+  const names = (data?.tags || []).map(t => String(t?.name || t?.playlistTag?.name || '').trim()).filter(Boolean);
+  return ['全部', ...[...new Set(names)].filter(n => n !== '全部').slice(0, max)];
+}
+
+/** The /top/playlist path for a page of a category's popular playlists. */
+export function squarePath(cat, offset = 0, limit = 6) {
+  return `/top/playlist?cat=${encodeURIComponent(cat || '全部')}&order=hot&limit=${limit}&offset=${offset}`;
+}
+
+/**
+ * Adds a /top/playlist page to a category's list ({ items, more }), skipping playlists
+ * already in it (NetEase's pages can overlap while counts change). Returns how many were new.
+ */
+export function addSquarePage(list, data) {
+  const seen = new Set(list.items.map(p => String(p.id)));
+  let added = 0;
+  for (const p of data?.playlists || []) {
+    if (!p || p.id == null || !p.name || seen.has(String(p.id))) continue;
+    seen.add(String(p.id));
+    list.items.push({
+      id: p.id, name: p.name, picUrl: p.coverImgUrl || p.picUrl || '',
+      trackCount: p.trackCount || 0, playcount: p.playCount || 0, by: p.creator?.nickname || '',
+      // What the playlist page's intro (creator, plays, tags, description) can show.
+      raw: { coverImgUrl: p.coverImgUrl || '', trackCount: p.trackCount || 0, playCount: p.playCount || 0, creator: p.creator ? { nickname: p.creator.nickname || '', userId: p.creator.userId } : undefined, tags: p.tags || [], description: p.description || '' },
+    });
+    added++;
+  }
+  list.more = added > 0 && !!data?.more;
+  return added;
+}
