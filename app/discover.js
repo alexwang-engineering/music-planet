@@ -50,6 +50,13 @@ export function dailySongs(data) {
   }).filter(Boolean);
 }
 
+/** 新歌速递 (/top/song): NetEase's newest releases, in its order, each once. Old-format songs. */
+export function newSongs(data) {
+  const seen = new Set();
+  return (Array.isArray(data?.data) ? data.data : []).map(normaliseSong)
+    .filter(s => s && !seen.has(String(s.id)) && seen.add(String(s.id))).slice(0, 100);
+}
+
 /** "8,214" / "12.3万" / "1.2亿" as NetEase writes play counts. */
 export function formatPlayCount(n) {
   n = Number(n) || 0;
