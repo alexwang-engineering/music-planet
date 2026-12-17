@@ -283,6 +283,14 @@
   #playlist-wrap::-webkit-scrollbar-track { background: transparent; }
   #playlist-wrap::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
 
+  .search-empty .se-title { max-width: 240px; font-size: 14px; color: var(--ink-2, rgba(255,255,255,0.7)); text-align: center; overflow-wrap: anywhere; }
+  .search-empty .se-hint { max-width: 230px; font-size: 12px; line-height: 1.6; color: rgba(255,255,255,0.6); text-align: center; }
+  .search-empty .se-hot { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 250px; margin-top: 6px; }
+  .search-empty .se-hot.hidden { display: none; }
+  .search-empty .se-label { flex-basis: 100%; text-align: center; font-size: 11px; color: rgba(255,255,255,0.6); margin-bottom: 2px; }
+  .search-empty .se-chip { font: inherit; font-size: 12px; padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.82); cursor: pointer; }
+  .search-empty .se-chip:hover { background: rgba(255,255,255,0.12); }
+  .search-empty .se-chip:focus-visible { outline: 2px solid rgba(255,255,255,0.4); outline-offset: 1px; }
   #empty-state {
     display: flex;
     flex-direction: column;
@@ -11290,6 +11298,9 @@ const searchSuggest = (() => {
   }, true);
   return {
     remember(q) { recent = rememberQuery(recent, q); save(); },
+    // 热搜 words for the "nothing found" page (asked for once, kept ten minutes).
+    async hotWords(limit = 6) { await loadHot(); return (hot || []).slice(0, limit).map(h => h.word); },
+    pick,
   };
 })();
 
@@ -11396,7 +11407,18 @@ function showSearchResults() {
   if (!r) return;
   const { artist, artists = [], playlists = [], lyrics = [], albums = [], podcasts = [] } = r.extras || {};
   if (!r.songs.length && !artist && !artists.length && !playlists.length && !lyrics.length && !albums.length && !podcasts.length) {
-    wrap.innerHTML = `<div id="empty-state"><span style="color:rgba(255,255,255,0.35);font-size:13px">没有找到 "${escHtml(r.q)}"</span></div>`;
+    // Nothing found: say so, say what to try, and offer 热搜 to go on from here.
+    wrap.innerHTML = `<div id="empty-state" class="search-empty" role="status">
+      <div class="se-title">没有找到「${escHtml(r.q)}」</div>
+      <div class="se-hint">换个写法试试：只写歌名或歌手，去掉括号里的版本说明。</div>
+      <div class="se-hot hidden" role="group" aria-label="热搜"></div></div>`;
+    searchSuggest.hotWords().then(words => {
+      const box = wrap.querySelector('.se-hot');
+      if (!box || _lastSearch !== r || !words.length) return;
+      box.innerHTML = '<span class="se-label">大家在搜</span>' + words.map(w => `<button type="button" class="se-chip">${escHtml(w)}</button>`).join('');
+      box.querySelectorAll('.se-chip').forEach((b, i) => b.addEventListener('click', () => searchSuggest.pick(words[i])));
+      box.classList.remove('hidden');
+    });
     return;
   }
   if (r.songs.length) { renderPlaylist(r.songs, artist || artists.length || playlists.length || lyrics.length || albums.length || podcasts.length ? '单曲' : '搜索结果'); appendSearchMore(wrap, r); }
@@ -11574,7 +11596,9 @@ async function performSearch(q) {
     if (token !== _searchToken) return;
     _lastSearch = { q, songs, total, extras: await extras };
     if (token !== _searchToken) return;
-    searchSuggest.remember(q);
+    // A search that found nothing is not worth offering again under 最近搜索.
+    const ex = _lastSearch.extras || {};
+    if (songs.length || ex.artist || ['artists', 'playlists', 'lyrics', 'albums', 'podcasts'].some(k => ex[k]?.length)) searchSuggest.remember(q);
     showSearchResults();
   } catch (err) {
     if (token !== _searchToken) return;
