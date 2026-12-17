@@ -72,7 +72,6 @@ warning. To update later: `git pull && npm run install:mac`.
   ![歌曲信息 sheet](docs/media/song-info.jpg)
 
 - **Pick several songs** on a playlist, album or artist page: ⌘/Ctrl+click picks one at a time, Shift+click a run, and from the keyboard Shift+↑/↓, ⌘/Ctrl+A (all) and Ctrl+Space. A bar over the foot of the list (or a right-click on a picked song) then offers 下一首 (in the order shown, with 撤销), 加入队列, 收藏 to one of your playlists and, on your own playlist, 删除 (with 撤销, put back where they were). A plain click or Esc lets them go; the rows never move while you pick (`app/song-select.js`).
-- **Your own playlists** have a **⋯** on their page: 重命名… (a small form, NetEase's refusal shown as it comes) and 删除歌单…, which asks first, with 取消 focused so a stray Enter deletes nothing. 我喜欢的音乐 and playlists you follow don't get it.
 - **Your own playlists** have a **⋯** on their page: 重命名… (a small form, NetEase's refusal shown as it comes), 删除歌单…, which asks first, with 取消 focused so a stray Enter deletes nothing, and 复制歌单链接. Other playlists, albums and artists get a ⋯ with just 复制歌单链接 / 复制专辑链接 / 复制歌手链接 (the music.163.com page, to send to someone).
 - **Right-click a lyric line** to copy it (with its translation), copy it as a picture card in the song's colours with its cover (ready to paste into a chat), copy all the lyrics, or play from that line.
 
