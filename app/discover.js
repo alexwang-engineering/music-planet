@@ -57,6 +57,17 @@ export function newSongs(data) {
     .filter(s => s && !seen.has(String(s.id)) && seen.add(String(s.id))).slice(0, 100);
 }
 
+/**
+ * NetEase's answer to 每日推荐 不感兴趣 (/recommend/songs/dislike): it drops the song and
+ * sends one to take its place. Returns { ok, song } (song may be null) or { ok: false, message }.
+ */
+export function dailyDislikeResult(body) {
+  const b = body?.body || body;
+  if (b?.code === 200) return { ok: true, song: normaliseSong(b.data) };
+  const reason = b?.message || b?.msg || '';
+  return { ok: false, message: reason ? `没能换掉这首：${reason}` : '没能换掉这首，稍后再试' };
+}
+
 /** "8,214" / "12.3万" / "1.2亿" as NetEase writes play counts. */
 export function formatPlayCount(n) {
   n = Number(n) || 0;

@@ -3112,7 +3112,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, newSongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes, dailyDislikeResult, newSongs } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { remoteRecent, mergeHistory, deviceLabel } from './history.js';
@@ -7299,6 +7299,25 @@ async function removeFromPlaylist(song, pid, { undo = true } = {}) {
     showToast(`已放回「${name}」`);
   });
 }
+// 每日推荐 不感兴趣: NetEase drops the song from today's list and sends one to take its place.
+async function dailyDislike(song) {
+  let body;
+  try { body = await api(`/recommend/songs/dislike?id=${song.id}&timestamp=${Date.now()}`); }
+  catch (e) { body = e.body; if (!body) { showToast(`没能换掉这首：${friendlyNetError(e)}`); return; } }
+  const r = dailyDislikeResult(body);
+  if (!r.ok) { showToast(r.message); return; }
+  if (plView.id !== 'daily') { showToast('已告诉网易云：不感兴趣'); return; }
+  const at = plView.all.findIndex(s => String(s.id) === String(song.id));
+  if (at < 0) return;
+  const keyboard = document.getElementById('pl-rows')?.contains(document.activeElement) || document.activeElement === document.body;
+  const shownAt = plView.shown.findIndex(s => String(s.id) === String(song.id));
+  const fresh = r.song && !plView.all.some(s => String(s.id) === String(r.song.id)) ? slimSong(r.song) : null;
+  plView.all.splice(at, 1, ...(fresh ? [fresh] : []));
+  playlistStore.set('daily', `daily:${userUid}:${dayStamp()}`, plView.all);
+  renderPlaylistRows();
+  if (keyboard && shownAt >= 0 && plView.shown.length) document.querySelector(`#pl-rows .song-item[data-idx="${Math.min(shownAt, plView.shown.length - 1)}"]`)?.focus();
+  showToast(fresh ? `不再推荐「${song.name}」，换成了「${fresh.name}」` : `不再推荐「${song.name}」`);
+}
 function showContextMenu(x, y, song, { fromKeyboard = false, returnTo = null, queue = null } = {}) {
   ctx.song = song; ctx.bulk = null;
   ctx.returnTo = returnTo;
@@ -7306,6 +7325,7 @@ function showContextMenu(x, y, song, { fromKeyboard = false, returnTo = null, qu
   const menu = document.getElementById('ctx-menu');
   const items = songMenuFor(song);
   if (returnTo?.matches?.('[data-hist-idx]')) items.push({ sep: true }, { act: 'forget', label: '从最近播放中删除' });
+  if (!DEMO && sessionCookie && plView.id === 'daily' && returnTo?.closest?.('#pl-rows')) items.push({ sep: true }, { act: 'daily-dislike', label: '不感兴趣，换一首' });
   fillContextMenu(items);
   menu.classList.remove('hidden');
   placeContextMenu(x, y);
@@ -8072,6 +8092,7 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   else if (item.act === 'copylink') copySongLink(song);
   else if (item.act === 'info') openSongInfo(song, keyboard);
   else if (item.act === 'forget') forgetHistory(song);
+  else if (item.act === 'daily-dislike') dailyDislike(song);
 });
 document.getElementById('ctx-menu').addEventListener('keydown', (e) => {
   // In the 新建歌单 form keys type and press as usual; none of them reach the
