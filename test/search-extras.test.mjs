@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickArtist, shapePlaylists } from '../app/search-extras.js';
+import { pickArtist, shapePlaylists, shapeArtistSongs, mergeSongPages } from '../app/search-extras.js';
 
 const artists = [
   { id: 1, name: '周杰伦', alias: ['Jay Chou'] },
@@ -101,4 +101,20 @@ test('shapeSimilarArtists: picks, without the artist itself or repeats', async (
   assert.throws(() => shapeSimilarArtists({ code: 500 }, 1), /code 500/);
   const many = { code: 200, artists: Array.from({ length: 50 }, (_, i) => ({ id: i + 10, name: 'a' + i })) };
   assert.equal(shapeSimilarArtists(many, 1).length, 30);
+});
+
+test('shapeArtistSongs reads one page of /artist/songs', () => {
+  const r = shapeArtistSongs({ code: 200, more: true, total: 230, songs: [{ id: 1, name: 'a' }, null, { name: 'no id' }, { id: 2 }] });
+  assert.deepEqual(r.songs.map(s => s.id), [1, 2]);
+  assert.equal(r.count, 4);
+  assert.equal(r.total, 230);
+  assert.equal(r.more, true);
+  assert.deepEqual(shapeArtistSongs({}), { songs: [], count: 0, total: 0, more: false });
+  assert.throws(() => shapeArtistSongs({ code: 404, msg: '歌手不存在' }), /歌手不存在/);
+});
+
+test('mergeSongPages keeps the first of a repeated song and the order', () => {
+  const a = [{ id: 1 }, { id: 2 }];
+  assert.deepEqual(mergeSongPages(a, [{ id: 2 }, { id: '3' }, { id: 1 }, { id: 4 }]).map(s => s.id), [1, 2, '3', 4]);
+  assert.deepEqual(a.map(s => s.id), [1, 2]);
 });
