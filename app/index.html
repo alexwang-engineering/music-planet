@@ -12923,7 +12923,7 @@ function renderFmCard() {
   card.classList.toggle('on', fm.on);
   card.querySelector('.fm-bg').style.backgroundImage = pic ? `url("${pic}?param=200y200")` : '';
   card.querySelector('.fm-cover').innerHTML = pic ? `<img src="${escHtml(pic)}?param=160y160" alt="">` : FM_ICON.radio;
-  card.querySelector('.fm-title').textContent = fm.on && song ? song.name : '按你的口味，一直播下去';
+  card.querySelector('.fm-title').textContent = fm.on && song ? song.name : '按你的口味一直播';
   card.querySelector('.fm-sub').textContent = fm.on && song ? artist : (song ? `先听：${song.name}${artist ? ' · ' + artist : ''}` : '不用挑歌，喜欢的会越来越多');
   const play = card.querySelector('.fm-play');
   play.innerHTML = playing ? FM_ICON.pause : FM_ICON.play;
