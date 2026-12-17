@@ -43,6 +43,8 @@ function shape(c) {
     uid: c.user?.userId ?? null,
     time: Number(c.time) || 0,
     reply: c.beReplied?.[0]?.content ? { name: c.beReplied[0].user?.nickname || '', text: String(c.beReplied[0].content) } : null,
+    // How many replies NetEase keeps under it (its 楼层), 0 when the answer doesn't say.
+    replies: Number(c.showFloorComment?.replyCount ?? c.replyCount) || 0,
   };
 }
 
@@ -169,4 +171,53 @@ export function removeComment(lists, cid) {
     n++;
   }
   return n;
+}
+
+/** Replies to one comment are fetched this many at a time. */
+export const FLOOR_PAGE = 20;
+
+/**
+ * The API path for a page of replies to comment `parentId` under a song. `time` is the
+ * cursor NetEase hands back with each page (-1 for the first).
+ */
+export function floorPath(songId, parentId, time = -1) {
+  return `/comment/floor?parentCommentId=${encodeURIComponent(parentId)}&id=${encodeURIComponent(songId)}&type=0&limit=${FLOOR_PAGE}&time=${encodeURIComponent(time)}`;
+}
+
+/** An empty list of replies to `parentId`, filled by addFloorPage. */
+export function newFloor(parentId) {
+  return { parent: String(parentId), items: [], seen: new Set(), more: false, time: -1, total: 0, loaded: false };
+}
+
+/**
+ * Adds a /comment/floor answer to a list of replies, skipping ones already in it. A reply
+ * aimed at the comment the replies are under loses its quote (it would only repeat that
+ * comment); a reply to another reply keeps it. Returns how many were new.
+ */
+export function addFloorPage(floor, body) {
+  const d = body?.data || body || {};
+  let added = 0, last = null;
+  for (const raw of d.comments || []) {
+    const c = shape(raw);
+    if (!c) continue;
+    last = c;
+    const to = raw.beReplied?.[0];
+    if (to && (to.beRepliedCommentId == null || String(to.beRepliedCommentId) === floor.parent)) c.reply = null;
+    c.floorOf = floor.parent;
+    const key = String(c.id);
+    if (floor.seen.has(key)) continue;
+    floor.seen.add(key); floor.items.push(c); added++;
+  }
+  floor.loaded = true;
+  floor.total = Number(d.totalCount) || Math.max(floor.total, floor.items.length);
+  const cursor = d.time ?? last?.time;
+  if (cursor != null && cursor !== -1) floor.time = cursor;
+  floor.more = added > 0 && !!d.hasMore;
+  return added;
+}
+
+/** The label of the button that shows or hides a comment's replies. */
+export function floorLabel(count, open) {
+  if (open) return '收起回复';
+  return count > 0 ? `${shortCount(count)} 条回复` : '查看回复';
 }

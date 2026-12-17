@@ -124,3 +124,55 @@ test('postedComment fills in what the answer leaves out; removeComment drops it 
   assert.deepEqual(hot.items, [{ cid: 1 }]);
   assert.equal(recent.seen.has('77'), false);
 });
+
+import { floorPath, newFloor, addFloorPage, floorLabel, commentLists } from '../app/comments.js';
+
+test('a comment carries how many replies it has', () => {
+  const s = commentLists({ hotComments: [{ commentId: 1, content: 'a', showFloorComment: { replyCount: 12 } }], comments: [{ commentId: 2, content: 'b' }] });
+  assert.equal(s.hot.items[0].replies, 12);
+  assert.equal(s.recent.items[0].replies, 0);
+});
+
+test('floorPath asks for one comment’s replies after a cursor', () => {
+  assert.equal(floorPath(33, 7), '/comment/floor?parentCommentId=7&id=33&type=0&limit=20&time=-1');
+  assert.equal(floorPath(33, 7, 1700000000000), '/comment/floor?parentCommentId=7&id=33&type=0&limit=20&time=1700000000000');
+});
+
+test('addFloorPage adds replies once, keeps the cursor and drops quotes of the parent', () => {
+  const f = newFloor(7);
+  const page = {
+    code: 200,
+    data: {
+      totalCount: 3, hasMore: true, time: 500,
+      comments: [
+        { commentId: 71, content: '同感', time: 900, beReplied: [{ beRepliedCommentId: 7, content: '原评论', user: { nickname: '楼主' } }] },
+        { commentId: 72, content: '你说得对', time: 800, beReplied: [{ beRepliedCommentId: 71, content: '同感', user: { nickname: '听众' } }] },
+      ],
+    },
+  };
+  assert.equal(addFloorPage(f, page), 2);
+  assert.deepEqual(f.items.map(c => [c.cid, c.reply, c.floorOf]), [[71, null, '7'], [72, { name: '听众', text: '同感' }, '7']]);
+  assert.equal(f.time, 500);
+  assert.equal(f.total, 3);
+  assert.equal(f.more, true);
+  // The same page again adds nothing and stops asking.
+  assert.equal(addFloorPage(f, page), 0);
+  assert.equal(f.more, false);
+});
+
+test('addFloorPage falls back to the last reply’s time and an empty answer', () => {
+  const f = newFloor(9);
+  addFloorPage(f, { data: { comments: [{ commentId: 1, content: 'x', time: 42 }], hasMore: false } });
+  assert.equal(f.time, 42);
+  assert.equal(f.total, 1);
+  const g = newFloor(9);
+  assert.equal(addFloorPage(g, { code: 200 }), 0);
+  assert.deepEqual([g.loaded, g.more, g.items.length], [true, false, 0]);
+});
+
+test('floorLabel', () => {
+  assert.equal(floorLabel(12, false), '12 条回复');
+  assert.equal(floorLabel(23456, false), '2.3万 条回复');
+  assert.equal(floorLabel(0, false), '查看回复');
+  assert.equal(floorLabel(12, true), '收起回复');
+});
