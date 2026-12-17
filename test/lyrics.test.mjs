@@ -181,3 +181,9 @@ test('a word sung for a while is marked so it can glow (held words come from wor
   const { lines } = buildLyrics({ yrc: '[1000,3000](1000,300,0)a(1300,1500,0)b(2800,200,0)c' });
   assert.deepEqual(lines[0].words.map(w => +(w.end - w.time).toFixed(2)), [0.3, 1.5, 0.2]);
 });
+
+test('parseLRC: [offset:] moves every line (positive = sooner), never before 0:00', () => {
+  assert.deepEqual(parseLRC('[offset:500]\n[00:10.00]早一点\n[00:00.20]开头').map(l => l.time), [0, 9.5]);
+  assert.deepEqual(parseLRC('[offset:-250]\n[00:10.00]晚一点').map(l => l.time), [10.25]);
+  assert.deepEqual(parseLRC('[ti:歌名]\n[offset: +1000 ]\n[00:03.00]行').map(l => l.time), [2]);
+});
