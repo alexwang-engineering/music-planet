@@ -1374,6 +1374,15 @@
   .queue-header .queue-actions { display: flex; align-items: center; gap: 8px; }
   #queue-left { padding: 6px 16px 5px; font-size: 11px; color: rgba(255,255,255,0.45); border-bottom: 1px solid rgba(255,255,255,0.05); font-variant-numeric: tabular-nums; flex-shrink: 0; }
   #queue-left.hidden { display: none; }
+  #queue-source { padding: 6px 16px 0; font-size: 11.5px; color: rgba(255,255,255,0.45); display: flex; align-items: center; gap: 4px; min-width: 0; flex-shrink: 0; }
+  #queue-source.hidden { display: none; }
+  #queue-source .qs-label { flex: none; }
+  #queue-source .qs-name { color: rgba(255,255,255,0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #queue-source .qs-open { display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; padding: 2px 6px; margin-left: -2px; border: 0; border-radius: 6px; background: none;
+    color: rgba(255,255,255,0.78); font: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #queue-source .qs-open:hover { background: rgba(255,255,255,0.08); color: #fff; }
+  #queue-source .qs-open:focus-visible { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 1px; }
+  #queue-source .qs-open svg { flex: none; opacity: 0.6; }
   #queue-find-box { margin: 8px 12px 4px; flex-shrink: 0; height: 30px; }
   #queue-find-box.hidden { display: none; }
   .queue-none { padding: 22px 16px; color: rgba(255,255,255,0.4); font-size: 12px; text-align: center; }
@@ -3076,6 +3085,7 @@
       <button id="queue-close" aria-label="关闭播放队列">×</button>
     </span>
   </div>
+  <div id="queue-source" class="hidden"></div>
   <div id="queue-left" class="hidden"></div>
   <label id="queue-find-box" class="pl-filter hidden"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="text" id="queue-find" placeholder="在队列里找歌" aria-label="在队列里找歌" aria-controls="queue-list" autocomplete="off" spellcheck="false"></label>
   <div id="queue-list"></div>
@@ -3186,7 +3196,7 @@ import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName
 import { toggleSelected, selectRange, selectedSongs, pruneSelected, selectionLabel } from './song-select.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue, dedupeQueue, duplicateCount } from './queue-ops.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists } from './playlists.js';
+import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, sourceOf } from './playlists.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast, sleepGain, SLEEP_FADE, SLEEP_FADE_SONG } from './sleep-timer.js';
 import { ShuffleOrder } from './shuffle.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
@@ -6907,7 +6917,20 @@ function setFm(on) {
 // Play a song from a browse view: the whole view becomes the new queue,
 // then we start at the clicked index (matches how clicking a track in any
 // player plays through that list).
-function playFromBrowse(songsArray, idx) {
+// Where the queue came from (「来自 歌单「…」」 in the queue panel): { label, page } or null.
+let playSource = null;
+// The open page, when the songs being played are from it (all of them, in any order).
+function viewSourceFor(songs) {
+  if (plView.id == null || !songs.length) return null;
+  const ids = new Set(plView.all.map(s => String(s.id)));
+  return songs.every(s => ids.has(String(s.id))) ? sourceOf(plView) : null;
+}
+function setPlaySource(src) {
+  playSource = src || null;
+  if (_queueOpen) renderQueueSource();
+}
+function playFromBrowse(songsArray, idx, source = viewSourceFor(songsArray)) {
+  setPlaySource(source);
   setFm(false);
   // Grey (无版权) songs stay out of the queue, as in NetEase's own 播放全部, so playing on
   // does not stall on songs that cannot play. One you picked yourself is still tried.
@@ -6927,6 +6950,7 @@ function playFromBrowse(songsArray, idx) {
 // disturbing playback. If the queue is empty, it just starts playing.
 function enqueueNext(song) {
   if (!state.playlist.length || state.currentIndex < 0) {
+    setPlaySource(null);
     state.playlist = [song];
     state.currentIndex = -1;
     shuffleOrder.reset();
@@ -9658,6 +9682,7 @@ function saveResume() {
       time: playing?.local ? 0 : Math.floor(audio.currentTime),
       paused: audio.paused || undefined,
       fm: fm.on || undefined,
+      source: playSource || undefined,
     }));
   } catch (_) { /* quota exceeded — skip this save */ }
 }
@@ -9700,6 +9725,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
     state.playlist = rQueue;
     shuffleOrder.reset();
     if (resume.fm && !DEMO) setFm(true);   // FM carries on where it left off
+    if (resume.source?.label) playSource = { label: String(resume.source.label), page: resume.source.page || null };
     const rIdx = Math.min(Math.max(resume.idx ?? 0, 0), rQueue.length - 1);
     const t = resume.time || 0;
     // Paused when the app was closed: reopen paused, as NetEase's own app does.
@@ -9933,6 +9959,7 @@ function renderQueue() {
   // 存为歌单 needs a NetEase login (the demo has none) and a song with a NetEase id.
   document.getElementById('queue-save').classList.toggle('hidden', DEMO || !sessionCookie || userUid == null || !queueBatches(state.playlist).ids.length);
   updateQueueLeft();
+  renderQueueSource();
   // A long queue gets a find box (from QUEUE_FIND_FROM songs); a short one doesn't need it.
   const findBox = document.getElementById('queue-find-box');
   // (Once a find is under way it stays, even if removing songs takes the queue under that.)
@@ -10171,6 +10198,32 @@ function updateQueueLeft() {
   const text = queueLeftLabel(secs);
   el.textContent = text;
   el.classList.toggle('hidden', !text);
+}
+// 「来自 歌单「深夜开车」」 under the queue's title; pressing it opens that list again.
+function renderQueueSource() {
+  const el = document.getElementById('queue-source');
+  const src = state.playlist.length ? playSource : null;
+  el.classList.toggle('hidden', !src);
+  if (!src) { el.replaceChildren(); return; }
+  if (!src.page) { el.innerHTML = `<span class="qs-label">来自</span> <span class="qs-name">${escHtml(src.label)}</span>`; return; }
+  el.innerHTML = `<span class="qs-label">来自</span> <button type="button" class="qs-open" title="打开${escHtml(src.label)}">${escHtml(src.label)}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`;
+  el.querySelector('.qs-open').addEventListener('click', () => openSource(src.page));
+}
+function openSource(page) {
+  toggleQueue(false);
+  if (page.fm) { showTab('discover'); return; }
+  const id = String(page.id);
+  if (id === 'daily') {
+    showTab('discover');
+    if (plView.id !== 'daily') { renderDiscover(); document.querySelector('#discover-wrap .daily-row .row-open')?.click(); }
+    return;
+  }
+  if (id.startsWith('album-')) { openAlbum(Number(id.slice(6)), page.name); return; }
+  if (id.startsWith('artist-')) { openArtist(Number(id.slice(7)), page.name); return; }
+  const host = page.host === 'discover' || page.host === 'search' ? page.host : 'mylist';
+  showTab(host);
+  if (String(plView.id) === id && plView.host === host) { locatePlayingInPlaylist(true); return; }
+  loadPlaylistTracks(Number(id), page.name, { host, ...(host === 'mylist' ? {} : { store: false }) });
 }
 const QUEUE_FIND_FROM = 20;
 let _queueQuery = '';
@@ -11150,7 +11203,7 @@ function renderHistory() {
   wrap.querySelectorAll('.song-item[data-hist-idx]').forEach(el => {
     // Playing from history makes the whole history list the queue.
     const idx = parseInt(el.dataset.histIdx);
-    bindSongItem(el, shown[idx], () => playFromBrowse(shown, idx));
+    bindSongItem(el, shown[idx], () => playFromBrowse(shown, idx, { label: '最近播放', page: null }));
   });
   bindHistoryClear(wrap.querySelector('.hist-clear'));
   appendRecsBelowHistory();
@@ -11362,7 +11415,7 @@ async function startHeartbeat(pid) {
     }
     if (songs.length < 2) throw new Error('empty');
     initAudio();
-    playFromBrowse(songs.map(slimSong), 0);
+    playFromBrowse(songs.map(slimSong), 0, { label: '心动模式', page: sourceOf(plView)?.page || null });
     showToast('心动模式 · 从你喜欢的歌出发，混入相似的新歌');
   } catch (e) {
     // Still play something from the liked songs rather than nothing.
@@ -12022,6 +12075,7 @@ async function startFm() {
     if (!songs.length) { showToast('私人 FM 暂时没有歌，稍后再试'); return; }
     state.playlist = songs;
     state.currentIndex = -1;
+    setPlaySource({ label: '私人 FM', page: { fm: true } });
     setFm(true);
     playIndex(0);
     showToast(`私人 FM · ${fmMode(fmModeId).label}：${fmMode(fmModeId).note}`);
