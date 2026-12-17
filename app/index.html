@@ -2520,6 +2520,14 @@
   .record-tile { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff;
     background: linear-gradient(135deg, var(--accent, #7c6cff), var(--accent2, #3fb8ff)); }
   .my-playlist-item.cloud-row[hidden] { display: none; }
+  /* 云盘 / 听歌排行 / 收藏与关注 as small tiles, three to a row */
+  .my-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; margin: 2px 0 8px; }
+  .my-shortcuts .section-label { display: none; }
+  .my-shortcuts .my-playlist-item { flex-direction: column; gap: 7px; padding: 10px 4px 9px; margin: 0; min-width: 0; text-align: center; }
+  .my-shortcuts .my-playlist-item .pl-icon { width: 42px; height: 42px; }
+  .my-shortcuts .pl-info { width: 100%; min-width: 0; }
+  .my-shortcuts .pl-name { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .my-shortcuts .pl-count { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cloud-tile { background: linear-gradient(135deg, #3b82f6, #22d3ee); }
   .pl-icon:has(.record-tile), .pl-cover:has(.record-tile) { overflow: hidden; }
   /* Three buttons and the sort label fit the sheet's width (the sort label used to run past its edge). */
@@ -7089,12 +7097,27 @@ const SONG_ROW = '.song-item[role="button"]:not(.skeleton), .my-playlist-item[ro
 const songListOf = el => el.closest('#pl-rows, #playlist-wrap, #discover-wrap, #mylist-wrap') || el.parentElement;
 function moveInSongList(el, e) {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
-  const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+  // The tiles at the top of 我的歌单 are a grid: ←/→ along a row, ↑/↓ a row up or down.
+  const grid = el.closest('.my-shortcuts');
+  const side = grid ? { ArrowRight: 1, ArrowLeft: -1 }[e.key] : 0;
+  const step = side || { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
   if (!step && e.key !== 'Home' && e.key !== 'End') return false;
   const rows = [...songListOf(el).querySelectorAll(SONG_ROW)].filter(r => r.offsetParent);
   const i = rows.indexOf(el);
   if (i < 0) return false;
-  const to = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, i + step));
+  let to = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, i + step));
+  if (grid && (side || e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    const tiles = rows.filter(r => grid.contains(r)), k = tiles.indexOf(el), first = rows.indexOf(tiles[0]);
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    if (side) to = first + Math.max(0, Math.min(tiles.length - 1, k + side));
+    else {
+      const t = k + (e.key === 'ArrowDown' ? cols : -cols);
+      const lastRow = Math.floor(k / cols) === Math.floor((tiles.length - 1) / cols);
+      to = t < 0 ? Math.max(0, first - 1)
+        : t < tiles.length ? first + t
+        : lastRow ? Math.min(rows.length - 1, first + tiles.length) : first + tiles.length - 1;
+    }
+  }
   rows[to].focus();
   rows[to].scrollIntoView({ block: 'nearest' });
   return true;
@@ -12111,7 +12134,14 @@ function renderPlaylistList() {
     return div;
   };
   if (lastPl) wrap.appendChild(row(lastPl, true));
-  if (userUid) { appendCloudRow(wrap); appendRecordRows(wrap); appendFollowRows(wrap); }
+  // 云盘, 听歌排行, 收藏与关注: six small tiles in two rows, so your own playlists start
+  // right under them instead of below the fold.
+  if (userUid) {
+    const tiles = document.createElement('div');
+    tiles.className = 'my-shortcuts';
+    wrap.appendChild(tiles);
+    appendCloudRow(tiles); appendRecordRows(tiles); appendFollowRows(tiles);
+  }
   // A long library gets a box to find a playlist by name; the groups below redraw as
   // you type, so the box keeps focus (and its text across refreshes).
   const groups = document.createElement('div');
@@ -12217,7 +12247,8 @@ function appendCloudRow(wrap) {
     div.hidden = _cloud.count === 0;
     div.innerHTML = `
       <div class="pl-icon"><div class="record-tile cloud-tile">${CLOUD_ICON}</div></div>
-      <div class="pl-info"><div class="pl-name">我的云盘</div><div class="pl-count">${_cloud.count ? `${_cloud.count} 首 · ` : ''}你上传的歌</div></div>`;
+      <div class="pl-info"><div class="pl-name">我的云盘</div><div class="pl-count">${_cloud.count ? `${_cloud.count} 首` : '你上传的歌'}</div></div>`;
+    div.title = '我的云盘：你上传到网易云的歌';
   };
   draw();
   div.addEventListener('click', openCloud);
@@ -12372,7 +12403,8 @@ function appendRecordRows(wrap) {
     div.setAttribute('role', 'button'); div.tabIndex = 0;
     div.innerHTML = `
       <div class="pl-icon"><div class="record-tile">${RECORD_ICON}</div></div>
-      <div class="pl-info"><div class="pl-name">${r.week ? '最近一周' : '所有时间'}</div><div class="pl-count">${r.sub}</div></div>`;
+      <div class="pl-info"><div class="pl-name">${r.week ? '最近一周' : '所有时间'}</div><div class="pl-count">听歌排行</div></div>`;
+    div.title = `听歌排行 · ${r.week ? '最近一周' : '所有时间'}：${r.sub}`;
     div.addEventListener('click', () => openRecord(r));
     div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); openRecord(r); } });
     wrap.appendChild(div);
