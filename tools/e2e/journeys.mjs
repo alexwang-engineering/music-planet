@@ -53,7 +53,9 @@ async function step(name, fn) {
     console.log(`✗ ${name}\n    ${String(e.message).split('\n')[0]}\n    player: ${JSON.stringify(seen)}`)
   }
 }
-const text = sel => page.locator(sel).first().innerText()
+// textContent, not innerText: a list that is still fading in (visibility: hidden for a
+// frame or two) has no innerText yet, and a slow runner read '' for a song's name.
+const text = async sel => (await page.locator(sel).first().textContent()) ?? ''
 const until = (fn, arg) => page.waitForFunction(fn, arg)
 // A click from the page itself: Playwright's own click waits while a notice covers the dock.
 const press = sel => page.locator(sel).first().evaluate(el => el.click())
@@ -76,7 +78,8 @@ let picked = ''
 await step('A playlist opens and a song plays from it', async () => {
   await page.evaluate(() => [...document.querySelectorAll('#mylist-wrap .my-playlist-item')].find(r => r.textContent.includes('深夜开车')).click())
   await until(() => document.querySelectorAll('#pl-rows .song-item').length === 20)
-  picked = (await page.locator('#pl-rows .song-item').nth(2).locator('.song-name').innerText()).trim()
+  picked = ((await page.locator('#pl-rows .song-item').nth(2).locator('.song-name').textContent()) ?? '').trim()
+  if (!picked) throw new Error('the third row has no song name')
   await press('#pl-rows .song-item:nth-child(3)')
   await until(name => document.getElementById('bar-title')?.textContent.trim() === name, picked)
   const queue = await queueNames()
@@ -89,7 +92,7 @@ await step('Lyrics follow the song', async () => {
 
 await step('下一首播放 from the song menu puts the song next', async () => {
   const row = page.locator('#pl-rows .song-item').nth(7)
-  const name = (await row.locator('.song-name').innerText()).trim()
+  const name = ((await row.locator('.song-name').textContent()) ?? '').trim()
   await row.evaluate(el => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 40, clientY: r.top + 10 })) })
   await until(() => !document.getElementById('ctx-menu').classList.contains('hidden'))
   await page.locator('#ctx-menu .ctx-item', { hasText: '下一首播放' }).first().evaluate(el => el.click())
