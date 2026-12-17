@@ -655,6 +655,10 @@
   }
   .lyric-line.active .lyric-trans { color: rgba(255,255,255,0.7); }
   /* Pronunciation (romaji etc.) from NetEase, under the original line. R toggles it. */
+  .episode-notes { max-width: 34em; margin: 12vh auto 0; padding: 0 12px; max-height: 60vh; overflow-y: auto; color: rgba(255,255,255,0.72); font-size: 14px; line-height: 1.75; outline: none; }
+  .episode-notes:focus-visible { box-shadow: 0 0 0 2px rgba(255,255,255,0.35); border-radius: 8px; }
+  .episode-notes-title { font-size: 12px; letter-spacing: 0.08em; color: rgba(255,255,255,0.42); margin-bottom: 10px; }
+  .episode-notes-body { white-space: pre-wrap; overflow-wrap: anywhere; }
   .lyric-roma { display: block; font-size: calc(11px * var(--lyr-scale, 1)); line-height: 1.35; margin-top: 2px; color: rgba(255,255,255,0.3); letter-spacing: 0.02em; font-weight: 500; }
   .lyric-line.active .lyric-roma { color: rgba(255,255,255,0.62); }
   body.no-roma .lyric-roma { display: none; }
@@ -6522,6 +6526,24 @@ function tickLyrics() {
 
 // `empty` is what to say when there are no lines: '' while they are still loading
 // (so "暂无歌词" never flashes up on every song change), or the reason there are none.
+// A podcast episode has no lyrics: its notes (节目简介) fill the lyric panel instead,
+// as plain text that scrolls.
+function renderEpisodeNotes(song) {
+  renderLyrics([], undefined, undefined, '');
+  const wrap = document.getElementById('lyrics-wrap');
+  const box = document.createElement('section');
+  box.className = 'episode-notes';
+  box.setAttribute('aria-label', '节目简介');
+  box.tabIndex = 0;   // long notes scroll from the keyboard too
+  const h = document.createElement('div');
+  h.className = 'episode-notes-title';
+  h.textContent = '节目简介';
+  const body = document.createElement('div');
+  body.className = 'episode-notes-body';
+  body.textContent = song.desc;
+  box.append(h, body);
+  wrap.appendChild(box);
+}
 function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = '暂无歌词', credits = [], retry = null) {
   const wrap = document.getElementById('lyrics-wrap');
   lyricView.els = []; lyricView.wordEls = []; lyricView.interludes = [];
@@ -8525,6 +8547,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       const { lines, pure, credits } = buildLyrics(lyricStr);
       state.lyrics = lines;
       state.currentLyricIndex = -1;
+      if (!lines.length && song.desc) { renderEpisodeNotes(song); return; }
       renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')),
         pure ? '纯音乐，请欣赏' : '暂无歌词', credits);
     } : () => {
