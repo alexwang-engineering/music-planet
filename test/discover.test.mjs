@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes } from '../app/discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, newSongs } from '../app/discover.js';
 
 test('normaliseSong reads the old FM format and the current one alike', () => {
   const fm = normaliseSong({ id: 1, name: 'a', artists: [{ id: 9, name: 'X' }], album: { name: 'Al', picUrl: 'p' }, duration: 1000 });
@@ -123,4 +123,16 @@ test('applyPendingLikes keeps offline hearts over the account list until they ar
   // An offline like of a song that already had a local entry keeps its details.
   assert.equal(applyPendingLikes({ 5: { id: 5, name: 'x', remote: true } }, { 5: true })[5].name, 'x');
   assert.deepEqual(applyPendingLikes(null, null), {});
+});
+
+test('newSongs: old-format /top/song entries, each once, at most 100', () => {
+  const raw = { code: 200, data: [
+    { id: 1, name: '新歌', duration: 200000, artists: [{ id: 9, name: '歌手' }], album: { id: 5, name: '专辑', picUrl: 'http://p/5.jpg' } },
+    { id: 1, name: '新歌' }, null, { name: 'no id' }, { id: 2, name: 'b', ar: [], al: {} },
+  ] };
+  const out = newSongs(raw);
+  assert.deepEqual(out.map(s => s.id), [1, 2]);
+  assert.deepEqual(out[0], { id: 1, name: '新歌', dt: 200000, fee: 0, ar: [{ id: 9, name: '歌手' }], al: { id: 5, name: '专辑', picUrl: 'http://p/5.jpg' } });
+  assert.equal(newSongs({ data: Array.from({ length: 130 }, (_, i) => ({ id: i + 1 })) }).length, 100);
+  assert.deepEqual(newSongs({}), []);
 });

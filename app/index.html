@@ -2478,6 +2478,8 @@
   .daily-row { background: rgba(255,255,255,0.05); margin: 0 8px 4px; }
   .daily-row .pl-icon { overflow: hidden; }
   .daily-row .daily-play { margin-left: auto; }
+  .new-tile { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; color: #fff;
+    background: linear-gradient(135deg, var(--accent, #ff5a12), color-mix(in srgb, var(--accent, #ff5a12) 45%, #6b3cff)); }
   .record-tile { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff;
     background: linear-gradient(135deg, var(--accent, #7c6cff), var(--accent2, #3fb8ff)); }
   .my-playlist-item.cloud-row[hidden] { display: none; }
@@ -3103,7 +3105,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, newSongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { remoteRecent, mergeHistory, deviceLabel } from './history.js';
@@ -11882,6 +11884,23 @@ function renderDiscover() {
     <button type="button" class="pl-round daily-play" aria-label="播放每日推荐" title="播放每日推荐">${PL_ICON.play}</button>`;
   daily.addEventListener('click', (e) => openDaily(!!e.target.closest('.daily-play')));
   wrap.appendChild(daily);
+
+  // 新歌速递: NetEase's newest releases (all regions), opened like 每日推荐; kept for the day.
+  const newHtml = '<div class="new-tile" aria-hidden="true">NEW</div>';
+  const openNew = (playNow) => loadPlaylistTracks('newsongs', '新歌速递', {
+    host: 'discover', stamp: `new:${dayStamp()}`, coverHtml: newHtml, info: { trackCount: 100 },
+    load: async () => newSongs(await api(`/top/song?type=0`, { timeout: 15000 })),
+  }).then(() => { if (playNow && plView.id === 'newsongs' && plView.shown.length) playFromBrowse(plView.shown, 0); });
+  const fresh = document.createElement('div');
+  fresh.className = 'my-playlist-item daily-row new-row';
+  fresh.innerHTML = `
+    <button type="button" class="row-open">
+      <div class="pl-icon">${newHtml}</div>
+      <div class="pl-info"><div class="pl-name">新歌速递</div><div class="pl-count">100 首新歌 · 每天更新</div></div>
+    </button>
+    <button type="button" class="pl-round daily-play" aria-label="播放新歌速递" title="播放新歌速递">${PL_ICON.play}</button>`;
+  fresh.addEventListener('click', (e) => openNew(!!e.target.closest('.daily-play')));
+  wrap.appendChild(fresh);
 
   // 推荐歌单
   const label = document.createElement('div');
