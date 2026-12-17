@@ -2586,6 +2586,7 @@
   #comments-panel .queue-header span { text-transform: none; letter-spacing: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #comments-close { background: none; border: none; color: var(--ink-3); font-size: 20px; cursor: pointer; line-height: 1; padding: 0 2px; }
   #comments-close:hover { color: var(--ink-1); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
   #comments-list { overflow-y: auto; flex: 1; padding: 4px 6px 10px; }
   #comments-list:focus-visible { outline: 2px solid var(--accent2, #b070ff); outline-offset: -2px; border-radius: 8px; }
   #comments-list::-webkit-scrollbar { width: 8px; }
@@ -3092,6 +3093,7 @@
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="sr-now" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <script>
   // Song title and artist in the dock change softly instead of snapping.
   for (const id of ['bar-title', 'bar-artist']) {
@@ -8381,6 +8383,16 @@ function deckMetadata(el) {
   });
 }
 
+// Screen readers hear which song is now playing, also when one song runs into the next
+// by itself. Said once things settle, so skipping through five songs says only the last.
+let _announceTimer = 0;
+function announceSong(name, artist) {
+  clearTimeout(_announceTimer);
+  _announceTimer = setTimeout(() => {
+    const el = document.getElementById('sr-now');
+    if (el) el.textContent = `正在播放：${name || '未知歌曲'}${artist ? `，${artist}` : ''}`;
+  }, 700);
+}
 async function playIndex(idx, _skipCount = 0, opts = {}) {
   if (idx < 0 || idx >= state.playlist.length) return;
   releaseOfflineHold();
@@ -8411,6 +8423,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   if (rightTitle) rightTitle.textContent = song.name || '';
   if (rightArtist) rightArtist.textContent = artistStr;
   document.title = `${song.name || ''} · ${artistStr} — Nebula`;
+  if (!opts.paused) announceSong(song.name, artistStr);
   let artUrl = song.al?.picUrl || song.album?.picUrl || '';
   if (artUrl) showSongArt(artUrl);
   setMediaSession(song, artistStr, song.al?.name, artUrl);

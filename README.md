@@ -221,7 +221,9 @@ unit-tested in `test/audio-analysis.test.mjs`.
   mentions `F` and `?`. If the music service isn't reachable the list says so
   and retries, then offers a 重试 button. A badge next to the time shows the
   quality you actually got (极高 / 标准 / 普通 / 试听). Icon buttons have
-  accessible names for VoiceOver.
+  accessible names for VoiceOver, and VoiceOver says which song is playing
+  when it changes (also when one song runs into the next; skipping fast says
+  only the last).
 
   ![Tuner, shortcuts and connection state](docs/media/ux-tuner-shortcuts-service.png)
 - **Calm motion.** One rule: only the kick and bass move the orb. It turns
