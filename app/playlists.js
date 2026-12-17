@@ -50,6 +50,7 @@ export const SORTS = [
   { id: 'reverse', label: '倒序' },
   { id: 'name', label: '按歌名' },
   { id: 'artist', label: '按歌手' },
+  { id: 'album', label: '按专辑' },
   { id: 'duration', label: '按时长' },
 ];
 
@@ -62,6 +63,9 @@ export function sortSongs(songs, mode) {
     case 'name': return songs.slice().sort((a, b) => cmp(a.name, b.name));
     case 'artist': return songs.slice().sort((a, b) => cmp(artist(a), artist(b)) || cmp(a.name, b.name));
     case 'duration': return songs.slice().sort((a, b) => (a.dt || 0) - (b.dt || 0));
+    // An album's songs together and in track order; songs with no album last.
+    case 'album': return songs.slice().sort((a, b) => (!a.al?.name - !b.al?.name) || cmp(a.al?.name || '', b.al?.name || '')
+      || cmp(a.cd || '', b.cd || '') || (a.no || 0) - (b.no || 0) || cmp(a.name, b.name));
     default: return songs;
   }
 }
