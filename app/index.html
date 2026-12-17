@@ -2101,6 +2101,10 @@
 
   /* ── 我的歌单: playlist browser ─────────────────────────────────── */
   .pl-note { padding: 18px 16px; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); }
+  #pl-play[aria-disabled="true"], #pl-shuffle[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+  .pl-search-all { display: block; margin: 2px 16px 0; max-width: calc(100% - 32px); padding: 7px 14px; border-radius: 999px; font: inherit; font-size: 12.5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl-search-all:hover { background: rgba(255,255,255,0.12); }
+  .pl-search-all:focus-visible { outline: 2px solid rgba(255,255,255,0.4); outline-offset: 1px; }
   .my-playlist-item { display: flex; align-items: center; gap: 12px; padding: 8px; margin: 1px 0; border-radius: 12px; cursor: pointer; transition: background 0.16s; }
   .my-playlist-item:hover { background: rgba(255,255,255,0.07); }
   .my-playlist-item:focus-visible { outline: 2px solid rgba(255,255,255,0.35); outline-offset: -2px; }
@@ -12551,6 +12555,11 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
   plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
   plSel.ids = pruneSelected(plSel.ids, plView.shown);
   plView.reorder = !!reorderTarget();
+  // Nothing to play (an empty list, or a filter that matches nothing): 播放全部 and 随机播放 say so.
+  for (const id of ['pl-play', 'pl-shuffle']) {
+    const b = document.getElementById(id);
+    if (b) { if (plView.shown.length) b.removeAttribute('aria-disabled'); else b.setAttribute('aria-disabled', 'true'); }
+  }
   const meta = document.getElementById('pl-meta');
   const unit = plView.unit || '首';
   if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} ${unit} / 共 ${plView.all.length} ${unit}` : (plView.metaPrefix ? `${plView.metaPrefix} · ` : '') + summarise(plView.all).replace(/^(\d+) 首/, `$1 ${unit}`);
@@ -12561,6 +12570,20 @@ function renderPlaylistRows({ keepScroll = false } = {}) {
     none.className = 'pl-note';
     none.textContent = plView.all.length ? (plView.unit === '期' ? `这个播客里没有和“${plView.query}”匹配的节目。` : `歌单里没有和“${plView.query}”匹配的歌。`) : (plView.empty || '这个歌单还是空的。');
     listEl.appendChild(none);
+    // Not in this list: one press looks for it everywhere instead.
+    if (plView.all.length && plView.query.trim() && plView.unit !== '期' && !DEMO) {
+      const q = plView.query.trim();
+      const everywhere = document.createElement('button');
+      everywhere.type = 'button'; everywhere.className = 'pl-ghost pl-search-all';
+      everywhere.textContent = `在全部歌曲里搜「${q}」`;
+      everywhere.addEventListener('click', () => {
+        const input = document.getElementById('search-input');
+        input.value = q;
+        clearTimeout(searchTimer);
+        performSearch(q);
+      });
+      listEl.appendChild(everywhere);
+    }
     paintSelection();
     return;
   }
