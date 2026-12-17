@@ -88,8 +88,8 @@ test('programSongs: episodes play their mainSong, host as artist, podcast as alb
     { id: 3, name: 'E811', duration: 60000, mainSong: { id: 2002 } },
   ] }, { name: '故事 FM', host: '主播', pic: 'r' });
   assert.deepEqual(songs, [
-    { id: 2001, name: 'E812 一个人的旅行', dt: 1800000, fee: 0, ar: [{ id: undefined, name: '寇爱哲' }], al: { id: undefined, name: '故事 FM', picUrl: 'c1' } },
-    { id: 2002, name: 'E811', dt: 60000, fee: 0, ar: [{ id: undefined, name: '主播' }], al: { id: undefined, name: '故事 FM', picUrl: 'r' } },
+    { id: 2001, dj: true, name: 'E812 一个人的旅行', dt: 1800000, fee: 0, ar: [{ id: undefined, name: '寇爱哲' }], al: { id: undefined, name: '故事 FM', picUrl: 'c1' } },
+    { id: 2002, dj: true, name: 'E811', dt: 60000, fee: 0, ar: [{ id: undefined, name: '主播' }], al: { id: undefined, name: '故事 FM', picUrl: 'r' } },
   ]);
   assert.deepEqual(programSongs(null), []);
 });
