@@ -10556,6 +10556,7 @@ function toggleQueue(show) {
   document.getElementById('queue-panel').classList.toggle('hidden', !_queueOpen);
   document.getElementById('btn-queue').setAttribute('aria-expanded', String(_queueOpen));
   if (_queueOpen) { _queueScrolled = false; renderQueue(); }
+  placeToast();   // a notice showing moves above the queue (and back down)
   clearInterval(_queueLeftTimer);
   if (_queueOpen) _queueLeftTimer = setInterval(updateQueueLeft, 20000);
 }
@@ -11608,9 +11609,19 @@ function escHtml(str) {
 }
 
 let toastTimer = null;
+// A notice never covers the open queue: it sits just above it. (Its own bottom, its
+// height, not the on-screen box: that one is still sliding in.)
+function placeToast() {
+  const t = document.getElementById('toast'), q = document.getElementById('queue-panel');
+  if (!q || q.classList.contains('hidden')) { t.style.bottom = ''; return; }
+  const qTop = innerHeight - parseFloat(getComputedStyle(q).bottom) - q.offsetHeight;
+  t.style.bottom = `${Math.round(innerHeight - qTop + 12)}px`;
+}
+
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
+  placeToast();
   t.classList.remove('has-action');
   t.classList.add('show');
   clearTimeout(toastTimer);
@@ -11632,6 +11643,7 @@ function showToastAction(msg, label, fn, { ms = 6000 } = {}) {
   b.type = 'button'; b.className = 'toast-action'; b.textContent = label;
   b.addEventListener('click', () => { t.classList.remove('show', 'has-action'); clearTimeout(toastTimer); fn(); });
   t.replaceChildren(document.createTextNode(msg), b);
+  placeToast();
   t.classList.add('show', 'has-action');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show', 'has-action'), ms);
