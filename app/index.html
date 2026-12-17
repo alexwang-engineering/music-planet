@@ -3063,6 +3063,13 @@
 window.addEventListener('keydown', (e) => {
   if (e.isComposing || e.keyCode === 229) e.stopImmediatePropagation();
 }, true);
+// The same for the text: while composing, the box holds the raw letters
+// ("zhou"), so searches and filters wait until the candidate is committed,
+// then see one input event with the real text.
+window.addEventListener('input', (e) => { if (e.isComposing) e.stopImmediatePropagation(); }, true);
+window.addEventListener('compositionend', (e) => {
+  e.target.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
 // ===================================================================
 // THREE.JS IMPORTS
 // ===================================================================
