@@ -2535,7 +2535,7 @@
   .simi-artists .rec-cover, .simi-artists .rec-cover img { border-radius: 50%; }
   .rec-grid.simi-artists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
   .simi-artists .rec-name { text-align: center; font-size: 12px; }
-  .album-meta { margin-top: 2px; font-size: 11px; color: var(--ink-3); }
+  .album-meta { margin-top: 2px; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .follow-tile { background: linear-gradient(135deg, #f472b6, #a855f7); }
   .song-item.lyric-hit { height: auto; min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
   .lyric-hit .song-info { min-width: 0; }
@@ -9961,7 +9961,7 @@ _progressWrap.addEventListener('mouseleave', () => {
 
 // A name cut short with … shows in full on hover. Only cut text gets a tooltip, and it is
 // worked out when the pointer arrives, so lists and the bar need nothing at draw time.
-const CLIPPED = '.song-name, .song-artist, .q-name, .q-artist, #bar-title, #bar-artist, .pl-name, .pl-title, .rec-name, .ctx-label';
+const CLIPPED = '.song-name, .song-artist, .q-name, .q-artist, #bar-title, #bar-artist, .pl-name, .pl-title, .pl-sub, .rec-name, .album-meta, .cm-name, .ctx-label';
 document.addEventListener('mouseover', (e) => {
   const el = e.target.closest?.(CLIPPED);
   if (!el) return;
