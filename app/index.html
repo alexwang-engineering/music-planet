@@ -7388,6 +7388,7 @@ function showCollectMenu() {
     { act: 'collect-new', icon: 'addqueue', label: '新建歌单…' }], '收藏到歌单');
   placeContextMenu(left, top);
   (keyboard ? ctxItems()[2] || ctxItems()[0] : null)?.focus();
+}
 // 排序: a menu of the orders (the one in use ticked), from the button over the list.
 function showSortMenu(button, { fromKeyboard = false } = {}) {
   ctx.song = null; ctx.playlist = null; ctx.queue = null; ctx.returnTo = button;
@@ -7408,7 +7409,6 @@ function setPlaylistSort(id) {
   btn.querySelector('span').textContent = o.label;
   btn.setAttribute('aria-label', `${o.label}，排序方式`);   // name starts with what it shows
   renderPlaylistRows();
-}
 }
 // The ⋯ on a playlist, album or artist page: 重命名… and 删除歌单… for your own playlists,
 // and 复制链接 (the music.163.com page) for any page NetEase has an address for.
@@ -7916,7 +7916,6 @@ async function openSongInfo(song, keyboard = true) {
   renderSongInfo(null, !local);
   el.classList.remove('hidden');
   el.querySelector('.close').focus();
-  if (btn?._item.act === 'pl-sort') { setPlaylistSort(btn._item.id); hideContextMenu({ restoreFocus: true }); return; }
   if (local) return;
   let detail = null;
   try { detail = await cachedOnce(_detailCache, song.id, getSongDetail); }
@@ -8001,6 +8000,7 @@ function toggleLikeFor(song) {
 document.getElementById('ctx-menu').addEventListener('click', (e) => {
   e.stopPropagation();   // the window click below closes the menu; a pick decides itself
   const btn = e.target.closest('.ctx-item');
+  if (btn?._item.act === 'pl-sort') { setPlaylistSort(btn._item.id); hideContextMenu({ restoreFocus: true }); return; }
   if (btn && ctx.bulk) {
     const act = btn._item.act;
     const keyboard = document.getElementById('ctx-menu').contains(document.activeElement) && e.detail === 0;
