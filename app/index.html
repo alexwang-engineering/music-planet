@@ -3194,7 +3194,7 @@ import { outputChoices, sinkFor, hasChoice } from './output-device.js';
 import { followTarget, fetchSublist, followLabels, followResult } from './follows.js';
 import { FramePacer } from './frame-pacer.js';
 import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js';
-import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro, shapeArtistSongs, mergeSongPages } from './search-extras.js';
+import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro, playlistIntro, shapeArtistSongs, mergeSongPages } from './search-extras.js';
 import { songFacts } from './song-info.js';
 import { ownPlaylists, songLink, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName, pageLink } from './song-menu.js';
 import { toggleSelected, selectRange, selectedSongs, pruneSelected, selectionLabel } from './song-select.js';
@@ -11036,7 +11036,7 @@ function showSearchResults() {
         <div class="rec-cover">${pl.picUrl ? `<img src="${escHtml(pl.picUrl)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}
           <span class="rec-count">${PL_ICON.play}${formatPlayCount(pl.playcount)}</span></div>
         <div class="rec-name">${escHtml(pl.name)}</div>`;
-      const open = () => loadPlaylistTracks(pl.id, pl.name, { host: 'search', store: false, info: { coverImgUrl: pl.picUrl, trackCount: pl.trackCount } });
+      const open = () => loadPlaylistTracks(pl.id, pl.name, { host: 'search', store: false, info: { ...pl, coverImgUrl: pl.picUrl } });
       tile.addEventListener('click', open);
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
       row.appendChild(tile);
@@ -11919,6 +11919,8 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   wrap.classList.add('pl-open');
   wrap.scrollTop = 0;
   wrap.appendChild(head);
+  // A NetEase playlist's creator, plays, tags and description, from what its list entry brought.
+  if (/^\d+$/.test(String(playlistId))) showPageIntro(playlistIntro(pl, userUid));
   const rows = document.createElement('div');
   rows.id = 'pl-rows';
   wrap.appendChild(rows);
