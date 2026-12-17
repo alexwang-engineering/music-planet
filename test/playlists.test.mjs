@@ -248,3 +248,15 @@ test('orderResult reads wrapped and plain answers', async () => {
   assert.equal(orderResult({ body: { code: 400, message: '操作太频繁' } }).message, '没能保存新的顺序：操作太频繁');
   assert.equal(orderResult(undefined).ok, false);
 });
+
+test('PlaylistStore.dropOldest: the playlist opened longest ago goes first', () => {
+  const st = new PlaylistStore(fakeStorage());
+  st.set(1, 'a', [{ id: 1, name: 'x' }]);
+  st.set(2, 'b', [{ id: 2, name: 'y' }]);
+  st.get(1);   // 1 is now the most recent
+  assert.equal(st.dropOldest(), true);
+  assert.equal(st.peek(2), null);
+  assert.ok(st.peek(1));
+  assert.equal(st.dropOldest(), true);
+  assert.equal(st.dropOldest(), false);
+});

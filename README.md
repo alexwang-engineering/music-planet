@@ -99,6 +99,7 @@ warning. To update later: `git pull && npm run install:mac`.
 - **排行榜** under the recommended playlists in 为你推荐: NetEase's official charts (飙升榜, 新歌榜, 热歌榜, 原创榜) with each chart's top three and when it was last updated; click (or Enter) to open the whole chart. Play-count badges only show when there is a real count.
 
   ![排行榜 in 为你推荐](docs/media/charts.jpg)
+- **我的歌单 starts with six small tiles**, three to a row: 我的云盘, 听歌排行 (最近一周, 所有时间), 收藏的专辑, 关注的歌手 and 我的播客, so your own playlists begin right under them. From the keyboard ←/→ move along a row and ↑/↓ a row up or down.
 - **听歌排行** at the top of 我的歌单: the songs you played most in the last week or of all time, opened like a playlist (play all, shuffle, search, sort), with how many times you played each. If the ranking is private in NetEase's settings, it says so.
 
   ![听歌排行: the rows in 我的歌单 (left) and all time (right)](docs/media/listening-ranking.jpg)
@@ -111,7 +112,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
 
 - **我的云盘** in 我的歌单: the songs you uploaded to NetEase's cloud drive (often the ones NetEase has no rights to), opened like a playlist. Uploads NetEase couldn't match keep their own tags, or the file name. The row only shows when the drive has songs.
-- **收藏的专辑 and 关注的歌手** in 我的歌单, under 收藏与关注: everything the 收藏 / 关注 pills on album and artist pages follow, as a page of covers. A cover opens the album or the artist, and back returns to the same cover (or the one now in its place, if you just let it go).
+- **收藏的专辑 and 关注的歌手** in 我的歌单 (two of the tiles at the top): everything the 收藏 / 关注 pills on album and artist pages follow, as a page of covers. A cover opens the album or the artist, and back returns to the same cover (or the one now in its place, if you just let it go).
 - **我的播客** in the same section: the podcasts (电台) you subscribed to in NetEase. A podcast opens like a playlist with its episodes, newest first (up to 1000), each marked with when it came out (今天, 昨天, 12月1日), with 订阅 / 已订阅 at the top and a find box for an episode. Search finds podcasts too: a 播客 row of covers above the songs, opening the same episode page. 为你推荐 has a 推荐播客 row under 排行榜 too (NetEase's picks for you, asked once a day). An episode has no lyrics, so the lyric panel shows its notes (节目简介) instead, and they scroll. Episodes keep a playback speed of their own: set 1.5× while an episode plays and songs stay at their speed (both are remembered).
 - **我的歌单 in two groups**, as in NetEase's app: 创建的歌单 (我喜欢的音乐 first) and 收藏的歌单. With more than 10 playlists a box finds one by name as you type (every word, case and full-width letters ignored); ↓ goes to the first match, Enter opens it, Esc clears. The groups also show when NetEase is unreachable (the saved list now remembers who made each playlist). **Right-click a playlist** there (or press the ContextMenu key / Shift+F10 on it) to 播放 it, put it 下一首播放 or 加入队列 without opening it (with 撤销), or 复制歌单链接; your own also offer 重命名… and 删除歌单…, ones you follow 取消收藏.
 
@@ -370,6 +371,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
   between 68 and 174 BPM inside one song; the new one held within 1 BPM of
   the listed tempo for four of them and at half-time for the fifth. Detected
   kicks now only set the phase of the grid.
+- **A search that finds nothing** says what to try and offers six 热搜 words to go on from (click or Tab + Enter). It is not kept under 最近搜索.
 - **Search finds artists and playlists too.** When the search is an artist's name (or an alias, or "artist + song"), that artist comes first with a ▶ for their top 50 songs; other artists whose name holds the search (周 → 周杰伦, 周深, 周华健…) sit in a 歌手 row with round pictures; matching albums (cover, artist, year) and playlists sit in sideways rows above the songs (hover one for ‹ › to page it with a mouse that only scrolls up and down); NetEase's loosely related album padding is left out. Both open in the playlist browser inside 搜索结果, and the back arrow returns to the results instantly (`app/search-extras.js`). The artist under the title in the dock is clickable too.
 
   ![Search: artist and playlists](docs/media/search-artist-playlists.jpg)
@@ -478,10 +480,11 @@ node tools/e2e/journeys.mjs   # everyday use, logged in against a NetEase stand-
 
 The journeys start [`tools/e2e/stub-api.mjs`](tools/e2e/stub-api.mjs), a small
 local stand-in for the NetEase API with one account, its playlists, songs,
-lyrics, search and comments, and walk through the library, playing a playlist,
-lyrics, the song menu, search, comments, the shortcut sheet, play/pause and
-pausing a song that is still loading. A step that does not happen, a page error
-or a console error fails the run.
+lyrics, search, comments, 每日推荐 and 私人 FM, and walk through the library, playing
+a playlist, lyrics, the song menu, search, comments, the shortcut sheet,
+play/pause, pausing a song that is still loading, editing the queue (and 撤销),
+每日推荐 and 私人 FM. A step that does not happen, a page error or a console error
+fails the run.
 
 ## Dependencies
 
