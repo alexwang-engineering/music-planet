@@ -146,3 +146,13 @@ test('dailyDislikeResult reads the replacement song or the refusal', async () =>
   assert.deepEqual(dailyDislikeResult({ body: { code: 301, msg: '需要登录' } }), { ok: false, message: '没能换掉这首：需要登录' });
   assert.equal(dailyDislikeResult(undefined).ok, false);
 });
+
+test('FM modes map to the right NetEase radio request', async () => {
+  const { fmPath, fmMode, FM_MODES } = await import('../app/discover.js');
+  assert.equal(fmPath('default', 5), '/personal_fm?timestamp=5');
+  assert.equal(fmPath('nope', 5), '/personal_fm?timestamp=5', 'unknown falls back to 推荐');
+  assert.equal(fmPath('explore', 5), '/personal/fm/mode?mode=EXPLORE&limit=3&timestamp=5');
+  assert.equal(fmPath('night', 5), '/personal/fm/mode?mode=SCENE_RCMD&submode=NIGHT_EMO&limit=3&timestamp=5');
+  assert.equal(fmMode(undefined).id, 'default');
+  assert.equal(new Set(FM_MODES.map(m => m.id)).size, FM_MODES.length);
+});
