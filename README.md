@@ -96,6 +96,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
   ![The play queue](docs/media/queue-edit.jpg)
 
+- **新碟上架** under the charts in 为你推荐: the newest albums on NetEase as a row of covers (scroll sideways, or ←/→). A cover opens the album with its track numbers; back returns to the same cover. Asked once a day.
 - **排行榜** under the recommended playlists in 为你推荐: NetEase's official charts (飙升榜, 新歌榜, 热歌榜, 原创榜) with each chart's top three and when it was last updated; click (or Enter) to open the whole chart. **更多榜单** under them opens the rest as covers (说唱榜, 电音榜, ACG 榜, 欧美热歌榜, the regional charts …), and stays open when you come back from one. On a chart's page every song shows its place (1, 2, 3 …, the top three in the accent colour), and keeps it when you sort or search the chart. Play-count badges only show when there is a real count.
 
   ![排行榜 in 为你推荐 with 更多榜单 open (left) and a chart's page (right)](docs/media/charts.jpg)

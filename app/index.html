@@ -8069,6 +8069,7 @@ function openAlbum(id, name, song, { back } = {}) {
   return loadPlaylistTracks('album-' + id, `专辑 · ${name}`, {
     host: 'search', store: false, info: { coverImgUrl: pic, trackCount: song?.al?.size || 0 }, back,
     numbered: true,   // every row would show the same cover: the track number stands there instead
+    empty: '这张专辑里暂时没有可以播放的歌。',
     load: async () => {
       const data = await api(`/album?id=${id}`);
       // The album's artists link to their pages; back there returns to this album.
@@ -13039,8 +13040,9 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     if (opts.back) opts.back(); else if (host === 'mylist') renderPlaylistList(); else if (host === 'search') leaveSearchHost(); else renderDiscover();
     restorePageFocus(opener);
   });
-  // What was pressed went away with the old list: focus starts at the back arrow.
-  if (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected) head.querySelector('#pl-back').focus({ preventScroll: true });
+  // What was pressed went away with the old list (or sits in a tab that is now hidden):
+  // focus starts at the back arrow.
+  { const a = document.activeElement; if (!a || a === document.body || !a.isConnected || !a.getClientRects().length) head.querySelector('#pl-back').focus({ preventScroll: true }); }
   head.querySelector('#pl-heart')?.addEventListener('click', () => startHeartbeat(playlistId));
   const followBtn = head.querySelector('#pl-follow');
   if (followBtn && followOther) {
@@ -13424,6 +13426,60 @@ function renderCharts(wrap) {
   }).catch(() => { if (box.isConnected) draw([]); });
 }
 
+// 新碟上架: NetEase's newest albums (/album/newest), a sideways row of covers under
+// 排行榜. Each opens the album; back returns here. Asked once a day; a refusal or an
+// empty answer just leaves the row out.
+function renderNewAlbums(wrap) {
+  const section = document.createElement('div');
+  section.className = 'new-albums';
+  wrap.appendChild(section);
+  const day = dayStamp();
+  const draw = (list) => {
+    section.replaceChildren();
+    if (!list?.length) return;
+    const label = document.createElement('div');
+    label.className = 'section-label';
+    label.id = 'new-albums-label';
+    label.textContent = '新碟上架';
+    const row = document.createElement('div');
+    row.className = 'search-pl-row search-al-row';
+    row.setAttribute('role', 'list');
+    row.setAttribute('aria-labelledby', 'new-albums-label');
+    for (const al of list) {
+      const tile = document.createElement('div');
+      tile.className = 'rec-tile';
+      tile.dataset.pid = 'album-' + al.id;
+      tile.setAttribute('role', 'listitem'); tile.tabIndex = 0;
+      tile.title = al.artist ? `${al.name} · ${al.artist}` : al.name;
+      tile.setAttribute('aria-label', `专辑 ${al.name}${al.artist ? '，' + al.artist : ''}`);
+      tile.innerHTML = `
+        <div class="rec-cover">${al.pic ? `<img src="${escHtml(al.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
+        <div class="rec-name">${escHtml(al.name)}</div>${al.artist ? `<div class="album-meta">${escHtml(al.artist)}</div>` : ''}`;
+      // Back lands on the cover it came from (the search tab is put back as it was).
+      const back = () => {
+        leaveSearchHost(); showTab('discover'); renderDiscover();
+        const again = [...document.querySelectorAll('#discover-wrap .new-albums .rec-tile')].find(t => t.dataset.pid === tile.dataset.pid);
+        if (again) { again.focus({ preventScroll: true }); again.scrollIntoView({ block: 'center' }); }
+      };
+      const open = () => openAlbum(al.id, al.name, { al: { picUrl: al.pic, size: al.size } }, { back });
+      tile.addEventListener('click', open);
+      tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+      row.appendChild(tile);
+    }
+    section.append(label, row);
+  };
+  if (_discover.albumsDay === day && _discover.albums) { draw(_discover.albums); return; }
+  _discover.albumsDay = day;
+  const asking = _discover.albumsAsking ??= api('/album/newest', { timeout: 15000 })
+    .then(body => (body?.code != null && body.code !== 200 ? [] : shapeAlbums(body?.albums, '', 12)))
+    .catch(() => null)
+    .finally(() => { _discover.albumsAsking = null; });
+  asking.then(list => {
+    if (_discover.albumsDay !== day) return;
+    if (list) _discover.albums = list; else _discover.albumsDay = '';   // failed: ask again next time
+    if (section.isConnected) draw(list);
+  });
+}
 // 推荐播客: NetEase's podcast picks for this account (/dj/recommend), a sideways row
 // under 排行榜 like search's; each opens its episodes here. Asked once a day; a refusal
 // or an empty answer just leaves the row out.
@@ -13566,6 +13622,7 @@ function renderDiscover() {
   };
   renderSquare(wrap);
   renderCharts(wrap);
+  renderNewAlbums(wrap);
   renderPodcastRecs(wrap);
   if (_discover.playlists && _discover.day === dayStamp() && _discover.uid === userUid) { drawGrid(_discover.playlists); return; }
   grid.innerHTML = Array.from({ length: 4 }, () => '<div class="rec-tile skeleton"><div class="rec-cover"></div><div class="sk-line"></div></div>').join('');
