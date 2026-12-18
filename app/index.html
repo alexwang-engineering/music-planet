@@ -12961,9 +12961,24 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
       top.classList.remove('tight');
       if (title.getBoundingClientRect().height > parseFloat(getComputedStyle(title).lineHeight) * 1.5) top.classList.add('tight');
     }
+    // The line under the name (30 首 · 21 分钟) next to a 收藏 / 已订阅 pill: rather than
+    // cutting it mid-word (「30 首 · 2…」) it drops whole parts from the end (also 「找到 3 首 / 共 30 首」); hover shows all.
+    const meta = head.querySelector('#pl-meta');
+    if (meta) {
+      if (meta.dataset.full && meta.textContent === meta.dataset.short) meta.textContent = meta.dataset.full;
+      const full = meta.textContent;
+      for (let cut; meta.scrollWidth > meta.clientWidth + 1 && (cut = Math.max(meta.textContent.lastIndexOf(' · '), meta.textContent.lastIndexOf(' / '))) > 0;) meta.textContent = meta.textContent.slice(0, cut);
+      if (meta.textContent !== full) { meta.dataset.full = full; meta.dataset.short = meta.textContent; meta.title = full; }
+      else if (meta.dataset.full) { delete meta.dataset.full; delete meta.dataset.short; meta.removeAttribute('title'); }
+      metaWatch?.takeRecords();   // our own edits are not news
+    }
     wrap.style.setProperty('--pl-head-h', head.offsetHeight + 'px');
   };
+  // The line is rewritten as songs load (count, then length), without the header changing size.
+  const metaWatch = window.MutationObserver ? new MutationObserver(() => fitRows()) : null;
   fitRows();
+  const metaEl = head.querySelector('#pl-meta');
+  if (metaEl) metaWatch?.observe(metaEl, { childList: true, characterData: true, subtree: true });
   if (window.ResizeObserver) { plView.ro?.disconnect(); plView.ro = new ResizeObserver(fitRows); plView.ro.observe(head); }
   const locate = document.createElement('button');
   locate.type = 'button'; locate.id = 'pl-locate'; locate.className = 'hidden';
