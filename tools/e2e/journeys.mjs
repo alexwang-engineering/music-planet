@@ -212,6 +212,42 @@ await step('为你推荐: 每日推荐 opens and plays', async () => {
   await press('#pl-back')
 })
 
+await step('排行榜: a chart shows each song\'s place, and 更多榜单 opens the rest', async () => {
+  await until(() => document.querySelectorAll('#discover-wrap .chart-row:not(.skeleton)').length === 4 && !document.querySelector('#discover-wrap .chart-more').hidden)
+  await press('#discover-wrap .chart-row')
+  await until(() => document.querySelectorAll('#discover-wrap #pl-rows .song-item').length === 20)
+  const ranks = await page.evaluate(() => [...document.querySelectorAll('#pl-rows .song-item')].map(r => r.querySelector('.song-rank')?.textContent + (r.querySelector('.song-rank.top') ? '*' : '')))
+  if (ranks.slice(0, 4).join(' ') !== '1* 2* 3* 4' || ranks[19] !== '20') throw new Error(`chart rows start ${ranks.slice(0, 4).join(' ')} and end ${ranks[19]}`)
+  await press('#pl-back')
+  await until(() => document.querySelector('#discover-wrap .chart-more'))
+  const label = await page.evaluate(() => document.querySelector('#discover-wrap .chart-more').textContent)
+  if (!label.includes('3')) throw new Error(`更多榜单 says 「${label}」, expected 3 more charts`)
+  await press('#discover-wrap .chart-more')
+  await until(() => document.querySelectorAll('#discover-wrap .chart-more-grid .rec-tile').length === 3)
+  // On a cover the arrow keys move between covers and leave the volume alone.
+  const volume = await page.evaluate(() => document.getElementById('volume-slider').value)
+  await page.locator('#discover-wrap .chart-more-grid .rec-tile').first().focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowDown')
+  const at = await page.evaluate(() => ({ i: [...document.querySelectorAll('#discover-wrap .chart-more-grid .rec-tile')].indexOf(document.activeElement), volume: document.getElementById('volume-slider').value }))
+  if (at.i !== 2 || at.volume !== volume) throw new Error(`after → ↓ focus is on cover ${at.i + 1} (expected 3) and the volume went from ${volume} to ${at.volume}`)
+  await page.evaluate(() => document.activeElement.blur())
+})
+
+await step('An album opens from the song menu with numbered tracks', async () => {
+  await page.evaluate(() => document.querySelector('#discover-wrap .daily-row .row-open').click())
+  await until(() => document.querySelectorAll('#discover-wrap #pl-rows .song-item').length === 30)
+  await page.locator('#pl-rows .song-item').nth(3).evaluate(el => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 40, clientY: r.top + 10 })) })
+  await until(() => !document.getElementById('ctx-menu').classList.contains('hidden'))
+  await page.locator('#ctx-menu .ctx-item', { hasText: '专辑：' }).first().evaluate(el => el.click())
+  await until(() => document.querySelector('.pl-title')?.textContent.includes('专辑') && document.querySelectorAll('#pl-rows .song-item .song-no').length > 0)
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#pl-rows .song-item')].map(r => ({ no: r.querySelector('.song-no')?.textContent, cover: !!r.querySelector('.song-thumb') })))
+  if (rows.some((r, i) => r.no !== String(i + 1) || r.cover)) throw new Error(`album rows: ${JSON.stringify(rows.slice(0, 4))}`)
+  await press('#pl-back')
+  await press('#tab-discover')
+  await until(() => document.querySelector('#discover-wrap .fm-card, #discover-wrap .daily-row'))
+})
+
 await step('私人 FM plays on, and 下一首 tops it up', async () => {
   await until(() => document.querySelector('#discover-wrap .fm-card .fm-play'))
   await press('#discover-wrap .fm-card .fm-play')
