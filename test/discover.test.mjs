@@ -123,8 +123,8 @@ test('moreToplists: the charts without a row, each once, as playlist tiles', asy
   ] };
   const rows = shapeToplists(data);
   assert.deepEqual(moreToplists(data, rows), [
-    { id: 991319590, name: '云音乐说唱榜', picUrl: 'r.jpg', playcount: 1234567, copywriter: '云音乐说唱榜 · 每周五更新', raw: { description: '说唱', playCount: 1234567 } },
-    { id: 71385702, name: 'ACG 榜', picUrl: '', playcount: 0, copywriter: '', raw: { description: '', playCount: 0 } },
+    { id: 991319590, name: '云音乐说唱榜', picUrl: 'r.jpg', playcount: 1234567, copywriter: '云音乐说唱榜 · 每周五更新', chart: true, raw: { description: '说唱', playCount: 1234567 } },
+    { id: 71385702, name: 'ACG 榜', picUrl: '', playcount: 0, copywriter: '', chart: true, raw: { description: '', playCount: 0 } },
   ]);
   assert.equal(moreToplists(data).length, 3);          // nothing shown as rows: the first chart is a tile too
   assert.deepEqual(moreToplists(null, null), []);
