@@ -726,8 +726,18 @@
     transition: opacity 1s ease, transform 1s ease;
   }
   body.immersive #immersive-title.on { opacity: 1; transform: none; }
-  #immersive-title .t { font-size: 22px; font-weight: 800; color: #fff; }
-  #immersive-title .a { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-top: 4px; }
+  /* A very long name stays in its corner: two lines at most for the song, one
+     for the artists, instead of a strip across the whole window. */
+  #immersive-title { max-width: min(56vw, 720px); }
+  #immersive-title .t {
+    font-size: 22px; font-weight: 800; color: #fff; line-height: 1.3;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    overflow-wrap: anywhere; text-wrap: balance;
+  }
+  #immersive-title .a {
+    font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-top: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
 
   /* Count-in (full screen only). Each number lasts one beat of the song, so
      3-2-1 lands on the rhythm, and it is drawn as light in the sky rather than
