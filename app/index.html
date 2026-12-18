@@ -1195,6 +1195,8 @@
   }
   #shortcut-help h3 { margin: 0 0 12px; font-size: 14px; color: #fff; font-weight: 700; }
   #shortcut-help .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 12px; color: rgba(255,255,255,0.72); border-top: 1px solid rgba(255,255,255,0.05); }
+  /* The keys stay on one line; a long description wraps instead (the keys used to wrap onto each other). */
+  #shortcut-help .row > span { flex-shrink: 0; white-space: nowrap; margin-left: 6px; }
   #shortcut-help kbd {
     font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #fff;
     background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
