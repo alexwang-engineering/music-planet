@@ -206,6 +206,7 @@ export function moreToplists(data, shown = [], max = 60) {
       picUrl: typeof c.coverImgUrl === 'string' ? c.coverImgUrl : '',
       playcount: Number(c.playCount) || 0,
       copywriter: update ? `${c.name.trim()} · ${update}` : '',
+      chart: true,
       raw: { description: typeof c.description === 'string' ? c.description : '', playCount: Number(c.playCount) || 0 },
     });
     if (out.length >= max) break;

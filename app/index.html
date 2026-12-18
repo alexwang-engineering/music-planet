@@ -2586,6 +2586,9 @@
   .lyric-hit .song-info { min-width: 0; }
   .lyric-hit .lyric-snippet { margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--ink-2, rgba(255,255,255,0.7)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lyric-hit .lyric-snippet span { color: var(--accent2, #b070ff); }
+  /* 排行榜 pages: the song's place on the chart, the top three in the accent colour */
+  .song-rank { flex-shrink: 0; width: 24px; margin: 0 2px 0 -4px; text-align: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+  .song-rank.top { color: var(--accent2, #ff6b9a); font-size: 13.5px; }
   .song-reason { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: 10.5px; line-height: 15px;
     color: var(--accent2, #b070ff); background: rgba(255,255,255,0.07); vertical-align: 1px; }
 
@@ -12571,10 +12574,13 @@ function playlistSongRow(song, i) {
   div.dataset.idx = i;
   div.dataset.songId = song.id;
   if (plView.reorder) { div.draggable = true; div.setAttribute('aria-description', '拖动或按 Alt+上下方向键调整顺序'); div.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown'); }
+  // On a chart every song keeps its place on the chart, whatever the sort or the find box shows.
+  const rank = plView.chart ? plView.all.indexOf(song) + 1 : 0;
   const thumbHtml = picUrl
     ? `<img class="song-thumb" src="${escHtml(picUrl)}?param=80y80" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="song-thumb-placeholder" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`
     : `<div class="song-thumb-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`;
   div.innerHTML = `
+    ${rank ? `<span class="song-rank${rank <= 3 ? ' top' : ''}">${rank}</span>` : ''}
     ${thumbHtml}
     <div class="song-info">
       <div class="song-name">${escHtml(song.name)}${isOffShelf(song) ? OFF_BADGE : ''}</div>
@@ -12874,7 +12880,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const back = document.getElementById('back-to-playlists');
   const pl = opts.info || userPlaylists.find(p => String(p.id) === String(playlistId));
   const stamp = opts.stamp || playlistStamp(pl);
-  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '' });
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart });
   if (host === 'mylist' && opts.store !== false) { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
   wrap.innerHTML = '';
@@ -13219,7 +13225,7 @@ function recTile(pl) {
     <div class="rec-name">${escHtml(pl.name)}</div>`;
   const open = () => loadPlaylistTracks(pl.id, pl.name, {
     // The whole entry goes along: the playlist page's intro reads creator, plays, tags and description from it.
-    host: 'discover', store: false, info: { ...pl, ...(pl.raw || {}), coverImgUrl: pl.picUrl || pl.raw?.coverImgUrl || '', trackCount: pl.trackCount },
+    host: 'discover', store: false, chart: !!pl.chart, info: { ...pl, ...(pl.raw || {}), coverImgUrl: pl.picUrl || pl.raw?.coverImgUrl || '', trackCount: pl.trackCount },
   });
   tile.addEventListener('click', open);
   tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
@@ -13353,7 +13359,7 @@ function renderCharts(wrap) {
           <div class="chart-name">${escHtml(c.name)}</div>
           <ol class="chart-top">${c.top.map((t, i) => `<li><b>${i + 1}</b>${escHtml(t.name)}${t.artist ? ` <i>- ${escHtml(t.artist)}</i>` : ''}</li>`).join('')}</ol>
         </div>`;
-      const go = () => loadPlaylistTracks(c.id, c.name, { host: 'discover', store: false, info: { coverImgUrl: c.cover } });
+      const go = () => loadPlaylistTracks(c.id, c.name, { host: 'discover', store: false, chart: true, info: { coverImgUrl: c.cover } });
       row.addEventListener('click', go);
       row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); go(); } });
       return row;
