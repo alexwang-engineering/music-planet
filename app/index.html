@@ -7186,6 +7186,27 @@ document.addEventListener('keydown', (e) => {
   const row = e.target.closest?.('.my-playlist-item[role="button"]');
   if (row && e.target === row && moveInSongList(row, e)) { e.preventDefault(); e.stopPropagation(); }
 });
+// Cover grids (推荐歌单, 歌单广场, a 歌手's albums, the rows of covers in search): ←/→ move
+// along a row, ↑/↓ a row up or down, Home/End to the ends. Every cover stays a Tab stop.
+// Caught on the way down so that ↑/↓ on a cover never reach the volume, even at an edge.
+document.addEventListener('keydown', (e) => {
+  const tile = e.target.closest?.('.rec-tile');
+  if (!tile || e.target !== tile || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+  const tiles = [...(tile.closest('.rec-grid, .search-pl-row') || tile.parentElement).querySelectorAll('.rec-tile:not(.skeleton)')].filter(t => t.offsetParent);
+  const i = tiles.indexOf(tile);
+  if (i < 0) return;
+  e.preventDefault(); e.stopPropagation();
+  const top = t => Math.round(t.getBoundingClientRect().top);
+  const cols = tiles.filter(t => top(t) === top(tiles[0])).length || 1;
+  let to = { ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - cols, ArrowDown: i + cols, Home: 0, End: tiles.length - 1 }[e.key];
+  // ↓ from the row above a shorter last row lands on its last cover.
+  if (e.key === 'ArrowDown' && to >= tiles.length && Math.floor(i / cols) < Math.floor((tiles.length - 1) / cols)) to = tiles.length - 1;
+  const next = tiles[to];
+  if (!next || next === tile) return;
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}, true);
 document.addEventListener('focusin', (e) => {
   const row = e.target.closest?.(SONG_ROW);
   if (!row || row.tabIndex === 0 && row.dataset.stop === '1') return;
