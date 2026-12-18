@@ -24,12 +24,22 @@ export function withPrivileges(songs, privileges) {
 export function slimSong(s) {
   return {
     ...(isOffShelf(s) ? { off: true } : {}),
-    id: s.id, name: s.name || '', dt: s.dt || 0, fee: s.fee ?? 0,
-    ar: (s.ar || []).map(a => ({ id: a.id, name: a.name || '' })),
+    // A song NetEase sends without a name still gets a row that can be read and found.
+    id: s.id, name: s.name || '未知歌曲', dt: s.dt || 0, fee: s.fee ?? 0,
+    ar: (Array.isArray(s.ar) ? s.ar : []).filter(a => a && a.name).map(a => ({ id: a.id, name: a.name })),
     al: { id: s.al?.id, name: s.al?.name || '', picUrl: s.al?.picUrl || '' },
     ...(s.reason ? { reason: s.reason } : {}),   // 每日推荐 says why it picked a song
     ...(s.no > 0 ? { no: s.no, cd: s.cd || '' } : {}),   // track number: an album played in order joins gaplessly
   };
+}
+
+/**
+ * A list from NetEase as songs for the app. An entry that is not a song (a hole in the
+ * list, or one with no id: NetEase sends these now and then for removed tracks) is left
+ * out, so one bad entry cannot stop a whole playlist from opening.
+ */
+export function slimSongs(list) {
+  return (Array.isArray(list) ? list : []).filter(s => s && typeof s === 'object' && s.id != null).map(slimSong);
 }
 
 const norm = t => String(t || '').toLowerCase().normalize('NFKC');
