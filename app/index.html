@@ -2607,6 +2607,12 @@
   .chart-cover { position: relative; width: 64px; height: 64px; border-radius: 9px; overflow: hidden; flex-shrink: 0; background: rgba(255,255,255,0.06); }
   .chart-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .chart-update { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 4px; font-size: 9.5px; text-align: center; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,0.6)); }
+  .chart-list:has(+ .chart-more:not([hidden])) { padding-bottom: 8px; }
+  .chart-more { display: block; width: calc(100% - 16px); margin: 0 8px 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--ink-2, rgba(255,255,255,0.72)); font: inherit; font-size: 12px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+  .chart-more:hover { background: rgba(255,255,255,0.08); color: var(--ink-1, #fff); }
+  .chart-more:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 1px; }
+  .chart-more-grid { padding-bottom: 16px; }
+  .chart-more-grid[hidden] { display: none; }
   .chart-body { min-width: 0; flex: 1; }
   .chart-name { font-size: 13px; font-weight: 600; color: var(--ink-1, #fff); margin-bottom: 3px; }
   .chart-top { list-style: none; margin: 0; padding: 0; }
@@ -3284,7 +3290,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes, squareCats, squarePath, addSquarePage, FM_MODES, fmMode, fmPath, dailyDislikeResult, newSongs } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, moreToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes, squareCats, squarePath, addSquarePage, FM_MODES, fmMode, fmPath, dailyDislikeResult, newSongs } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { remoteRecent, mergeHistory, deviceLabel, handoffCandidate } from './history.js';
@@ -13101,7 +13107,7 @@ const FM_ICON = {
   trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
   radio: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.9 19.1a10 10 0 010-14.2M19.1 4.9a10 10 0 010 14.2M7.8 16.2a6 6 0 010-8.4M16.2 7.8a6 6 0 010 8.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>',
 };
-const _discover = { day: '', uid: null, playlists: null, charts: null, chartsAt: 0, podcasts: null, podcastsKey: '' };
+const _discover = { day: '', uid: null, playlists: null, charts: null, chartsMore: [], chartsOpen: false, chartsAt: 0, podcasts: null, podcastsKey: '' };
 
 async function fmFetch() {
   const data = await api(fmPath(fmModeId));
@@ -13314,9 +13320,27 @@ function renderCharts(wrap) {
   box.className = 'chart-list';
   box.setAttribute('role', 'list');
   box.setAttribute('aria-label', '排行榜');
-  wrap.append(label, box);
+  // 更多榜单: the charts with no preview row (说唱榜, 电音榜, ACG 榜 …), as covers behind a
+  // button. Open or closed is kept while the app runs, so going back lands on the same page.
+  const more = document.createElement('button');
+  more.type = 'button'; more.className = 'chart-more'; more.hidden = true;
+  more.setAttribute('aria-controls', 'chart-more-grid');
+  const grid = document.createElement('div');
+  grid.className = 'rec-grid chart-more-grid'; grid.id = 'chart-more-grid'; grid.hidden = true;
+  wrap.append(label, box, more, grid);
+  const drawMore = () => {
+    const list = _discover.chartsMore || [];
+    more.hidden = !list.length;
+    const open = !!_discover.chartsOpen && list.length > 0;
+    more.textContent = open ? '收起榜单' : `更多榜单 · ${list.length} 个`;
+    more.setAttribute('aria-expanded', String(open));
+    grid.hidden = !open;
+    if (open && !grid.childElementCount) grid.append(...list.map(recTile));
+  };
+  more.addEventListener('click', () => { _discover.chartsOpen = !_discover.chartsOpen; drawMore(); });
   const draw = charts => {
-    if (!charts.length) { label.remove(); box.remove(); return; }
+    drawMore();
+    if (!charts.length) { label.hidden = !(_discover.chartsMore || []).length; box.remove(); return; }
     box.replaceChildren(...charts.map(c => {
       const row = document.createElement('div');
       row.className = 'chart-row';
@@ -13339,6 +13363,7 @@ function renderCharts(wrap) {
   box.innerHTML = Array.from({ length: 2 }, () => '<div class="chart-row skeleton"><div class="chart-cover"></div><div class="chart-body"><div class="sk-line"></div><div class="sk-line"></div></div></div>').join('');
   api('/toplist/detail').then(data => {
     _discover.charts = shapeToplists(data);
+    _discover.chartsMore = moreToplists(data, _discover.charts);
     _discover.chartsAt = Date.now();
     if (box.isConnected) draw(_discover.charts);
   }).catch(() => { if (box.isConnected) draw([]); });

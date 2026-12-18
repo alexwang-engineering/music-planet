@@ -112,6 +112,25 @@ test('shapeToplists keeps the official charts with a song preview', async () => 
   assert.equal(shapeToplists({ list: Array(9).fill({ id: 1, name: 'a', tracks: [{ first: 'b' }] }) }).length, 4);
 });
 
+test('moreToplists: the charts without a row, each once, as playlist tiles', async () => {
+  const { shapeToplists, moreToplists } = await import('../app/discover.js');
+  const data = { list: [
+    { id: 19723756, name: '飙升榜', coverImgUrl: 'a.jpg', tracks: [{ first: '晴天' }] },
+    { id: 991319590, name: ' 云音乐说唱榜 ', coverImgUrl: 'r.jpg', updateFrequency: '每周五更新', playCount: 1234567, description: '说唱', tracks: [] },
+    { id: 991319590, name: '云音乐说唱榜' },
+    null, { name: '没有 id' }, { id: 7, name: '  ' },
+    { id: 71385702, name: 'ACG 榜' },
+  ] };
+  const rows = shapeToplists(data);
+  assert.deepEqual(moreToplists(data, rows), [
+    { id: 991319590, name: '云音乐说唱榜', picUrl: 'r.jpg', playcount: 1234567, copywriter: '云音乐说唱榜 · 每周五更新', raw: { description: '说唱', playCount: 1234567 } },
+    { id: 71385702, name: 'ACG 榜', picUrl: '', playcount: 0, copywriter: '', raw: { description: '', playCount: 0 } },
+  ]);
+  assert.equal(moreToplists(data).length, 3);          // nothing shown as rows: the first chart is a tile too
+  assert.deepEqual(moreToplists(null, null), []);
+  assert.equal(moreToplists({ list: Array.from({ length: 90 }, (_, i) => ({ id: i, name: 'c' + i })) }).length, 60);
+});
+
 test('applyPendingLikes keeps offline hearts over the account list until they are sent', async () => {
   const { applyPendingLikes, mergeLikes } = await import('../app/discover.js');
   const fav = { 1: { id: 1, name: 'a', remote: true }, 2: { id: 2, remote: true } };
