@@ -10988,6 +10988,7 @@ function toggleComments(show) {
   document.getElementById('comments-panel').classList.toggle('hidden', !_comments.open);
   document.getElementById('btn-comments').classList.toggle('active', _comments.open);
   document.getElementById('btn-comments').setAttribute('aria-expanded', String(_comments.open));
+  placeToast();   // a notice showing moves above the comments (and back down)
   if (_comments.open) renderComments();
 }
 // 写评论 / 回复 / 删除. Posting is what the listener does on their own NetEase account; the
@@ -11807,11 +11808,12 @@ function escHtml(str) {
 }
 
 let toastTimer = null;
-// A notice never covers the open queue: it sits just above it. (Its own bottom, its
-// height, not the on-screen box: that one is still sliding in.)
+// A notice never covers the open queue or the open comments: it sits just above the
+// panel. (Its own bottom, its height, not the on-screen box: that one is still sliding in.)
 function placeToast() {
-  const t = document.getElementById('toast'), q = document.getElementById('queue-panel');
-  if (!q || q.classList.contains('hidden')) { t.style.bottom = ''; return; }
+  const t = document.getElementById('toast');
+  const q = ['queue-panel', 'comments-panel'].map(id => document.getElementById(id)).find(p => p && !p.classList.contains('hidden'));
+  if (!q) { t.style.bottom = ''; return; }
   const qTop = innerHeight - parseFloat(getComputedStyle(q).bottom) - q.offsetHeight;
   t.style.bottom = `${Math.round(innerHeight - qTop + 12)}px`;
 }
