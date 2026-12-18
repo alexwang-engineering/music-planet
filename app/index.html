@@ -2593,6 +2593,9 @@
   /* 排行榜 pages: the song's place on the chart, the top three in the accent colour */
   .song-rank { flex-shrink: 0; width: 24px; margin: 0 2px 0 -4px; text-align: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-3); }
   .song-rank.top { color: var(--accent2, #ff6b9a); font-size: 13.5px; }
+  /* Album pages: the track number where the (always identical) cover would be, same footprint */
+  .song-no { flex-shrink: 0; width: 40px; height: 40px; display: grid; place-items: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+  .song-item.active .song-no { color: var(--accent2, #b070ff); }
   .song-reason { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: 10.5px; line-height: 15px;
     color: var(--accent2, #b070ff); background: rgba(255,255,255,0.07); vertical-align: 1px; }
 
@@ -8063,6 +8066,7 @@ function openAlbum(id, name, song, { back } = {}) {
   showTab('search');
   return loadPlaylistTracks('album-' + id, `专辑 · ${name}`, {
     host: 'search', store: false, info: { coverImgUrl: pic, trackCount: song?.al?.size || 0 }, back,
+    numbered: true,   // every row would show the same cover: the track number stands there instead
     load: async () => {
       const data = await api(`/album?id=${id}`);
       // The album's artists link to their pages; back there returns to this album.
@@ -12602,7 +12606,9 @@ function playlistSongRow(song, i) {
   if (plView.reorder) { div.draggable = true; div.setAttribute('aria-description', '拖动或按 Alt+上下方向键调整顺序'); div.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown'); }
   // On a chart every song keeps its place on the chart, whatever the sort or the find box shows.
   const rank = plView.chart ? plView.all.indexOf(song) + 1 : 0;
-  const thumbHtml = picUrl
+  // On an album the cover is the same on every row (it is in the header): the track number takes its place.
+  const trackNo = plView.numbered ? (Number(song.no) > 0 ? Number(song.no) : plView.all.indexOf(song) + 1) : 0;
+  const thumbHtml = trackNo ? `<span class="song-no"${Number(song.cd) > 1 ? ` title="CD ${Number(song.cd)}"` : ''}>${trackNo}</span>` : picUrl
     ? `<img class="song-thumb" src="${escHtml(picUrl)}?param=80y80" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="song-thumb-placeholder" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`
     : `<div class="song-thumb-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`;
   div.innerHTML = `
@@ -12906,7 +12912,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const back = document.getElementById('back-to-playlists');
   const pl = opts.info || userPlaylists.find(p => String(p.id) === String(playlistId));
   const stamp = opts.stamp || playlistStamp(pl);
-  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart });
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart, numbered: !!opts.numbered });
   if (host === 'mylist' && opts.store !== false) { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
   wrap.innerHTML = '';
