@@ -9754,6 +9754,21 @@ DOCK_POPOVERS.forEach(({ panel, button }) => {
   const sync = () => button.setAttribute('aria-expanded', String(!panel.classList.contains('hidden')));
   new MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ['class'] });
   sync();
+  // Opened with Enter or Space (a click with no pointer: detail 0), the popover takes the
+  // focus, on the choice that is on, else its first slider or button. It sits after the
+  // rest of the dock in Tab order, so it used to be several Tabs away. Esc returns to
+  // the button. A mouse click leaves the focus alone.
+  button.addEventListener('click', (e) => {
+    if (e.detail !== 0) return;
+    setTimeout(() => {
+      if (panel.classList.contains('hidden') || document.activeElement !== button) return;
+      const shown = el => el.getClientRects().length > 0;
+      const pick = sel => [...panel.querySelectorAll(sel)].find(shown);
+      (pick('[aria-pressed="true"]:not([disabled]), [aria-checked="true"]:not([disabled])')
+        || pick('input:not([disabled]), select:not([disabled])')
+        || pick('button:not([disabled]), [tabindex="0"]'))?.focus({ preventScroll: true });
+    }, 0);
+  });
 });
 function closeDockPopovers() {
   let closed = null;
