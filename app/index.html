@@ -1195,6 +1195,8 @@
   }
   #shortcut-help h3 { margin: 0 0 12px; font-size: 14px; color: #fff; font-weight: 700; }
   #shortcut-help .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 12px; color: rgba(255,255,255,0.72); border-top: 1px solid rgba(255,255,255,0.05); }
+  /* The keys stay on one line; a long description wraps instead (the keys used to wrap onto each other). */
+  #shortcut-help .row > span { flex-shrink: 0; white-space: nowrap; margin-left: 6px; }
   #shortcut-help kbd {
     font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #fff;
     background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
@@ -1398,7 +1400,7 @@
   .queue-item .q-name { flex: 1; font-size: 12px; color: rgba(255,255,255,0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .queue-item.current .q-name { color: var(--accent2); font-weight: 500; }
   .queue-item .q-artist { font-size: 11px; color: rgba(255,255,255,0.26); white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
-  .queue-item .q-dur { font-size: 11px; color: rgba(255,255,255,0.18); flex-shrink: 0; width: 34px; text-align: right; }
+  .queue-item .q-dur { font-size: 11px; color: rgba(255,255,255,0.18); flex-shrink: 0; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
   .queue-header .queue-actions { display: flex; align-items: center; gap: 8px; }
   #queue-left { padding: 6px 16px 5px; font-size: 11px; color: rgba(255,255,255,0.45); border-bottom: 1px solid rgba(255,255,255,0.05); font-variant-numeric: tabular-nums; flex-shrink: 0; }
   #queue-left.hidden { display: none; }
@@ -2607,6 +2609,12 @@
   .chart-cover { position: relative; width: 64px; height: 64px; border-radius: 9px; overflow: hidden; flex-shrink: 0; background: rgba(255,255,255,0.06); }
   .chart-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .chart-update { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 4px; font-size: 9.5px; text-align: center; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,0.6)); }
+  .chart-list:has(+ .chart-more:not([hidden])) { padding-bottom: 8px; }
+  .chart-more { display: block; width: calc(100% - 16px); margin: 0 8px 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--ink-2, rgba(255,255,255,0.72)); font: inherit; font-size: 12px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+  .chart-more:hover { background: rgba(255,255,255,0.08); color: var(--ink-1, #fff); }
+  .chart-more:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 1px; }
+  .chart-more-grid { padding-bottom: 16px; }
+  .chart-more-grid[hidden] { display: none; }
   .chart-body { min-width: 0; flex: 1; }
   .chart-name { font-size: 13px; font-weight: 600; color: var(--ink-1, #fff); margin-bottom: 3px; }
   .chart-top { list-style: none; margin: 0; padding: 0; }
@@ -3284,7 +3292,7 @@ import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMed
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { isDemo, demoApi } from './demo.js';
 import { apiPortFromSearch } from './api-port.js';
-import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes, squareCats, squarePath, addSquarePage, FM_MODES, fmMode, fmPath, dailyDislikeResult, newSongs } from './discover.js';
+import { normaliseSong, freshFmSongs, fmNeedsMore, dailySongs, formatPlayCount, dayStamp, calendarTile, mergeLikes, shapeToplists, moreToplists, recordSongs, heartbeatQueue, fetchAllCloud, applyPendingLikes, squareCats, squarePath, addSquarePage, FM_MODES, fmMode, fmPath, dailyDislikeResult, newSongs } from './discover.js';
 import { seekTarget, positionState, SYSTEM_SEEK_STEP } from './media-session.js';
 import { drawLyricCard } from './lyric-card.js';
 import { remoteRecent, mergeHistory, deviceLabel, handoffCandidate } from './history.js';
@@ -3302,7 +3310,7 @@ import { songFacts } from './song-info.js';
 import { ownPlaylists, songLink, playlistLink, playlistRowItems, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName, pageLink, parseNeteaseLink } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue, insertSongs, dedupeQueue, duplicateCount } from './queue-ops.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, canReorder, orderResult, sourceOf } from './playlists.js';
+import { PlaylistStore, slimSong, slimSongs, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, canReorder, orderResult, sourceOf } from './playlists.js';
 import { readSaved, isRecord, writeSaved } from './saved.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast, sleepGain, SLEEP_FADE, SLEEP_FADE_SONG } from './sleep-timer.js';
 import { toggleSelected, selectRange, selectedSongs, pruneSelected, selectionLabel } from './song-select.js';
@@ -7867,7 +7875,7 @@ async function playlistSongs(pl) {
   const slow = setTimeout(() => showToast(`正在读取「${pl.name}」…`), 600);
   try {
     const songs = await fetchAllTracks(async (offset, limit) =>
-      (d => withPrivileges(d.songs, d.privileges).map(slimSong))(await api(`/playlist/track/all?id=${pl.id}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
+      (d => slimSongs(withPrivileges(d.songs, d.privileges)))(await api(`/playlist/track/all?id=${pl.id}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
       { total: Number(entry.trackCount) || 0 });
     playlistStore.set(pl.id, stamp, songs);
     return songs;
@@ -8035,7 +8043,7 @@ function openAlbum(id, name, song, { back } = {}) {
       const again = () => openAlbum(id, name, song, { back });
       if (plView.id === 'album-' + id) showAlbumIntro(albumFacts(data.album), { onArtist: a => openArtist(a.id, a.name, '', { back: again }) });
       const cover = data.album?.picUrl || pic;
-      return (data.songs || []).map(s => slimSong({ ...s, al: { ...(s.al || {}), picUrl: s.al?.picUrl || cover } }));
+      return slimSongs(data.songs).map(s => ({ ...s, al: { ...s.al, picUrl: s.al.picUrl || cover } }));
     },
   });
 }
@@ -8140,7 +8148,7 @@ function openArtist(id, name, pic = '', { tab = 'songs', back } = {}) {
   return loadPlaylistTracks('artist-' + id, name, {
     host: 'search', store: false, info: { coverImgUrl: pic || '', trackCount: 50 }, back,
     artist: { id, name, pic, albums, tab },
-    load: async () => ((await api(`/artist/top/song?id=${id}`)).songs || []).map(slimSong),
+    load: async () => slimSongs((await api(`/artist/top/song?id=${id}`)).songs),
   });
 }
 // 歌手 page: 热门 (NetEase's top 50), 全部 (every song, newest first), the artist's
@@ -8222,7 +8230,7 @@ async function loadArtistAll(rows, a) {
       const r = shapeArtistSongs(await api(`/artist/songs?id=${a.id}&order=time&limit=200&offset=${offset}`, { timeout: 20000 }));
       if (plView.id !== page) return;
       offset += r.count;
-      songs = mergeSongPages(songs, r.songs.map(slimSong));
+      songs = mergeSongPages(songs, slimSongs(r.songs));
       Object.assign(a, { allSongs: songs, allOffset: offset, allTotal: r.total || a.allTotal || 0 });
       const tab = document.getElementById('pl-seg-all');
       if (tab && plView.id === page && a.allTotal) tab.textContent = `全部 ${a.allTotal}`;   // NetEase's own count
@@ -8728,17 +8736,15 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
   // Everything already known shows at once: title, artist, and the cover the
   // list already has. The audio link, full details and lyrics load in parallel.
-  const artistStr = Array.isArray(song.artists)
-    ? song.artists.map(a => a.name).join(' / ')
-    : (song.ar ? song.ar.map(a => a.name).join(' / ') : '未知歌手');
-  document.getElementById('bar-title').textContent = song.name || '加载中...';
+  const artistStr = (Array.isArray(song.artists) ? song.artists : song.ar || []).map(a => a?.name).filter(Boolean).join(' / ') || '未知歌手';
+  document.getElementById('bar-title').textContent = song.name || '未知歌曲';
   document.getElementById('bar-artist').textContent = artistStr;
   showBarAt(opts.startAt > 0 ? opts.startAt : 0, (song.dt || song.duration || 0) / 1000);
   const rightTitle = document.getElementById('right-song-title');
   const rightArtist = document.getElementById('right-song-artist');
   if (rightTitle) rightTitle.textContent = song.name || '';
   if (rightArtist) rightArtist.textContent = artistStr;
-  document.title = `${song.name || ''} · ${artistStr} — Nebula`;
+  document.title = `${song.name || '未知歌曲'} · ${artistStr} — Nebula`;
   if (!opts.paused) announceSong(song.name, artistStr);
   let artUrl = song.al?.picUrl || song.album?.picUrl || '';
   if (artUrl) showSongArt(artUrl);
@@ -11815,11 +11821,13 @@ async function performSearch(q) {
 // ===================================================================
 // UTILS
 // ===================================================================
+// 3:07, or 1:02:05 past an hour (podcast episodes, long mixes, local audiobooks).
 function formatTime(secs) {
   if (!secs || isNaN(secs)) return '0:00';
-  const m = Math.floor(secs / 60);
-  const s = Math.floor(secs % 60);
-  return `${m}:${s.toString().padStart(2, '0')}`;
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor(secs / 60) % 60;
+  const ss = Math.floor(secs % 60).toString().padStart(2, '0');
+  return h ? `${h}:${m.toString().padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
 function escHtml(str) {
@@ -13033,7 +13041,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     // the first page shows at once and the rest fill in behind it.
     const songs = opts.load ? await opts.load()
       : await fetchAllTracks(async (offset, limit) =>
-          (d => withPrivileges(d.songs, d.privileges).map(slimSong))(await api(`/playlist/track/all?id=${playlistId}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
+          (d => slimSongs(withPrivileges(d.songs, d.privileges)))(await api(`/playlist/track/all?id=${playlistId}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
         { total: Number(pl?.trackCount) || 0, onPage: (sofar) => {
           if (plView.id !== playlistId) return;
           if (!cached && !plView.all.length) { plView.all = sofar; renderPlaylistRows(); }
@@ -13101,7 +13109,7 @@ const FM_ICON = {
   trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
   radio: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.9 19.1a10 10 0 010-14.2M19.1 4.9a10 10 0 010 14.2M7.8 16.2a6 6 0 010-8.4M16.2 7.8a6 6 0 010 8.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>',
 };
-const _discover = { day: '', uid: null, playlists: null, charts: null, chartsAt: 0, podcasts: null, podcastsKey: '' };
+const _discover = { day: '', uid: null, playlists: null, charts: null, chartsMore: [], chartsOpen: false, chartsAt: 0, podcasts: null, podcastsKey: '' };
 
 async function fmFetch() {
   const data = await api(fmPath(fmModeId));
@@ -13314,9 +13322,27 @@ function renderCharts(wrap) {
   box.className = 'chart-list';
   box.setAttribute('role', 'list');
   box.setAttribute('aria-label', '排行榜');
-  wrap.append(label, box);
+  // 更多榜单: the charts with no preview row (说唱榜, 电音榜, ACG 榜 …), as covers behind a
+  // button. Open or closed is kept while the app runs, so going back lands on the same page.
+  const more = document.createElement('button');
+  more.type = 'button'; more.className = 'chart-more'; more.hidden = true;
+  more.setAttribute('aria-controls', 'chart-more-grid');
+  const grid = document.createElement('div');
+  grid.className = 'rec-grid chart-more-grid'; grid.id = 'chart-more-grid'; grid.hidden = true;
+  wrap.append(label, box, more, grid);
+  const drawMore = () => {
+    const list = _discover.chartsMore || [];
+    more.hidden = !list.length;
+    const open = !!_discover.chartsOpen && list.length > 0;
+    more.textContent = open ? '收起榜单' : `更多榜单 · ${list.length} 个`;
+    more.setAttribute('aria-expanded', String(open));
+    grid.hidden = !open;
+    if (open && !grid.childElementCount) grid.append(...list.map(recTile));
+  };
+  more.addEventListener('click', () => { _discover.chartsOpen = !_discover.chartsOpen; drawMore(); });
   const draw = charts => {
-    if (!charts.length) { label.remove(); box.remove(); return; }
+    drawMore();
+    if (!charts.length) { label.hidden = !(_discover.chartsMore || []).length; box.remove(); return; }
     box.replaceChildren(...charts.map(c => {
       const row = document.createElement('div');
       row.className = 'chart-row';
@@ -13339,6 +13365,7 @@ function renderCharts(wrap) {
   box.innerHTML = Array.from({ length: 2 }, () => '<div class="chart-row skeleton"><div class="chart-cover"></div><div class="chart-body"><div class="sk-line"></div><div class="sk-line"></div></div></div>').join('');
   api('/toplist/detail').then(data => {
     _discover.charts = shapeToplists(data);
+    _discover.chartsMore = moreToplists(data, _discover.charts);
     _discover.chartsAt = Date.now();
     if (box.isConnected) draw(_discover.charts);
   }).catch(() => { if (box.isConnected) draw([]); });

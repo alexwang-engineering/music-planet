@@ -190,6 +190,30 @@ export function shapeToplists(data, limit = 4) {
 }
 
 /**
+ * The charts 排行榜 does not show as rows (说唱榜, 电音榜, ACG 榜, 欧美榜 …): everything else
+ * in /toplist/detail, each once, shaped like a playlist tile (they open as playlists).
+ */
+export function moreToplists(data, shown = [], max = 60) {
+  const seen = new Set((Array.isArray(shown) ? shown : []).map(c => String(c?.id)));
+  const out = [];
+  for (const c of Array.isArray(data?.list) ? data.list : []) {
+    if (!c || c.id == null || typeof c.name !== 'string' || !c.name.trim() || seen.has(String(c.id))) continue;
+    seen.add(String(c.id));
+    const update = typeof c.updateFrequency === 'string' ? c.updateFrequency : '';
+    out.push({
+      id: c.id,
+      name: c.name.trim(),
+      picUrl: typeof c.coverImgUrl === 'string' ? c.coverImgUrl : '',
+      playcount: Number(c.playCount) || 0,
+      copywriter: update ? `${c.name.trim()} · ${update}` : '',
+      raw: { description: typeof c.description === 'string' ? c.description : '', playCount: Number(c.playCount) || 0 },
+    });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/**
  * Likes made while NetEase could not be reached wait in `pending` ({ id: true|false })
  * until they are sent. Until then they win over the account's list, so a heart taken
  * off offline does not come back on the next sync (and one added stays).
