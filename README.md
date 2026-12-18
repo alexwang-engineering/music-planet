@@ -263,6 +263,7 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Count-in (full screen).** In immersive mode, 3-2-1 appears just before
   singing starts (after the intro or any gap of 6 s or more); the edges darken
   a little, the camera moves in, and the first line arrives with a soft bloom.
+- **The screen stays on in full screen.** While a song plays in full screen the display does not dim or sleep (a screen wake lock, `app/screen-awake.js`). It is given back when you pause, leave full screen or hide the window, so a paused Nebula never keeps the screen awake.
 - **Speed.** The `1×` button (or `[` / `]`, `\` to reset) plays at 0.75× to
   1.5×. Visuals, beat clock and lyrics follow by themselves because they read
   the speed-changed audio; the orb's own drift slows or quickens too. "音调跟着
