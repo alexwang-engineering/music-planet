@@ -76,7 +76,9 @@ function makeApi(appBase) {
     { id: 2, name: '深夜开车', coverImgUrl: `${appBase}demo/night-drive.jpg`, trackCount: 20, trackUpdateTime: 1, creator: { userId: 42 }, userId: 42 },
     { id: 3, name: '收藏：华语经典', coverImgUrl: `${appBase}demo/marmalade.jpg`, trackCount: 20, trackUpdateTime: 1, creator: { userId: 7 }, userId: 7, subscribed: true },
   ]
-  const tracks = { 1: songs.slice(0, 20), 2: songs.slice(20, 40), 3: songs.slice(40, 60) }
+  // 排行榜: four official charts with a top-three preview, then three without (更多榜单).
+  const charts = ['飙升榜', '新歌榜', '热歌榜', '原创榜', '云音乐说唱榜', '云音乐电音榜', '云音乐ACG榜'].map((name, i) => ({ id: 9000 + i, name, coverImgUrl: `${appBase}demo/${FILES[i % FILES.length]}.jpg`, updateFrequency: i ? '每周四更新' : '每天更新' }))
+  const tracks = { 1: songs.slice(0, 20), 2: songs.slice(20, 40), 3: songs.slice(40, 60), ...Object.fromEntries(charts.map((c, i) => [c.id, songs.slice(i * 3, i * 3 + 20)])) }
   const likes = new Set(tracks[1].map(s => s.id))
   let fm = 0   // 私人 FM hands out the next three songs each time
   const comment = (id, likedCount, i) => ({ commentId: id, content: `第 ${id} 条评论`, likedCount, time: Date.now() - i * 3600000, user: { nickname: `听众${id}`, avatarUrl: '' } })
@@ -93,6 +95,12 @@ function makeApi(appBase) {
       case '/recommend/resource': return { code: 200, recommend: playlists.slice(1).map(p => ({ ...p, picUrl: p.coverImgUrl, playcount: 12345, copywriter: '为你推荐' })) }
       case '/personal_fm': fm += 3; return { code: 200, data: [0, 1, 2].map(i => songs[(fm + i) % songs.length]) }
       case '/fm_trash': return { code: 200 }
+      case '/toplist/detail': return { code: 200, list: charts.map((c, i) => ({ ...c, tracks: i < 4 ? tracks[c.id].slice(0, 3).map(t => ({ first: t.name, second: t.ar[0].name })) : [] })) }
+      case '/album': {
+        const id = Number(q.get('id'))
+        const list = songs.filter(t => t.al.id === id)
+        return { code: 200, album: { id, name: list[0]?.al.name || '', picUrl: list[0]?.al.picUrl || '', publishTime: 1058544000000, company: '测试唱片', size: list.length, artist: list[0]?.ar[0], artists: list[0]?.ar || [] }, songs: list.map((t, i) => ({ ...t, no: i + 1, cd: '01' })) }
+      }
       case '/top/song': return { code: 200, data: songs.slice(40, 50).map(s => ({ id: s.id, name: s.name, duration: s.dt, artists: s.ar, album: s.al })) }
       case '/playlist/track/all': {
         const all = tracks[q.get('id')] || []
