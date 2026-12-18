@@ -10266,7 +10266,9 @@ window.addEventListener('keydown', (e) => {
   // aria-pressed and the queue's 还剩… all follow as for a click.
   if (e.key.toLowerCase() === 's') { document.getElementById('btn-shuffle').click(); return; }
   if (e.key.toLowerCase() === 'o') { document.getElementById('btn-repeat').click(); return; }
-  if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) { toggleComments(); return; }
+  // Opened from the keyboard, the comments take the focus (as the queue does on Q):
+  // ↑ ↓ and Page Up/Down scroll them and Tab goes on to the tabs, hearts and reply box.
+  if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) { toggleComments(); if (_comments.open) document.getElementById('comments-list').focus({ preventScroll: true }); return; }
   if (e.key.toLowerCase() === 'i') { const song = currentSong(); if (song) openSongInfo(song); return; }
   if (e.key.toLowerCase() === 'd' && deskLyrics) { deskLyrics.toggle(); return; }
   if ((e.key === ',' || e.key === '.') && state.lyrics.length) {
