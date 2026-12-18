@@ -260,3 +260,19 @@ test('PlaylistStore.dropOldest: the playlist opened longest ago goes first', () 
   assert.equal(st.dropOldest(), true);
   assert.equal(st.dropOldest(), false);
 });
+
+test('slimSongs leaves out entries that are not songs, so one bad entry cannot break a playlist', async () => {
+  const { slimSongs, slimSong, filterSongs } = await import('../app/playlists.js');
+  const good = { id: 1, name: '晴天', dt: 269000, ar: [{ id: 6452, name: '周杰伦' }], al: { id: 18905, name: '叶惠美', picUrl: 'p' } };
+  const list = [good, null, undefined, 'x', { name: 'no id' }, { id: 2 }, { id: 3, name: null, ar: [null, { id: 0, name: null }, { id: 9, name: '歌手' }], al: null }];
+  const out = slimSongs(list);
+  assert.deepEqual(out.map(s => s.id), [1, 2, 3]);
+  assert.deepEqual(out[0], slimSong(good));
+  assert.deepEqual(out[1], { id: 2, name: '未知歌曲', dt: 0, fee: 0, ar: [], al: { id: undefined, name: '', picUrl: '' } });
+  assert.equal(out[2].name, '未知歌曲');
+  assert.deepEqual(out[2].ar, [{ id: 9, name: '歌手' }], 'artists without a name are dropped');
+  assert.deepEqual(slimSongs(null), []);
+  assert.deepEqual(slimSongs({ songs: [] }), []);
+  assert.equal(filterSongs(out, '未知').length, 2, 'a nameless song can still be found');
+});
+

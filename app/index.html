@@ -3300,7 +3300,7 @@ import { songFacts } from './song-info.js';
 import { ownPlaylists, songLink, playlistLink, playlistRowItems, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName, pageLink, parseNeteaseLink } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue, insertSongs, dedupeQueue, duplicateCount } from './queue-ops.js';
-import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, canReorder, orderResult, sourceOf } from './playlists.js';
+import { PlaylistStore, slimSong, slimSongs, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, canReorder, orderResult, sourceOf } from './playlists.js';
 import { readSaved, isRecord, writeSaved } from './saved.js';
 import { SLEEP_STEPS, secondsLeft, sleepIndicator, sleepLabel, sleepToast, sleepGain, SLEEP_FADE, SLEEP_FADE_SONG } from './sleep-timer.js';
 import { toggleSelected, selectRange, selectedSongs, pruneSelected, selectionLabel } from './song-select.js';
@@ -7865,7 +7865,7 @@ async function playlistSongs(pl) {
   const slow = setTimeout(() => showToast(`正在读取「${pl.name}」…`), 600);
   try {
     const songs = await fetchAllTracks(async (offset, limit) =>
-      (d => withPrivileges(d.songs, d.privileges).map(slimSong))(await api(`/playlist/track/all?id=${pl.id}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
+      (d => slimSongs(withPrivileges(d.songs, d.privileges)))(await api(`/playlist/track/all?id=${pl.id}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
       { total: Number(entry.trackCount) || 0 });
     playlistStore.set(pl.id, stamp, songs);
     return songs;
@@ -8033,7 +8033,7 @@ function openAlbum(id, name, song, { back } = {}) {
       const again = () => openAlbum(id, name, song, { back });
       if (plView.id === 'album-' + id) showAlbumIntro(albumFacts(data.album), { onArtist: a => openArtist(a.id, a.name, '', { back: again }) });
       const cover = data.album?.picUrl || pic;
-      return (data.songs || []).map(s => slimSong({ ...s, al: { ...(s.al || {}), picUrl: s.al?.picUrl || cover } }));
+      return slimSongs(data.songs).map(s => ({ ...s, al: { ...s.al, picUrl: s.al.picUrl || cover } }));
     },
   });
 }
@@ -8138,7 +8138,7 @@ function openArtist(id, name, pic = '', { tab = 'songs', back } = {}) {
   return loadPlaylistTracks('artist-' + id, name, {
     host: 'search', store: false, info: { coverImgUrl: pic || '', trackCount: 50 }, back,
     artist: { id, name, pic, albums, tab },
-    load: async () => ((await api(`/artist/top/song?id=${id}`)).songs || []).map(slimSong),
+    load: async () => slimSongs((await api(`/artist/top/song?id=${id}`)).songs),
   });
 }
 // 歌手 page: 热门 (NetEase's top 50), 全部 (every song, newest first), the artist's
@@ -8220,7 +8220,7 @@ async function loadArtistAll(rows, a) {
       const r = shapeArtistSongs(await api(`/artist/songs?id=${a.id}&order=time&limit=200&offset=${offset}`, { timeout: 20000 }));
       if (plView.id !== page) return;
       offset += r.count;
-      songs = mergeSongPages(songs, r.songs.map(slimSong));
+      songs = mergeSongPages(songs, slimSongs(r.songs));
       Object.assign(a, { allSongs: songs, allOffset: offset, allTotal: r.total || a.allTotal || 0 });
       const tab = document.getElementById('pl-seg-all');
       if (tab && plView.id === page && a.allTotal) tab.textContent = `全部 ${a.allTotal}`;   // NetEase's own count
@@ -8726,17 +8726,15 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
   // Everything already known shows at once: title, artist, and the cover the
   // list already has. The audio link, full details and lyrics load in parallel.
-  const artistStr = Array.isArray(song.artists)
-    ? song.artists.map(a => a.name).join(' / ')
-    : (song.ar ? song.ar.map(a => a.name).join(' / ') : '未知歌手');
-  document.getElementById('bar-title').textContent = song.name || '加载中...';
+  const artistStr = (Array.isArray(song.artists) ? song.artists : song.ar || []).map(a => a?.name).filter(Boolean).join(' / ') || '未知歌手';
+  document.getElementById('bar-title').textContent = song.name || '未知歌曲';
   document.getElementById('bar-artist').textContent = artistStr;
   showBarAt(opts.startAt > 0 ? opts.startAt : 0, (song.dt || song.duration || 0) / 1000);
   const rightTitle = document.getElementById('right-song-title');
   const rightArtist = document.getElementById('right-song-artist');
   if (rightTitle) rightTitle.textContent = song.name || '';
   if (rightArtist) rightArtist.textContent = artistStr;
-  document.title = `${song.name || ''} · ${artistStr} — Nebula`;
+  document.title = `${song.name || '未知歌曲'} · ${artistStr} — Nebula`;
   if (!opts.paused) announceSong(song.name, artistStr);
   let artUrl = song.al?.picUrl || song.album?.picUrl || '';
   if (artUrl) showSongArt(artUrl);
@@ -13031,7 +13029,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     // the first page shows at once and the rest fill in behind it.
     const songs = opts.load ? await opts.load()
       : await fetchAllTracks(async (offset, limit) =>
-          (d => withPrivileges(d.songs, d.privileges).map(slimSong))(await api(`/playlist/track/all?id=${playlistId}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
+          (d => slimSongs(withPrivileges(d.songs, d.privileges)))(await api(`/playlist/track/all?id=${playlistId}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
         { total: Number(pl?.trackCount) || 0, onPage: (sofar) => {
           if (plView.id !== playlistId) return;
           if (!cached && !plView.all.length) { plView.all = sofar; renderPlaylistRows(); }
