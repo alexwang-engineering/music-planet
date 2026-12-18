@@ -1,7 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const http = require('node:http')
-const { sanitizeApiLog, isSafeExternalUrl, waitForApi } = require('../lib/main-helpers')
+const { sanitizeApiLog, isSafeExternalUrl, isSamePage, waitForApi } = require('../lib/main-helpers')
 
 test('sanitizeApiLog redacts cookie query values and drops blank lines', () => {
   const input = Buffer.from('GET /login?phone=1&cookie=MUSIC_U=abc123;os=pc\r\n\r\nGET /search?keywords=x\n')
@@ -21,6 +21,15 @@ test('isSafeExternalUrl allows only http and https', () => {
   assert.equal(isSafeExternalUrl('http://example.com/a?b=c'), true)
   for (const bad of ['file:///etc/passwd', 'javascript:alert(1)', 'smb://host/share', 'not a url', '']) {
     assert.equal(isSafeExternalUrl(bad), false, bad)
+  }
+})
+
+test('isSamePage: only the player page itself, whatever its query or hash', () => {
+  const page = 'file:///Applications/Nebula.app/Contents/Resources/app/app/index.html'
+  assert.equal(isSamePage(page + '?api=3000', page), true)
+  assert.equal(isSamePage(page + '?api=3001#x', page + '?api=3000'), true)
+  for (const other of ['https://example.com/', 'file:///Users/me/Desktop/page.html', 'file:///Applications/Nebula.app/Contents/Resources/app/app/desktop-lyrics.html', 'javascript:alert(1)', 'not a url', '']) {
+    assert.equal(isSamePage(other, page), false, other)
   }
 })
 
