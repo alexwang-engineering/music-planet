@@ -2,7 +2,8 @@ const { app, BrowserWindow, shell, nativeTheme, net, ipcMain, screen, Menu, nati
 const fs = require('fs')
 const { spawn } = require('child_process')
 const path = require('path')
-const { apiRestartDelay, sanitizeApiLog, isSafeExternalUrl, waitForApi, parseVersion, isNewerVersion, pickApiPort, restoreLyricsBounds, sanitizeLyricsUpdate, PLAYER_COMMANDS, sanitizePlayerUpdate, dockMenuItems, thumbarButtons } = require('./lib/main-helpers')
+const { pathToFileURL } = require('url')
+const { apiRestartDelay, sanitizeApiLog, isSafeExternalUrl, isSamePage, waitForApi, parseVersion, isNewerVersion, pickApiPort, restoreLyricsBounds, sanitizeLyricsUpdate, PLAYER_COMMANDS, sanitizePlayerUpdate, dockMenuItems, thumbarButtons } = require('./lib/main-helpers')
 
 let mainWindow = null
 let apiProcess = null
@@ -87,6 +88,12 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (isSafeExternalUrl(url)) shell.openExternal(url)
     return { action: 'deny' }
+  })
+  // The window only ever shows the player. A link dragged onto it (or anything else
+  // that tries to load another page in it) is stopped; a reload of the player is not.
+  const playerPage = pathToFileURL(path.join(__dirname, 'app', 'index.html')).href
+  mainWindow.webContents.on('will-navigate', (e, url) => {
+    if (!isSamePage(url, playerPage)) e.preventDefault()
   })
 
   mainWindow.on('closed', () => { mainWindow = null; closeLyricsWindow({ remember: false }); refreshPlayerControls() })
