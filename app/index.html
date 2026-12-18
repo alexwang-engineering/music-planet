@@ -11282,7 +11282,8 @@ document.getElementById('search-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     clearTimeout(searchTimer);
     const q = e.target.value.trim();
-    if (q) performSearch(q);
+    // Typing already searched: Enter on the same words keeps the list (and your place in it).
+    if (q && !resultsOnScreen(q)) performSearch(q);
   }
 });
 
@@ -11690,12 +11691,21 @@ function showSearchResults() {
   }
   wrap.prepend(top);
   wrap.scrollTop = 0;
+  // Marks the list as this query's results (gone as soon as anything else is drawn
+  // here), so Enter on the same words does not fetch and redraw them again.
+  const mark = document.createElement('i');
+  mark.hidden = true; mark.className = 'results-for'; mark.dataset.q = r.q;
+  wrap.appendChild(mark);
 }
+let _searchingFor = null;   // the query last searched for; it is on its way while the spinner shows
+const resultsOnScreen = q => (_searchingFor === q && !!document.querySelector('#playlist-wrap > #empty-state .spinner'))
+  || (document.getElementById('playlist-wrap').style.display !== 'none' && document.querySelector('#playlist-wrap > .results-for')?.dataset.q === q);
 
 const SHORT_LINK = /(?:^|[\s/])163cn\.tv\/\w/i;
 async function performSearch(q) {
   const wrap = document.getElementById('playlist-wrap');
   const token = ++_searchToken;
+  _searchingFor = q;
   // Results go to the 搜索结果 tab; switch to it if 我的歌单 is showing (they landed out of sight).
   if (document.getElementById('playlist-wrap').style.display === 'none') document.getElementById('tab-search').click();
   releaseSearchHost();
