@@ -3270,7 +3270,7 @@ import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
 import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes, countdownAt } from './lyrics.js';
 import { extractPalette } from './palette.js';
 import { mixScene } from './colour-mixer.js';
-import { bestOf, UrlCache, QUALITY_PREFS, levelsFor, qualityOf, isUnreachable } from './song-loader.js';
+import { bestOf, UrlCache, QUALITY_PREFS, levelsFor, qualityOf, isUnreachable, trialStartOf } from './song-loader.js';
 import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP, continuesAlbum, upNextDue } from './crossfade.js';
 import { ABLoop } from './ab-loop.js';
 import { createGalaxy, createAurora, easePresence, createVinyl } from './visual-modes.js';
@@ -4999,7 +4999,15 @@ const lyricOffset = {
     } catch (_) { /* storage full or blocked: the offset still applies for now */ }
   },
 };
-function lyricTime() { return Math.max(0, heardTime() + lyricOffset.s); }
+// A 试听 clip cut from the middle of a song starts at 0 in the file but not in the
+// lyrics: the lyric clock adds where the clip starts.
+const trialById = new Map();   // song id → freeTrialInfo { start, end } (seconds of the full song)
+function trialStart() {
+  if (!trialById.size) return 0;
+  const info = trialById.get(String(lyricOffset.id));
+  return info ? trialStartOf(info, audio.duration) : 0;
+}
+function lyricTime() { return Math.max(0, heardTime() + trialStart() + lyricOffset.s); }
 let compressor = null;
 let audioConnected = false;
 let audioInitFailed = false;   // playback then goes straight from the decks to the speakers
@@ -6429,6 +6437,7 @@ function loadSongUrl(id) {
   ].map(q => ({ quality: q.fallback, run: async () => {
     const item = (await api(q.path)).data?.[0];
     if (item?.url) { const loud = loudnessOf(item); if (loud) loudById.set(String(id), loud); else loudById.delete(String(id)); }
+    if (item?.url) { if (item.freeTrialInfo) trialById.set(String(id), item.freeTrialInfo); else trialById.delete(String(id)); }
     // The badge shows the level NetEase actually sent (a non-VIP 无损 request comes back as 320k).
     return item?.url ? { url: item.url, trial: !!item.freeTrialInfo, br: item.br, size: item.size, type: item.type || item.encodeType, ...(q.fallback ? {} : { quality: qualityOf(item, q.level) }) } : null;
   } }))));
@@ -6714,7 +6723,12 @@ function renderLyrics(lines, transMap = new Map(), romaMap = new Map(), empty = 
     div.addEventListener('click', () => {
       // heardTime() runs LOOKAHEAD behind the deck: seek that far past the line's start,
       // or the line before it lights up again for a moment first.
-      audio.currentTime = Math.max(0, line.time - lyricOffset.s + (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0) + 0.02);
+      const clipAt = trialStart();
+      const to = line.time - clipAt - lyricOffset.s;
+      // A 试听 clip holds only part of the song: a line outside it has nothing to jump to
+      // (seeking past the end of the file would skip the song).
+      if (trialById.has(String(lyricOffset.id)) && ((clipAt && to < -0.5) || to >= audio.duration - 0.2)) { showToast('试听片段里没有这一句'); return; }
+      audio.currentTime = Math.max(0, to + (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0) + 0.02);
       lyricView.userOffset = 0;
       wrap.classList.remove('browsing');
     });

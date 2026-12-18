@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestOf, UrlCache } from '../app/song-loader.js';
+import { bestOf, UrlCache, trialStartOf } from '../app/song-loader.js';
 
 const later = (ms, v) => new Promise(r => setTimeout(() => r(v), ms));
 
@@ -82,4 +82,15 @@ test('UrlCache passes "unreachable" on (and does not cache it); other failures b
   await assert.rejects(cache.get(1, async () => { throw down; }), e => e === down);
   assert.equal((await cache.get(1, async () => ({ url: 'u' }))).url, 'u', 'retried after the failure');
   assert.equal(await cache.get(2, async () => { throw new Error('other'); }), null);
+});
+
+test('trialStartOf: a 试听 clip cut from the middle shifts the lyric clock, a full file never does', () => {
+  assert.equal(trialStartOf({ start: 62, end: 92 }, 30.04), 62);
+  assert.equal(trialStartOf({ start: 62, end: 92 }, 27), 62, 'a few seconds off is still the clip');
+  assert.equal(trialStartOf({ start: 0, end: 30 }, 30), 0, 'clip from the beginning');
+  assert.equal(trialStartOf({ start: 62, end: 92 }, 245), 0, 'full-length file');
+  assert.equal(trialStartOf({ start: 62, end: 92 }, NaN), 0, 'length not known yet');
+  assert.equal(trialStartOf({ start: 92, end: 62 }, 30), 0);
+  assert.equal(trialStartOf(null, 30), 0);
+  assert.equal(trialStartOf({ start: '62', end: '92' }, 30), 62);
 });
