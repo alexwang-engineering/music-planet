@@ -2574,6 +2574,8 @@
   .pl-seg [role=tab][aria-selected=true] { background: rgba(255,255,255,0.12); color: var(--ink-1); }
   .pl-seg [role=tab]:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 1px; }
   #pl-head.albums-mode .pl-actions, #pl-head.albums-mode .pl-filter { display: none; }
+  /* The list fades in over its first 10 px; a grid of covers starts below that, or the top edge of the first row looks smudged. */
+  #pl-rows > .rec-grid { padding-top: 10px; }
   .artist-albums { padding-top: 12px; }
   .simi-artists .rec-cover, .simi-artists .rec-cover img { border-radius: 50%; }
   .rec-grid.simi-artists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
