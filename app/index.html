@@ -12376,6 +12376,7 @@ function openRecord(r) {
   const uid = userUid;
   return loadPlaylistTracks(r.id, r.name, {
     host: 'mylist', store: false, info: { trackCount: 100 },
+    chart: true,   // a ranking: each song shows its place, like on 排行榜
     meta: r.sub,   // until the songs arrive (NetEase sends up to 100; "100 首" would be a guess)
     coverHtml: `<div class="record-tile">${RECORD_ICON}</div>`,
     empty: r.week ? '这一周还没有听歌记录。' : '还没有听歌记录。',
