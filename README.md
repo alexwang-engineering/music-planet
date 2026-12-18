@@ -96,7 +96,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
   ![The play queue](docs/media/queue-edit.jpg)
 
-- **排行榜** under the recommended playlists in 为你推荐: NetEase's official charts (飙升榜, 新歌榜, 热歌榜, 原创榜) with each chart's top three and when it was last updated; click (or Enter) to open the whole chart. Play-count badges only show when there is a real count.
+- **排行榜** under the recommended playlists in 为你推荐: NetEase's official charts (飙升榜, 新歌榜, 热歌榜, 原创榜) with each chart's top three and when it was last updated; click (or Enter) to open the whole chart. **更多榜单** under them opens the rest as covers (说唱榜, 电音榜, ACG 榜, 欧美热歌榜, the regional charts …), and stays open when you come back from one. Play-count badges only show when there is a real count.
 
   ![排行榜 in 为你推荐](docs/media/charts.jpg)
 - **我的歌单 starts with six small tiles**, three to a row: 我的云盘, 听歌排行 (最近一周, 所有时间), 收藏的专辑, 关注的歌手 and 我的播客, so your own playlists begin right under them. From the keyboard ←/→ move along a row and ↑/↓ a row up or down.
