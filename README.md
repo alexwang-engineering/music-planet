@@ -87,6 +87,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
   ![桌面歌词](docs/media/desktop-lyrics.jpg)
 - **Bigger jumps.** ← / → seek 5 seconds; with Shift (⇧← / ⇧→) they jump 30 seconds and say where you landed. Handy in podcasts and long mixes.
+- **Paste a NetEase link.** Paste a `music.163.com` link to a song, playlist, album or artist into the search box (the app's share text around it is fine) and that page opens; nothing is searched. A short `163cn.tv` link cannot be read here: the box says to open it in a browser and paste the full address instead.
 - **Back like a browser.** The mouse's back button, Alt+← (or ⌘[ on a Mac) leaves a playlist, album or artist page, just like its ← button.
 - **Search box.** Press `/` (or ⌘F) to jump to it with the last search selected. Clicking into the empty box lists your last ten searches (清除 forgets them all; × on one, or Shift+Delete while it is highlighted, forgets just that one) and NetEase's 热搜榜; while you type it suggests keywords. ↑/↓ and Enter work as in any search box, and Escape closes the list. (Screenshot: a test server's lists.) Song results come 30 at a time; 加载更多 under them adds the next 30 (it says how many NetEase found).
 
