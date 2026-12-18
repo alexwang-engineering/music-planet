@@ -67,6 +67,8 @@ test('shapeAlbums: covers, artists, years; unrelated padding and repeats left ou
   assert.deepEqual(shapeAlbums(list, '叶 惠美').map(a => a.id), [1]);
   assert.equal(shapeAlbums(list, '').length, 3);
   assert.equal(shapeAlbums(Array.from({ length: 9 }, (_, i) => ({ id: i, name: 'x' + i })), 'x').length, 6);
+  // 新碟上架 takes the newest albums as they come: no query, twelve at most.
+  assert.deepEqual(shapeAlbums(Array.from({ length: 20 }, (_, i) => ({ id: i, name: 'n' + i, artist: { name: 'a' + i } })), '', 12).map(a => a.artist), Array.from({ length: 12 }, (_, i) => 'a' + i));
 });
 
 test('albumFacts: Beijing release date, label, kind, one paragraph per line', async () => {

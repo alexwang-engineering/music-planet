@@ -99,6 +99,8 @@ warning. To update later: `git pull && npm run install:mac`.
 - **排行榜** under the recommended playlists in 为你推荐: NetEase's official charts (飙升榜, 新歌榜, 热歌榜, 原创榜) with each chart's top three and when it was last updated; click (or Enter) to open the whole chart. **更多榜单** under them opens the rest as covers (说唱榜, 电音榜, ACG 榜, 欧美热歌榜, the regional charts …), and stays open when you come back from one. On a chart's page every song shows its place (1, 2, 3 …, the top three in the accent colour), and keeps it when you sort or search the chart. Play-count badges only show when there is a real count.
 
   ![排行榜 in 为你推荐](docs/media/charts.jpg)
+
+- **新碟上架** under the charts in 为你推荐: the newest albums on NetEase as a row of covers (scroll sideways, or ←/→). A cover opens the album with its track numbers; back returns to the same cover. Asked once a day.
 - **我的歌单 starts with six small tiles**, three to a row: 我的云盘, 听歌排行 (最近一周, 所有时间), 收藏的专辑, 关注的歌手 and 我的播客, so your own playlists begin right under them. From the keyboard ←/→ move along a row and ↑/↓ a row up or down.
 - **Covers work with the arrow keys.** In any grid or row of covers (推荐歌单, 歌单广场, 更多榜单, an artist's albums, the cover rows in search) ←/→ move along a row, ↑/↓ a row up or down and Home/End to the ends; Enter opens. On a cover ↑/↓ never change the volume.
 - **听歌排行** at the top of 我的歌单: the songs you played most in the last week or of all time, opened like a playlist (play all, shuffle, search, sort), with each song's place (1, 2, 3 …) and how many times you played it. If the ranking is private in NetEase's settings, it says so.
