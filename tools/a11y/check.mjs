@@ -161,6 +161,32 @@ for (const width of [1100, 1280]) {
   }
   expect(ok, 'Tab to a queue item and Enter plays it')
   })
+
+  // A panel opened from the keyboard takes the focus, and Escape gives it back to its button.
+  const focusIn = id => page.waitForFunction(id => document.getElementById(id).contains(document.activeElement), id, { timeout: 3000 }).then(() => true, () => false)
+  const focusOn = id => page.waitForFunction(id => document.activeElement?.id === id, id, { timeout: 3000 }).then(() => true, () => false)
+  await step('dock popover from the keyboard', async () => {
+  await page.keyboard.press('Escape')   // the queue from the journey above
+  await page.waitForTimeout(200)
+  for (const [panel, button, name] of [['visual-panel', 'btn-visual', '视觉模式'], ['speed-panel', 'btn-speed', '速度与音效'], ['tuner-panel', 'btn-tuner', '节奏调节器']]) {
+    await page.focus('#' + button)
+    await page.keyboard.press('Enter')
+    const inside = await focusIn(panel)
+    await page.keyboard.press('Escape')
+    const back = await focusOn(button)
+    expect(inside && back && !(await open(panel)), `Enter on ${name} moves the focus into its popover, Escape returns it`)
+  }
+  })
+
+  await step('comments from the keyboard', async () => {
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('c')
+  const inside = await focusIn('comments-panel')
+  const wasOpen = await open('comments-panel')
+  await page.keyboard.press('Escape')
+  const back = await focusOn('btn-comments')
+  expect(wasOpen && inside && back && !(await open('comments-panel')), 'C opens 热评 with the focus in it, Escape returns to its button')
+  })
   await context.close()
 }
 await browser.close()
