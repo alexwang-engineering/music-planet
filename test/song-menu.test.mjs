@@ -145,3 +145,37 @@ test('playlistRowItems: play, queue and link for any playlist; manage your own; 
   assert.deepEqual(acts(playlistRowItems({ id: 5 }, null)), base);
   assert.equal(playlistLink(19723756), 'https://music.163.com/playlist?id=19723756');
 });
+
+import { parseNeteaseLink } from '../app/song-menu.js';
+test('parseNeteaseLink reads the song, playlist, album and artist links NetEase hands out', () => {
+  const is = (text, kind, id) => assert.deepEqual(parseNeteaseLink(text), kind ? { kind, id } : null, text);
+  is('https://music.163.com/song?id=186016', 'song', '186016');
+  is('https://music.163.com/#/song?id=186016', 'song', '186016');
+  is('http://music.163.com/song?id=186016&userid=77', 'song', '186016');
+  is('https://music.163.com/song?userid=77&id=186016', 'song', '186016');
+  is('music.163.com/song?id=186016', 'song', '186016');
+  is('https://y.music.163.com/m/song?id=186016&app_version=9.1', 'song', '186016');
+  is('https://music.163.com/m/song/186016/?userid=77', 'song', '186016');
+  is('分享周杰伦的单曲《晴天》: https://music.163.com/song/186016/?userid=77 (来自@网易云音乐)', 'song', '186016');
+  is('https://music.163.com/#/playlist?id=24381616', 'playlist', '24381616');
+  is('https://music.163.com/playlist?id=24381616&userid=77', 'playlist', '24381616');
+  is('https://music.163.com/#/my/m/music/playlist?id=24381616', 'playlist', '24381616');
+  is('https://music.163.com/#/discover/toplist?id=3778678', 'playlist', '3778678');
+  is('https://music.163.com/#/album?id=18905', 'album', '18905');
+  is('https://music.163.com/album/18905/', 'album', '18905');
+  is('https://music.163.com/#/artist?id=6452', 'artist', '6452');
+  is('  https://MUSIC.163.com/Song?id=5  ', 'song', '5');
+  // not a page Nebula can open
+  is('晴天');
+  is('song?id=186016');
+  is('https://music.163.com/');
+  is('https://music.163.com/#/mv?id=5436712');
+  is('https://music.163.com/#/djradio?id=1');
+  is('https://music.163.com/#/user/home?id=77');
+  is('https://music.163.com/song?id=abc');
+  is('https://notmusic.163.com.evil.example/song?id=1');
+  is('https://example.com/?u=xmusic.163.com/song?id=1');
+  is('http://163cn.tv/AbCdEf');
+  is(null);
+});
+

@@ -3296,7 +3296,7 @@ import { FramePacer } from './frame-pacer.js';
 import { TailSilence, silenceThreshold, rmsDb, inTail } from './tail-silence.js';
 import { pickArtist, shapePlaylists, shapeAlbums, shapeArtistAlbums, looksLikeLyric, lyricHits, lyricLineIndex, shapeSimilarArtists, albumFacts, artistIntro, playlistIntro, shapeArtistSongs, mergeSongPages, searchArtists } from './search-extras.js';
 import { songFacts } from './song-info.js';
-import { ownPlaylists, songLink, playlistLink, playlistRowItems, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName, pageLink } from './song-menu.js';
+import { ownPlaylists, songLink, playlistLink, playlistRowItems, songMenuItems, collectResult, checkPlaylistName, createdPlaylist, playlistOpResult, removeResult, queueBatches, savedQueueMessage, queuePlaylistName, pageLink, parseNeteaseLink } from './song-menu.js';
 import { rememberQuery, shapeHotList, shapeSuggest } from './search-suggest.js';
 import { removeAt, moveItem, clearExceptCurrent, queueLeft, queueLeftLabel, resumeWindow, undoQueue, insertSongs, dedupeQueue, duplicateCount } from './queue-ops.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled, fetchAllTracks, subscriptionOf, withSubscription, subscribeResult, isOffShelf, withPrivileges, fetchUserPlaylists, groupPlaylists, matchPlaylists, canReorder, orderResult, sourceOf } from './playlists.js';
@@ -11355,7 +11355,8 @@ const searchSuggest = (() => {
   };
   const loadSuggest = q => {
     clearTimeout(suggestTimer);
-    if (DEMO) { close(); return; }
+    // A pasted link is opened, not searched: no suggestions to ask for.
+    if (DEMO || parseNeteaseLink(q) || SHORT_LINK.test(q)) { token++; close(); return; }
     const my = ++token;
     suggestTimer = setTimeout(async () => {
       let words = [];
@@ -11681,6 +11682,7 @@ function showSearchResults() {
   wrap.scrollTop = 0;
 }
 
+const SHORT_LINK = /(?:^|[\s/])163cn\.tv\/\w/i;
 async function performSearch(q) {
   const wrap = document.getElementById('playlist-wrap');
   const token = ++_searchToken;
@@ -11696,6 +11698,50 @@ async function performSearch(q) {
       performSearch(q).then(() => wrap.querySelector('.search-retry, .song-item, [tabindex="0"]')?.focus());
     });
   };
+
+  // NetEase's short share links only say where they lead once a browser opens them.
+  if (!DEMO && SHORT_LINK.test(q) && !parseNeteaseLink(q)) {
+    wrap.innerHTML = '<div id="status-msg" role="status">这是网易云的短链接，这里打不开。在浏览器里打开它，再把地址栏里 music.163.com 开头的链接粘贴到这里。</div>';
+    return;
+  }
+  // A NetEase link pasted in (a song, playlist, album or artist page) opens that page.
+  const link = !DEMO && parseNeteaseLink(q);
+  if (link) {
+    try {
+      const fresh = () => token === _searchToken;
+      if (link.kind === 'song') {
+        const songs = ((await api(`/song/detail?ids=${link.id}`)).songs || []).filter(s => s?.id);
+        if (!fresh()) return;
+        if (!songs.length) throw new Error('none');
+        _lastSearch = { q, songs, total: songs.length, extras: {} };
+        showSearchResults();
+      } else if (link.kind === 'playlist') {
+        const pl = (await api(`/playlist/detail?id=${link.id}`)).playlist;
+        if (!fresh()) return;
+        if (!pl?.id) throw new Error('none');
+        wrap.innerHTML = '';
+        loadPlaylistTracks(pl.id, pl.name || '歌单', { host: 'search', store: false, info: { coverImgUrl: pl.coverImgUrl, trackCount: pl.trackCount } });
+      } else if (link.kind === 'album') {
+        const album = (await api(`/album?id=${link.id}`)).album;
+        if (!fresh()) return;
+        if (!album?.id) throw new Error('none');
+        wrap.innerHTML = '';
+        openAlbum(album.id, album.name || '专辑', { al: { picUrl: album.picUrl, size: album.size } });
+      } else {
+        const artist = (await api(`/artist/album?id=${link.id}&limit=1`)).artist;
+        if (!fresh()) return;
+        if (!artist?.id) throw new Error('none');
+        wrap.innerHTML = '';
+        openArtist(artist.id, artist.name || '歌手', artist.picUrl || artist.img1v1Url || '');
+      }
+    } catch (err) {
+      if (token !== _searchToken) return;
+      console.error(err);
+      const what = { song: '歌曲', playlist: '歌单', album: '专辑', artist: '歌手' }[link.kind];
+      failed(err?.message === 'none' ? `没有找到这个链接里的${what}，它可能已被删除或设为私密。` : `没能打开这个${what}链接：${friendlyNetError(err)}。`);
+    }
+    return;
+  }
 
   try {
     // Searching only updates the browse list (via renderPlaylist) — it does
