@@ -120,7 +120,8 @@ for (const width of [1100, 1280]) {
   await page.keyboard.press('f')
   await page.waitForTimeout(700)
   await page.keyboard.press('Tab')
-  await page.waitForTimeout(700)
+  // The bar fades in over 0.6 s; on a busy machine a fixed wait caught it part-way.
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('bottom-bar')).opacity > 0.9, null, { timeout: 5000 }).catch(() => {})
   const s = await page.evaluate(() => ({
     inLibrary: document.getElementById('left-panel').contains(document.activeElement),
     barShown: getComputedStyle(document.getElementById('bottom-bar')).opacity > 0.9,
