@@ -128,7 +128,8 @@ test('moreToplists: the charts without a row, each once, as playlist tiles', asy
   ]);
   assert.equal(moreToplists(data).length, 3);          // nothing shown as rows: the first chart is a tile too
   assert.deepEqual(moreToplists(null, null), []);
-  assert.equal(moreToplists({ list: Array.from({ length: 90 }, (_, i) => ({ id: i, name: 'c' + i })) }).length, 60);
+  assert.equal(moreToplists({ list: Array.from({ length: 90 }, (_, i) => ({ id: i, name: 'c' + i })) }).length, 90);   // NetEase has sixty-odd: none are dropped
+  assert.equal(moreToplists({ list: Array.from({ length: 140 }, (_, i) => ({ id: i, name: 'c' + i })) }).length, 100);
 });
 
 test('applyPendingLikes keeps offline hearts over the account list until they are sent', async () => {

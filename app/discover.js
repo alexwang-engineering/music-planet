@@ -193,7 +193,7 @@ export function shapeToplists(data, limit = 4) {
  * The charts 排行榜 does not show as rows (说唱榜, 电音榜, ACG 榜, 欧美榜 …): everything else
  * in /toplist/detail, each once, shaped like a playlist tile (they open as playlists).
  */
-export function moreToplists(data, shown = [], max = 60) {
+export function moreToplists(data, shown = [], max = 100) {
   const seen = new Set((Array.isArray(shown) ? shown : []).map(c => String(c?.id)));
   const out = [];
   for (const c of Array.isArray(data?.list) ? data.list : []) {
