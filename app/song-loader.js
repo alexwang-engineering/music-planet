@@ -116,3 +116,16 @@ export function qualityOf(item, asked) {
   const info = LEVEL_INFO[level] || LEVEL_INFO.standard;
   return { label: info.label, low: false, note: info.note, level };
 }
+
+/**
+ * Where a 试听 clip starts inside the full song, in seconds (0 when it is not a
+ * clip, or starts at the beginning). NetEase's freeTrialInfo gives { start, end }
+ * in seconds of the full song, and the file it sends holds only that piece. The
+ * shift is used only when the loaded file really is that long (within 5 s), so a
+ * full-length file is never shifted.
+ */
+export function trialStartOf(info, clipSeconds) {
+  const start = Number(info?.start), end = Number(info?.end), clip = Number(clipSeconds);
+  if (!(start > 0) || !(end > start) || !Number.isFinite(clip) || clip <= 0) return 0;
+  return Math.abs(clip - (end - start)) <= 5 ? start : 0;
+}

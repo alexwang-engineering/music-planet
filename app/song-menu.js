@@ -26,6 +26,24 @@ export function pageLink(id) {
   return { url: `https://music.163.com/${kind}?id=${m[2]}`, label: { playlist: '复制歌单链接', album: '复制专辑链接', artist: '复制歌手链接' }[kind] };
 }
 
+/**
+ * A NetEase link pasted into the search box: { kind, id } for a song, playlist,
+ * album or artist page, else null (ordinary search words, other sites, short
+ * 163cn.tv links, MVs, podcasts…). Understands the web and phone forms:
+ * music.163.com/song?id=1, /#/playlist?id=2, y.music.163.com/m/album?id=3,
+ * /song/1/?userid=…, and the app's share text around the link.
+ */
+export function parseNeteaseLink(text) {
+  const m = /(?:^|[\s/.:：])(?:[a-z0-9-]+\.)*music\.163\.com\/(\S*)/i.exec(String(text ?? ''));
+  if (!m) return null;
+  const k = /(?:^|[/#])(song|playlist|toplist|album|artist)(?=[/?]|$)(\S*)/i.exec(m[1]);
+  if (!k) return null;
+  const id = /[?&]id=(\d+)/.exec(k[2]) || /^\/(\d+)(?=[/?#&]|$)/.exec(k[2]);
+  if (!id) return null;
+  const kind = k[1].toLowerCase();
+  return { kind: kind === 'toplist' ? 'playlist' : kind, id: id[1] };
+}
+
 const artistsOf = song => (song?.ar || song?.artists || []).filter(a => a && a.name);
 const albumOf = song => song?.al || song?.album || null;
 
