@@ -10268,7 +10268,8 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
     const rIdx = Math.min(Math.max(resume.idx ?? 0, 0), rQueue.length - 1);
     const t = resume.time || 0;
     // Paused when the app was closed: reopen paused, as NetEase's own app does.
-    setTimeout(() => playIndex(rIdx, 0, { startAt: t > 3 ? t : 0, paused: !!resume.paused }), 800);
+    // Unless something was chosen in the meantime: that stays.
+    setTimeout(() => { if (!_playToken) playIndex(rIdx, 0, { startAt: t > 3 ? t : 0, paused: !!resume.paused }); }, 800);
   }
 })();
 

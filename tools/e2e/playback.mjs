@@ -503,6 +503,16 @@ test('A playlist opens in the order it was last sorted by', {}, async page => {
   expect('first song', await first(), sorted)
   expect('button', await page.evaluate(() => document.querySelector('#pl-sort span').textContent), '倒序')
 })
+test('A song picked right after opening is not swapped for the last one', { history: true }, async page => {
+  await page.evaluate(async () => {
+    let row
+    while (!(row = document.querySelectorAll('#playlist-wrap .song-item[data-hist-idx]')[2])?._song) await new Promise(ok => setTimeout(ok, 5))
+    row.click()
+  })
+  await showsSong(page, NAMES[2])
+  await page.waitForTimeout(1200)
+  expect('song', await title(page), NAMES[2])
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
