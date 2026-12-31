@@ -13088,11 +13088,13 @@ function restorePageFocus(key, tries = 30) {
 // 返回 for a page opened from a song's menu: the page on show now, at that song.
 // Nothing when no page is open there (返回 then goes to the list under it, as always).
 function backToPage(song) {
-  const { id, host, reopen } = plView;
+  const { id, host, reopen, query } = plView;
   if (id == null || !reopen || document.getElementById(TABS[host]).style.display === 'none') return undefined;
   return async () => {
     showTab(host);
-    await reopen();
+    const opening = reopen();
+    if (plView.id === id && query) { plView.query = document.getElementById('pl-filter').value = query; renderPlaylistRows(); }   // what was being looked for
+    await opening;
     if (plView.id === id) document.querySelector(`#pl-rows .song-item[data-song-id="${CSS.escape(String(song.id))}"]`)?.scrollIntoView({ block: 'center' });
   };
 }

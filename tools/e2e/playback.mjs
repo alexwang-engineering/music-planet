@@ -601,6 +601,19 @@ test('最近播放 keeps fifty songs', { store: { mp_history: JSON.stringify(Arr
   const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('mp_history')).length)
   if (kept < 46) throw new Error(`${kept} songs kept`)
 })
+test('返回 to a playlist keeps what was typed in its find box', {}, async page => {
+  await openPlaylist(page, '深夜开车')
+  await page.locator('#pl-filter').fill('晴天')
+  await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item').length < 20)
+  const found = await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item').length)
+  await songMenu(page, '#pl-rows .song-item', '专辑：')
+  await page.waitForFunction(() => document.querySelector('#pl-head .pl-title')?.textContent.startsWith('专辑'))
+  await press(page, '#pl-back')
+  await page.waitForFunction(() => document.querySelector('#pl-head .pl-title')?.textContent === '深夜开车' && document.querySelector('#pl-rows .song-item:not(.skeleton)'))
+  await page.waitForTimeout(300)
+  expect('typed', await page.evaluate(() => document.getElementById('pl-filter').value), '晴天')
+  expect('rows', await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item').length), found)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
