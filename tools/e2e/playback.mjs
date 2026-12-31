@@ -436,6 +436,24 @@ test('A new 音质 fetches the song that really comes next', { idx: 4, prefs: { 
   await page.waitForTimeout(400)
   expect('asked for', [...new Set(asked)].join(), '1000')   // (once for each level it tries)
 })
+test('A long podcast shows what has come, and keeps it when the rest fails', {}, async page => {
+  const programs = from => Array.from({ length: 100 }, (_, i) => ({ id: from + i, name: `第 ${from + i} 期`, mainSong: { id: 500000 + from + i, name: '', duration: 60000 }, radio: { name: '夜谈' } }))
+  let later
+  const second = new Promise(ok => { later = ok })
+  await answers(page, { '/dj/recommend': { code: 200, djRadios: [{ id: 7, name: '夜谈', programCount: 300, picUrl: '' }] } })
+  await page.route(/\/dj\/program/, async r => {
+    const offset = Number(new URL(r.request().url()).searchParams.get('offset'))
+    if (offset) { await second; return r.abort() }
+    return r.fulfill({ json: { code: 200, more: true, programs: programs(1) }, headers: CORS })
+  })
+  await press(page, '#tab-discover')
+  await page.waitForSelector('#discover-wrap .search-dj-row .rec-tile', { state: 'attached' })
+  await press(page, '#discover-wrap .search-dj-row .rec-tile')
+  await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length === 100)
+  later()
+  await page.waitForFunction(() => /只载入了前 100 期/.test(document.getElementById('pl-status').textContent))
+  expect('episodes', await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item').length), 100)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
