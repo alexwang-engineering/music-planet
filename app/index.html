@@ -11205,11 +11205,15 @@ document.getElementById('comments-close').addEventListener('click', () => toggle
 // Volume
 const volSlider = document.getElementById('volume-slider');
 applyVolume();   // the slider's fill and spoken value from the start
+let _dragVolume = null;   // the volume a drag of the slider started from
 volSlider.addEventListener('input', () => {
+  _dragVolume ??= state.volume;
   state.volume = volSlider.value / 100;
+  if (state.volume === 0 && _dragVolume > 0) _preMuteVolume = _dragVolume;   // dragged to silence: unmuting goes back there
   applyVolume();
   savePrefs();
 });
+volSlider.addEventListener('change', () => { _dragVolume = null; });
 
 // The wheel or a two-finger swipe over the volume area turns it up or down.
 let _wheelVolAcc = 0;

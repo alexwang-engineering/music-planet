@@ -243,6 +243,16 @@ test('Enter in the login window goes on to the password, then logs in', {}, asyn
   await page.waitForFunction(() => document.getElementById('phone-status').textContent === '测试')
   expect('logins sent', tries, 1)
 })
+test('Dragging the volume to silence, then unmuting, goes back to where it was', { prefs: { volume: 0.4 } }, async page => {
+  await loaded(page)
+  await page.evaluate(() => {
+    const s = document.getElementById('volume-slider')
+    for (const v of [30, 10, 2, 0]) { s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })) }
+    s.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await press(page, '#btn-mute')
+  expect('volume', await page.evaluate(() => document.getElementById('volume-slider').value), '40')
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
