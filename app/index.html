@@ -13163,6 +13163,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   } catch (e) {
     if (plView.id !== playlistId) return;
     if (cached) say(`${friendlyNetError(e)}，先显示上次保存的内容。`, true);
+    else if (plView.all.length) say(`${friendlyNetError(e)}，只载入了前 ${plView.all.length} 首。`, true);   // a long playlist, part-way
     else if (opts.artist?.view === 'all') return;   // 热门 failed, but 全部 is showing
     else { if (plView.mode === 'songs') rows.innerHTML = ''; say((e.friendly || friendlyNetError(e)) + '。', !e.friendly); }
   }

@@ -192,6 +192,17 @@ test('Enter in the find box plays what was typed, not the list before it', {}, a
   }, last)
   expect('song', await title(page), last)
 })
+test('A long playlist that stops loading part-way keeps the songs it has', { songsIn: 2350 }, async page => {
+  await page.route(/\/playlist\/track\/all/, r => {
+    if (Number(new URL(r.request().url()).searchParams.get('offset')) > 0) return r.abort()
+    const songs = Array.from({ length: 1000 }, (_, i) => ({ id: 5000 + i, name: `歌 ${i}`, ar: [{ name: '歌手' }], al: {}, dt: 42000 }))
+    return r.fulfill({ json: { code: 200, songs, privileges: [] }, headers: CORS })
+  })
+  await openPlaylist(page, '深夜开车', 0)
+  await page.waitForFunction(() => document.querySelector('#pl-status .retry-btn'))
+  const rows = await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length)
+  if (rows < 60) throw new Error(`${rows} songs left on show`)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
