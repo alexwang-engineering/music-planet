@@ -12074,12 +12074,21 @@ function bindHistoryClear(btn) {
   });
 }
 function forgetHistory(song) {
-  historyHidden[String(song.id)] = Date.now();
+  const before = { hidden: historyHidden, played: playHistory };
+  historyHidden = { ...historyHidden, [String(song.id)]: Date.now() };
   keepSaved('mp_history_hidden', JSON.stringify(historyHidden));
   playHistory = playHistory.filter(s => String(s.id) !== String(song.id));
   keepSaved('mp_history', JSON.stringify(playHistory));
   if (historyOnShow()) renderHistory();
-  showToast(`已从最近播放中删除：${song.name || ''}`);
+  showToastAction(`已从最近播放中删除：${song.name || ''}`, '撤销', () => {
+    // Songs played since stay; this one goes back to its place.
+    historyHidden = before.hidden;
+    const back = before.played.filter(s => String(s.id) === String(song.id) && !playHistory.some(p => p.id === s.id));
+    playHistory = [...playHistory, ...back].sort((a, b) => (b.at || 0) - (a.at || 0));
+    keepSaved('mp_history_hidden', JSON.stringify(historyHidden));
+    keepSaved('mp_history', JSON.stringify(playHistory));
+    if (historyOnShow()) renderHistory();
+  });
 }
 
 function renderHistory() {

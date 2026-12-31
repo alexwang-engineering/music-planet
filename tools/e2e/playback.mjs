@@ -253,6 +253,17 @@ test('Dragging the volume to silence, then unmuting, goes back to where it was',
   await press(page, '#btn-mute')
   expect('volume', await page.evaluate(() => document.getElementById('volume-slider').value), '40')
 })
+test('撤销 puts a song back in 最近播放', { history: true }, async page => {
+  const names = () => page.evaluate(() => [...document.querySelectorAll('#playlist-wrap [data-hist-idx] .song-name')].map(e => e.textContent.trim()).join())
+  await page.waitForFunction(() => document.querySelectorAll('#playlist-wrap [data-hist-idx]').length === 3)
+  const before = await names()
+  await page.evaluate(() => document.querySelectorAll('#playlist-wrap [data-hist-idx]')[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 200, clientY: 300 })))
+  await page.locator('#ctx-menu .ctx-item', { hasText: '从最近播放中删除' }).evaluate(el => el.click())
+  expect('songs left', (await names()).split(',').length, 2)
+  await page.waitForSelector('#toast .toast-action', { state: 'attached', timeout: 1500 })
+  await press(page, '#toast .toast-action')
+  expect('list', await names(), before)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
