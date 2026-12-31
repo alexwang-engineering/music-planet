@@ -7749,11 +7749,15 @@ function showSortMenu(button, { fromKeyboard = false } = {}) {
   placeContextMenu(r.right - menu.offsetWidth, r.bottom + 6);
   if (fromKeyboard) (ctxItems().find(b => b.getAttribute('aria-checked') === 'true') || ctxItems()[0])?.focus();
 }
+// 排序 is remembered for each list: { list id: order }.
+const listSorts = readSaved('mp_sorts', {}, isRecord);
 function setPlaylistSort(id) {
   const o = SORTS.find(x => x.id === id);
   const btn = document.getElementById('pl-sort');
   if (!o || !btn) return;
   plView.sort = o.id;
+  if (o.id === 'default') delete listSorts[plView.id]; else listSorts[plView.id] = o.id;
+  keepSaved('mp_sorts', JSON.stringify(listSorts));
   btn.querySelector('span').textContent = o.label;
   btn.setAttribute('aria-label', `${o.label}，排序方式`);   // name starts with what it shows
   renderPlaylistRows();
@@ -13057,7 +13061,8 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const back = document.getElementById('back-to-playlists');
   const pl = opts.info || userPlaylists.find(p => String(p.id) === String(playlistId));
   const stamp = opts.stamp || playlistStamp(pl);
-  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, reopen: () => loadPlaylistTracks(playlistId, playlistName, opts), empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart, numbered: !!opts.numbered });
+  const sort = SORTS.find(o => o.id === listSorts[playlistId]) || SORTS[0];
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: sort.id, host, back: opts.back || null, reopen: () => loadPlaylistTracks(playlistId, playlistName, opts), empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart, numbered: !!opts.numbered });
   if (host === 'mylist' && opts.store !== false) { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
   if (_lastSearch && wrap.querySelector(':scope > .results-for')) _lastSearch.top = wrap.scrollTop;
@@ -13094,7 +13099,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     <div class="pl-actions">
       <button type="button" id="pl-play" class="pl-primary">${PL_ICON.play}<span>播放全部</span></button>
       <button type="button" id="pl-shuffle" class="pl-ghost">${PL_ICON.shuffle}<span>随机播放</span></button>
-      <button type="button" id="pl-sort" class="pl-ghost pl-sort" aria-label="默认顺序，排序方式" aria-haspopup="menu" aria-expanded="false" title="排序方式"><span>默认顺序</span></button>
+      <button type="button" id="pl-sort" class="pl-ghost pl-sort" aria-label="${sort.label}，排序方式" aria-haspopup="menu" aria-expanded="false" title="排序方式"><span>${sort.label}</span></button>
     </div>
     <label class="pl-filter">${PL_ICON.search}<input type="text" id="pl-filter" placeholder="${opts.findLabel || '在这个歌单里找歌'}" aria-label="${opts.findLabel || '在这个歌单里找歌'}" autocomplete="off" spellcheck="false"></label>
     <div id="pl-status" class="pl-status hidden" role="status"></div>

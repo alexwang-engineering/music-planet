@@ -490,6 +490,19 @@ test('私人 FM goes on past a locked song at the end of what it has', { locked:
   await page.waitForFunction(id => { const m = /^FM(\d+)/.exec(document.getElementById('bar-title').textContent); return m && Number(m[1]) > id }, first + 2)
   await sounding(page)
 })
+test('A playlist opens in the order it was last sorted by', {}, async page => {
+  await openPlaylist(page, '深夜开车')
+  const first = () => page.evaluate(() => document.querySelector('#pl-rows .song-item .song-name').textContent.trim())
+  const before = await first()
+  await press(page, '#pl-sort')
+  await page.locator('#ctx-menu .ctx-item', { hasText: '倒序' }).evaluate(el => el.click())
+  const sorted = await first()
+  if (sorted === before) throw new Error('the order did not change')
+  await press(page, '#pl-back')
+  await openPlaylist(page, '深夜开车')
+  expect('first song', await first(), sorted)
+  expect('button', await page.evaluate(() => document.querySelector('#pl-sort span').textContent), '倒序')
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
