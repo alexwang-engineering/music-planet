@@ -10183,8 +10183,9 @@ function saveResume() {
   if (!kept.length) return;
   const queue = kept.map(s => ({
     id: s.id, name: s.name,
-    ar: (s.artists || s.ar || []).map(a => ({ name: a.name })),
-    al: { picUrl: s.al?.picUrl || s.album?.picUrl || '' },
+    // With their ids: 专辑, 歌手 and the like still open from the song after a restart.
+    ar: (s.artists || s.ar || []).map(a => ({ id: a.id, name: a.name })),
+    al: { id: (s.al || s.album)?.id, name: (s.al || s.album)?.name, picUrl: s.al?.picUrl || s.album?.picUrl || '' },
     dt: s.dt || 0, fee: s.fee || 0,
     ...(s.dj ? { dj: 1 } : {}),   // a podcast episode keeps its own speed after a restart
   }));

@@ -14,7 +14,7 @@ const sounding = page => page.waitForFunction(() => !document.getElementById('au
 const expect = (what, got, want) => { if (got !== want) throw new Error(`${what}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
 
 /** A page that reopens with QUEUE at song `idx`. locked: ids NetEase gives no address for. */
-async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = true, prefs = {}, locked = [], offline = false, delay = 0, history = false, songsIn = 0, store = {} } = {}) {
+async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = true, prefs = {}, locked = [], offline = false, delay = 0, history = false, songsIn = 0, store = {}, queue = QUEUE } = {}) {
   const browser = await launch()   // its own: one browser gets slower with every 3D page it has drawn
   const page = await browser.newPage({ viewport: { width: 1024, height: 640 } })
   page.setDefaultTimeout(8000)
@@ -29,13 +29,15 @@ async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = 
     // The clock can be moved on, and the system's media keys pressed, from the test.
     const now = Date.now; window.__skip = 0; Date.now = () => now() + window.__skip
     window.__keys = {}
+    const every = window.setInterval; window.__minutely = []
+    window.setInterval = (fn, ms, ...a) => { if (ms === 60000) window.__minutely.push(fn); return every(fn, ms, ...a) }
     // These steps do not look at the picture: draw nothing, a few times a second.
     for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'clear', 'readPixels']) WebGL2RenderingContext.prototype[k] = () => {}
     window.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 250)
     window.cancelAnimationFrame = clearTimeout
     const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession)
     navigator.mediaSession.setActionHandler = (k, fn) => { window.__keys[k] = fn; set(k, fn) }
-  }, { resume: { queue: QUEUE, idx, time, paused: paused || undefined }, prefs, history, store })
+  }, { resume: { queue, idx, time, paused: paused || undefined }, prefs, history, store })
   page.addressDelay = delay   // ms NetEase takes to give a song's address
   page.offline = offline      // true: it cannot be reached
   await page.route(/\/song\/url/, async r => { await new Promise(ok => setTimeout(ok, page.addressDelay)); if (page.offline) return r.abort(); return locked.includes(Number(new URL(r.request().url()).searchParams.get('id')))
@@ -66,6 +68,14 @@ const answers = (page, byPath) => page.route(url => url.pathname in byPath, r =>
 async function songMenu(page, row, label) {
   await page.locator(row).first().evaluate(el => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 200, clientY: 300 })))
   await page.locator('#ctx-menu .ctx-item', { hasText: label }).first().evaluate(el => el.click())
+}
+
+// A .wav file of `seconds` of silence (8 kHz, 8 bit).
+function silence(seconds) {
+  const n = 8000 * seconds, b = Buffer.alloc(44 + n, 128)
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40)
+  return b
 }
 
 const steps = []
@@ -390,6 +400,15 @@ test('返回 to the search results keeps the place in them', {}, async page => {
   await press(page, '#pl-back')
   await page.waitForTimeout(300)
   expect('place', Math.round(await top()), Math.round(before))
+})
+test('A song reopened with the app still leads to its album and artist', {}, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await openPlaylist(page, '深夜开车')
+  await press(page, '#pl-play')
+  await sounding(page)
+  await page.evaluate(() => document.getElementById('audio').pause())   // pausing saves the queue
+  const first = await page.evaluate(() => JSON.parse(localStorage.getItem('mp_resume')).queue[0])
+  if (!first.al?.id || !first.al.name || !first.ar?.[0]?.id) throw new Error(`saved as ${JSON.stringify(first)}`)
 })
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
