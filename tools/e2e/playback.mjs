@@ -14,12 +14,13 @@ const sounding = page => page.waitForFunction(() => !document.getElementById('au
 const expect = (what, got, want) => { if (got !== want) throw new Error(`${what}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
 
 /** A page that reopens with QUEUE at song `idx`. locked: ids NetEase gives no address for. */
-async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = true, prefs = {}, locked = [], offline = false, delay = 0, history = false, songsIn = 0 } = {}) {
+async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = true, prefs = {}, locked = [], offline = false, delay = 0, history = false, songsIn = 0, store = {} } = {}) {
   const browser = await launch()   // its own: one browser gets slower with every 3D page it has drawn
   const page = await browser.newPage({ viewport: { width: 1024, height: 640 } })
   page.setDefaultTimeout(8000)
   page.on('pageerror', e => problems.push(`page error: ${e.message}`))
-  await page.addInitScript(({ resume, prefs, history }) => {
+  await page.addInitScript(({ resume, prefs, history, store }) => {
+    for (const [k, v] of Object.entries(store)) if (localStorage.getItem(k) == null) localStorage.setItem(k, v)
     localStorage.setItem('netease_cookie', 'MUSIC_U=stub')
     localStorage.setItem('mp_hint_v1', '1')
     if (!localStorage.getItem('mp_prefs')) localStorage.setItem('mp_prefs', JSON.stringify(prefs))
@@ -34,7 +35,7 @@ async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = 
     window.cancelAnimationFrame = clearTimeout
     const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession)
     navigator.mediaSession.setActionHandler = (k, fn) => { window.__keys[k] = fn; set(k, fn) }
-  }, { resume: { queue: QUEUE, idx, time, paused: paused || undefined }, prefs, history })
+  }, { resume: { queue: QUEUE, idx, time, paused: paused || undefined }, prefs, history, store })
   page.addressDelay = delay   // ms NetEase takes to give a song's address
   page.offline = offline      // true: it cannot be reached
   await page.route(/\/song\/url/, async r => { await new Promise(ok => setTimeout(ok, page.addressDelay)); if (page.offline) return r.abort(); return locked.includes(Number(new URL(r.request().url()).searchParams.get('id')))
@@ -57,6 +58,14 @@ async function openPlaylist(page, name, rows = 20) {
   await page.waitForFunction(n => [...document.querySelectorAll('.my-playlist-item')].some(r => r.textContent.includes(n)), name)
   await page.evaluate(n => [...document.querySelectorAll('.my-playlist-item')].find(r => r.textContent.includes(n)).click(), name)
   if (rows) await page.waitForFunction(n => document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length === n, rows)
+}
+
+// NetEase's answers for the paths the stand-in does not know.
+const answers = (page, byPath) => page.route(url => url.pathname in byPath, r => r.fulfill({ json: byPath[new URL(r.request().url()).pathname], headers: CORS }))
+// Right-clicks the first match of `row` and picks the entry whose label has `label`.
+async function songMenu(page, row, label) {
+  await page.locator(row).first().evaluate(el => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 200, clientY: 300 })))
+  await page.locator('#ctx-menu .ctx-item', { hasText: label }).first().evaluate(el => el.click())
 }
 
 const steps = []
@@ -263,6 +272,24 @@ test('撤销 puts a song back in 最近播放', { history: true }, async page =>
   await page.waitForSelector('#toast .toast-action', { state: 'attached', timeout: 1500 })
   await press(page, '#toast .toast-action')
   expect('list', await names(), before)
+})
+test('返回 from a similar artist goes back to the artist it came from', {}, async page => {
+  await answers(page, {
+    '/artist/top/song': { code: 200, songs: QUEUE }, '/artist/album': { code: 200, artist: {}, hotAlbums: [] },
+    '/simi/artist': { code: 200, artists: [{ id: 77, name: '相似的人' }] },
+  })
+  await openPlaylist(page, '深夜开车')
+  await songMenu(page, '#pl-rows .song-item', '歌手：')
+  const heading = name => page.waitForFunction(n => document.querySelector('#pl-head .pl-title')?.textContent === n, name)
+  await page.waitForSelector('#pl-seg-simi', { state: 'attached' })
+  const first = await page.evaluate(() => document.querySelector('#pl-head .pl-title').textContent)
+  await press(page, '#pl-seg-simi')
+  await page.waitForSelector('.simi-artists .rec-tile:not(.skeleton)', { state: 'attached' })
+  await press(page, '.simi-artists .rec-tile')
+  await heading('相似的人')
+  await press(page, '#pl-back')
+  await heading(first)
+  expect('tab', await page.evaluate(() => document.querySelector('.pl-seg [aria-selected=true]').dataset.seg), 'simi')
 })
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */

@@ -8192,12 +8192,14 @@ function openArtist(id, name, pic = '', { tab = 'songs', back } = {}) {
   }).catch(() => {});
   return loadPlaylistTracks('artist-' + id, name, {
     host: 'search', store: false, info: { coverImgUrl: pic || '', trackCount: 50 }, back,
-    artist: { id, name, pic, albums, tab },
+    artist: { id, name, pic, albums, tab, back },
     load: async () => slimSongs((await api(`/artist/top/song?id=${id}`)).songs),
   });
 }
 // 歌手 page: 热门 (NetEase's top 50), 全部 (every song, newest first), the artist's
 // albums or 相似歌手, switched by tabs under the title.
+// Opens the artist's page again, for a page opened from it: same tab, and its own 返回 as it was.
+const backToArtist = (a, tab) => () => openArtist(a.id, a.name, a.pic, { tab, back: a.back });
 function setupArtistTabs(head, rows, a) {
   const tabs = [...head.querySelectorAll('.pl-seg [role=tab]')];
   const select = (which, focus) => {
@@ -8321,7 +8323,7 @@ function renderSimilarArtists(rows, a) {
       tile.innerHTML = `
         <div class="rec-cover">${ar.pic ? `<img src="${escHtml(ar.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
         <div class="rec-name">${escHtml(ar.name)}</div>`;
-      const open = () => openArtist(ar.id, ar.name, ar.pic);
+      const open = () => openArtist(ar.id, ar.name, ar.pic, { back: backToArtist(a, 'simi') });
       tile.addEventListener('click', open);
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
       grid.appendChild(tile);
@@ -8363,7 +8365,7 @@ function renderArtistAlbums(rows, a) {
       tile.innerHTML = `
         <div class="rec-cover">${al.pic ? `<img src="${escHtml(al.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
         <div class="rec-name">${escHtml(al.name)}</div>${meta ? `<div class="album-meta">${escHtml(meta)}</div>` : ''}`;
-      const open = () => openAlbum(al.id, al.name, { al: { picUrl: al.pic, size: al.size } }, { back: () => openArtist(a.id, a.name, a.pic, { tab: 'albums' }) });
+      const open = () => openAlbum(al.id, al.name, { al: { picUrl: al.pic, size: al.size } }, { back: backToArtist(a, 'albums') });
       tile.addEventListener('click', open);
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
       grid.appendChild(tile);
@@ -8378,7 +8380,7 @@ function renderArtistAlbums(rows, a) {
     note.textContent = `专辑没能加载出来（${friendlyNetError(e)}）。`;
     const retry = document.createElement('button');
     retry.type = 'button'; retry.className = 'retry-btn'; retry.textContent = '再试一次';
-    retry.addEventListener('click', () => openArtist(a.id, a.name, a.pic, { tab: 'albums' }));
+    retry.addEventListener('click', backToArtist(a, 'albums'));
     note.appendChild(retry);
     rows.appendChild(note);
   });
