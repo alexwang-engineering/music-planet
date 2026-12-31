@@ -6480,9 +6480,10 @@ function releaseOfflineHold() {
   if (_offlineHold) clearTimeout(_offlineHold.timer);
   _offlineHold = null;
 }
-function holdForNetwork(idx, song) {
+// startAt, paused: how the song was to start (reopening the app: where it was left, paused).
+function holdForNetwork(idx, song, { startAt = 0, paused = false } = {}) {
   releaseOfflineHold();
-  const hold = { idx, id: song.id, timer: 0, paused: false };
+  const hold = { idx, id: song.id, timer: 0, paused };
   hold.check = async () => {
     if (_offlineHold !== hold) return;
     songUrlCache.drop(hold.id);
@@ -6492,7 +6493,7 @@ function holdForNetwork(idx, song) {
     releaseOfflineHold();
     if (state.playlist[hold.idx]?.id !== hold.id) return;
     if (!hold.paused) showToast(`网络恢复了，继续播放「${song.name || ''}」`);
-    playIndex(hold.idx, 0, { paused: hold.paused });
+    playIndex(hold.idx, 0, { startAt, paused: hold.paused });
   };
   hold.timer = setTimeout(hold.check, 5000);
   _offlineHold = hold;
@@ -8771,6 +8772,12 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   // but not the place this song was left at.
   const onward = () => ({ overlap: opts.overlap, back: opts.back, paused: _startIntent.token === token ? _startIntent.paused : opts.paused });
 
+  const waitForNetwork = () => {
+    const { paused } = onward();
+    showToast(paused ? '连不上网易云音乐。网络恢复后就能播放' : `连不上网易云音乐。网络恢复后会自动播放「${song.name}」`);
+    holdForNetwork(idx, song, { startAt: opts.startAt, paused });
+  };
+
   state.currentIndex = idx;
   updatePlaylistActive(idx);
   markQueueCurrent();
@@ -8857,8 +8864,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     if (urlData === UNREACHABLE) {
       // No network (or NetEase is down): say so and stay on this song. Skipping on would
       // only fail the same way and wrongly call each song locked.
-      showToast(`连不上网易云音乐。网络恢复后会自动播放「${song.name}」`);
-      holdForNetwork(idx, song);
+      waitForNetwork();
       return;
     }
     if (!urlData) {
@@ -8957,8 +8963,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     if (!current()) return;
     if (again === UNREACHABLE) {
       if (audioStandby.src && !audioStandby.paused) stopDeck(audioStandby);
-      showToast(`连不上网易云音乐。网络恢复后会自动播放「${song.name}」`);
-      holdForNetwork(idx, song);
+      waitForNetwork();
       return;
     }
     // Otherwise move on, as a mid-song error does.

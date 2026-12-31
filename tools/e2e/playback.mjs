@@ -4,6 +4,8 @@
 const NAMES = ['晴天', '夜曲', '稻香', '七里香', '告白气球']
 const QUEUE = NAMES.map((name, i) => ({ id: 1000 + i, name, ar: [{ name: '歌手' }], al: { picUrl: '' }, dt: 42000, fee: 0 }))
 
+const CORS = { 'access-control-allow-origin': '*' }
+
 const title = page => page.evaluate(() => document.getElementById('bar-title').textContent.trim())
 const press = (page, sel) => page.locator(sel).first().evaluate(el => el.click())
 const showsSong = (page, name) => page.waitForFunction(n => document.getElementById('bar-title').textContent.trim() === n, name)
@@ -12,28 +14,35 @@ const sounding = page => page.waitForFunction(() => !document.getElementById('au
 const expect = (what, got, want) => { if (got !== want) throw new Error(`${what}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
 
 /** A page that reopens with QUEUE at song `idx`. locked: ids NetEase gives no address for. */
-async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = true, prefs = {}, locked = [] } = {}) {
+async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = true, prefs = {}, locked = [], offline = false, delay = 0, history = false, songsIn = 0 } = {}) {
   const browser = await launch()   // its own: one browser gets slower with every 3D page it has drawn
   const page = await browser.newPage({ viewport: { width: 1024, height: 640 } })
   page.setDefaultTimeout(8000)
   page.on('pageerror', e => problems.push(`page error: ${e.message}`))
-  await page.addInitScript(({ resume, prefs }) => {
+  await page.addInitScript(({ resume, prefs, history }) => {
     localStorage.setItem('netease_cookie', 'MUSIC_U=stub')
     localStorage.setItem('mp_hint_v1', '1')
     if (!localStorage.getItem('mp_prefs')) localStorage.setItem('mp_prefs', JSON.stringify(prefs))
     localStorage.setItem('mp_resume', JSON.stringify(resume))
+    if (history) localStorage.setItem('mp_history', JSON.stringify(resume.queue.slice(0, 3).map((s, i) => ({ ...s, artists: s.ar, at: Date.now() - i * 60000 }))))
     // The clock can be moved on, and the system's media keys pressed, from the test.
     const now = Date.now; window.__skip = 0; Date.now = () => now() + window.__skip
     window.__keys = {}
-    // These steps do not look at the picture: a few frames a second keep the software renderer quick.
+    // These steps do not look at the picture: draw nothing, a few times a second.
+    for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'clear', 'readPixels']) WebGL2RenderingContext.prototype[k] = () => {}
     window.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 250)
     window.cancelAnimationFrame = clearTimeout
     const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession)
     navigator.mediaSession.setActionHandler = (k, fn) => { window.__keys[k] = fn; set(k, fn) }
-  }, { resume: { queue: QUEUE, idx, time, paused: paused || undefined }, prefs })
-  page.addressDelay = 0   // ms NetEase takes to give a song's address
-  await page.route(/\/song\/url/, async r => { await new Promise(ok => setTimeout(ok, page.addressDelay)); return locked.includes(Number(new URL(r.request().url()).searchParams.get('id')))
-    ? r.fulfill({ json: { code: 200, data: [{ url: null }] }, headers: { 'access-control-allow-origin': '*' } }) : r.continue().catch(() => {}) })
+  }, { resume: { queue: QUEUE, idx, time, paused: paused || undefined }, prefs, history })
+  page.addressDelay = delay   // ms NetEase takes to give a song's address
+  page.offline = offline      // true: it cannot be reached
+  await page.route(/\/song\/url/, async r => { await new Promise(ok => setTimeout(ok, page.addressDelay)); if (page.offline) return r.abort(); return locked.includes(Number(new URL(r.request().url()).searchParams.get('id')))
+    ? r.fulfill({ json: { code: 200, data: [{ url: null }] }, headers: CORS }) : r.continue().catch(() => {}) })
+  if (songsIn) await page.route(/\/user\/playlist/, async r => {   // every playlist says it holds this many
+    const body = await (await r.fetch()).json()
+    await r.fulfill({ json: { ...body, playlist: body.playlist.map(p => ({ ...p, trackCount: songsIn })) }, headers: CORS })
+  })
   await page.goto(stub.appUrl, { waitUntil: 'domcontentloaded' }).catch(async e => { await browser.close(); throw e })
   return page
 }
@@ -42,6 +51,13 @@ const slow = (page, ms = 900) => page.route(/\.mp3/, async r => { await new Prom
 
 // 上一首 from the first song: to the last one, whose address was not asked for ahead of time.
 const toLast = page => page.evaluate(() => { document.getElementById('audio').currentTime = 0; document.getElementById('btn-prev').click() })
+
+async function openPlaylist(page, name, rows = 20) {
+  await press(page, '#tab-mylist')
+  await page.waitForFunction(n => [...document.querySelectorAll('.my-playlist-item')].some(r => r.textContent.includes(n)), name)
+  await page.evaluate(n => [...document.querySelectorAll('.my-playlist-item')].find(r => r.textContent.includes(n)).click(), name)
+  if (rows) await page.waitForFunction(n => document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length === n, rows)
+}
 
 const steps = []
 const test = (name, setup, run) => steps.push({ name, setup, run })
@@ -138,10 +154,20 @@ test('A song collected to the playlist on show appears in it', {}, async page =>
   await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item').length === 21)
   expect('first song', await page.evaluate(() => document.querySelector('#pl-rows .song-name').textContent.trim()), NAMES[0])
 })
+test('Reopened without a network, the song waits paused at its place', { idx: 1, time: 20, offline: true }, async page => {
+  await page.waitForFunction(() => document.getElementById('toast').textContent.includes('连不上网易云音乐'))
+  page.offline = false
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await loaded(page)
+  await page.waitForTimeout(400)
+  const { paused, at } = await page.evaluate(() => { const a = document.getElementById('audio'); return { paused: a.paused, at: Math.round(a.currentTime) } })
+  expect('paused', paused, true)
+  expect('place', at, 20)
+})
 
-/** Runs the steps two at a time; `only` keeps those whose name holds it. */
+/** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
-  const waiting = steps.filter(s => s.name.includes(only))
+  const waiting = steps.filter(s => new RegExp(only).test(s.name))
   const worker = async () => {
     for (let s; (s = waiting.shift());) {
       let page
@@ -149,5 +175,5 @@ export async function playbackSteps(env, step, only = '') {
       await page?.context().browser().close()
     }
   }
-  await Promise.all([worker(), worker()])
+  await Promise.all([worker(), worker(), worker()])
 }

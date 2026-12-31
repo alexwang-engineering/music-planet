@@ -274,6 +274,7 @@ await step('私人 FM plays on, and 下一首 tops it up', async () => {
   if (seen.size < 5) throw new Error(`FM played ${[...seen].join(' / ')}: expected 5 different songs`)
 })
 
+await page.goto('about:blank')   // its music and 3D would slow the pages that follow
 if (process.argv[2] !== 'everyday') await playbackSteps({ launch, stub, problems }, step)
 
 await step('No page or console errors', async () => {
