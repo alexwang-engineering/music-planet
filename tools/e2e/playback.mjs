@@ -52,6 +52,11 @@ test('A locked last song goes round to the first in 列表循环', { idx: 3, pre
   await showsSong(page, NAMES[0])
   await sounding(page)
 })
+test('The song after a locked one starts at its beginning', { idx: 1, time: 30, paused: false, locked: [1001] }, async page => {
+  await showsSong(page, NAMES[2]); await sounding(page)
+  const at = await page.evaluate(() => document.getElementById('audio').currentTime)
+  if (at > 10) throw new Error(`it starts at ${at.toFixed(1)} s`)
+})
 
 /** Runs the steps two at a time; `only` keeps those whose name holds it. */
 export async function playbackSteps(env, step, only = '') {

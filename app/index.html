@@ -8754,6 +8754,9 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   _softPausing = null;   // a pause that was fading out gives way to the new song (the switch fades the old deck)
   let started = false, pendingLyrics = null;
   const current = () => token === _playToken;
+  // What a song that cannot play hands to the one after it: still paused if this was to be,
+  // but not the place this song was left at.
+  const onward = () => ({ overlap: opts.overlap, paused: _startIntent.token === token ? _startIntent.paused : opts.paused });
 
   state.currentIndex = idx;
   updatePlaylistActive(idx);
@@ -8859,7 +8862,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       if (_skipCount >= 4) { showToast('连续多首无法播放，已停止'); if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); }); return; }
       showToast(`"${song.name}" 无版权/需VIP，已跳过`);
       const next = indexAfterSkip();
-      if (next !== -1) playIndex(next, _skipCount + 1, opts);
+      if (next !== -1) playIndex(next, _skipCount + 1, onward());
       else if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); });
       return;
     }
@@ -8949,7 +8952,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     const next = _skipCount < 4 ? indexAfterSkip() : -1;
     if (next !== -1) {
       showToast('这首歌没能加载出来，跳到下一首');
-      setTimeout(() => { if (current()) playIndex(next, _skipCount + 1); }, 800);
+      setTimeout(() => { if (current()) playIndex(next, _skipCount + 1, onward()); }, 800);
     } else showToast('这首歌没能加载出来，请稍后再试');
   } finally {
     if (_startInFlight === token) _startInFlight = 0;
