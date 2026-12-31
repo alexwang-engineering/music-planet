@@ -377,6 +377,20 @@ test('私人 FM says when 不喜欢 did not reach NetEase', {}, async page => {
   await page.locator('.fm-card .fm-more').evaluateAll(b => b.find(x => /不喜欢|不再/.test(x.title + x.ariaLabel + x.textContent)).click())
   await page.waitForFunction(() => /没能告诉网易云/.test(document.getElementById('toast').textContent))
 })
+test('返回 to the search results keeps the place in them', {}, async page => {
+  await page.locator('#search-input').fill('周杰伦')
+  await page.locator('#search-input').press('Enter')
+  await page.waitForFunction(() => document.querySelectorAll('#playlist-wrap .song-item').length >= 10)
+  const top = () => page.evaluate(() => document.getElementById('playlist-wrap').scrollTop)
+  await page.evaluate(() => { document.getElementById('playlist-wrap').scrollTop = 300 })
+  const before = await top()
+  if (before < 50) throw new Error(`the list does not scroll (${before})`)
+  await songMenu(page, '#playlist-wrap .song-item >> nth=8', '专辑：')
+  await page.waitForFunction(() => document.querySelector('#pl-head .pl-title')?.textContent.startsWith('专辑'))
+  await press(page, '#pl-back')
+  await page.waitForTimeout(300)
+  expect('place', Math.round(await top()), Math.round(before))
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

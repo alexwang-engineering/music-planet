@@ -11590,7 +11590,10 @@ let _lastSearch = null;   // { q, songs, extras: { artist, playlists } } — kep
 // results, or the home list (最近播放) when it was opened from there.
 function leaveSearchHost() {
   releaseSearchHost();
-  if (searchShowing() && _lastSearch) showSearchResults();
+  if (searchShowing() && _lastSearch) {
+    showSearchResults();
+    document.getElementById('playlist-wrap').scrollTop = _lastSearch.top || 0;   // where you were in them
+  }
   else renderHistory();
 }
 function releaseSearchHost() {
@@ -13038,6 +13041,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, reopen: () => loadPlaylistTracks(playlistId, playlistName, opts), empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart, numbered: !!opts.numbered });
   if (host === 'mylist' && opts.store !== false) { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
+  if (_lastSearch && wrap.querySelector(':scope > .results-for')) _lastSearch.top = wrap.scrollTop;
   wrap.innerHTML = '';
   if (host === 'mylist') wrap.appendChild(back);
   const coverUrl = pl?.coverImgUrl || '';
