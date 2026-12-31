@@ -6435,12 +6435,14 @@ async function searchSongs(q, offset = 0) {
   // result list without thumbnails. It stays as the fallback.
   const kw = encodeURIComponent(q);
   const page = `keywords=${kw}&limit=${SEARCH_PAGE}&offset=${offset}&type=1`;
+  let answered = false;   // it did answer, with no songs
   try {
     const data = await api(`/cloudsearch?${page}`);
     const songs = data.result?.songs;
     if (songs?.length) return { songs, total: data.result.songCount ?? 0 };
+    answered = data.code === 200;
   } catch (_) { /* fall back */ }
-  const data = await api(`/search?${page}`);
+  const data = await api(`/search?${page}`).catch(e => { if (answered) return { code: 200 }; throw e; });
   // A refusal sent with HTTP 200 (code 405, -460…) is a failure, not "no results".
   if (data?.code != null && data.code !== 200) throw Object.assign(new Error(`code ${data.code}`), { body: data, reason: data.message || data.msg || '' });
   return { songs: data.result?.songs || [], total: data.result?.songCount ?? 0 };

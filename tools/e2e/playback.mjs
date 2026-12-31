@@ -347,6 +347,12 @@ test('撤销 follows a playlist again after 取消收藏', {}, async page => {
   expect('asked', asked.join(), '2,1')
   expect('list', await names(), before)
 })
+test('A search with no results says so, even when the older search is down', {}, async page => {
+  await page.route(/\/search\?/, r => /cloudsearch/.test(r.request().url()) ? r.continue() : r.fulfill({ status: 500, json: { code: 500 }, headers: CORS }))
+  await page.locator('#search-input').fill('zzzz')
+  await page.locator('#search-input').press('Enter')
+  await page.waitForFunction(() => /没有找到「zzzz」/.test(document.getElementById('playlist-wrap').textContent))
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
