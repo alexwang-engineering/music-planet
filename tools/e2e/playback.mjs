@@ -459,6 +459,15 @@ test('上一首 with nothing queued starts from the list, as 下一首 does', { 
   await press(page, '#btn-prev')
   await sounding(page)
 })
+test('A playlist change without a network says it is the network', {}, async page => {
+  await page.route(/\/playlist\/create/, r => r.abort())
+  await openPlaylist(page, '深夜开车')
+  await songMenu(page, '#pl-rows .song-item', '收藏到歌单')
+  await page.locator('#ctx-menu .ctx-item', { hasText: '新建歌单' }).first().evaluate(el => el.click())
+  await page.locator('#ctx-menu form input[type=text], #ctx-menu form input:not([type])').first().fill('新的')
+  await press(page, '#ctx-menu form [type=submit]')
+  await page.waitForFunction(() => /连不上网络/.test(document.getElementById('ctx-menu').textContent))
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

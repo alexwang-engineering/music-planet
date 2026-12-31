@@ -6406,6 +6406,8 @@ function friendlyNetError(e) {
   if (/^HTTP 5/.test(m)) return '网易云音乐那边暂时出错了';
   return '没能加载出来';
 }
+// NetEase's own answer to a refused change; without a network, the reason to show in its place.
+function refusal(e) { return e.body || (isUnreachable(e) ? { message: friendlyNetError(e) } : undefined); }
 async function api(path, { timeout = 8000 } = {}) {
   if (DEMO) return demoApi(path, new URL('demo/', location.href).href);
   const sep = path.includes('?') ? '&' : '?';
@@ -7428,7 +7430,7 @@ async function collectSongsTo(songs, pid) {
   for (const batch of batches) {
     let body;
     try { body = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
-    catch (e) { body = e.body; }
+    catch (e) { body = refusal(e); }
     const r = collectResult(body, name);
     if (r.ok) { added += batch.length; batch.forEach(id => went.add(String(id))); } else refused = r.message;
   }
@@ -7450,7 +7452,7 @@ async function bulkRemove(songs) {
   for (const batch of batches) {
     let body;
     try { body = await api(`/playlist/tracks?op=del&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
-    catch (e) { body = e.body; }
+    catch (e) { body = refusal(e); }
     const r = removeResult(body, name);
     if (r.ok) batch.forEach(id => gone.add(String(id))); else failed = r.message;
   }
@@ -7473,7 +7475,7 @@ async function bulkRemove(songs) {
     for (const batch of again.slice().reverse()) {
       let body;
       try { body = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
-      catch (e) { body = e.body; }
+      catch (e) { body = refusal(e); }
       if (collectResult(body, name).ok) ok += batch.length;
     }
     if (!ok) { showToast(`没能放回「${name}」`); return; }
@@ -7583,7 +7585,7 @@ async function removeFromPlaylist(song, pid, { undo = true } = {}) {
   const at = plView.all.findIndex(s => String(s.id) === String(song.id));
   let body;
   try { body = await api(`/playlist/tracks?op=del&pid=${pid}&tracks=${song.id}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   const result = removeResult(body, name);
   if (!result.ok) { showToast(result.message); return; }
   if (pl) { pl.trackCount = Math.max(0, (pl.trackCount || 1) - 1); pl.trackUpdateTime = Date.now(); }
@@ -7600,7 +7602,7 @@ async function removeFromPlaylist(song, pid, { undo = true } = {}) {
   showToastAction(result.message, '撤销', async () => {
     let back;
     try { back = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${song.id}&timestamp=${Date.now()}`); }
-    catch (e) { back = e.body; }
+    catch (e) { back = refusal(e); }
     const r = collectResult(back, name);
     if (!r.ok) { showToast(r.message); return; }
     if (pl) { pl.trackCount = (pl.trackCount || 0) + 1; pl.trackUpdateTime = Date.now(); }
@@ -7813,7 +7815,7 @@ function showRenamePlaylistForm(playlist) {
     busy(true, '正在保存…');
     let body;
     try { body = await api(`/playlist/name/update?id=${playlist.id}&name=${encodeURIComponent(checked.name)}&timestamp=${Date.now()}`); }
-    catch (err) { body = err.body; }
+    catch (err) { body = refusal(err); }
     const r = playlistOpResult(body, { done: `已改名为「${checked.name}」`, failed: '没能重命名' });
     if (!r.ok) { busy(false, '保存'); msg.textContent = r.message; input.focus(); return; }
     const entry = userPlaylists.find(p => String(p.id) === String(playlist.id));
@@ -7849,7 +7851,7 @@ function showDescPlaylistForm(playlist) {
     busy(true, '正在保存…');
     let body;
     try { body = await api(`/playlist/desc/update?id=${playlist.id}&desc=${encodeURIComponent(desc)}&timestamp=${Date.now()}`); }
-    catch (err) { body = err.body; }
+    catch (err) { body = refusal(err); }
     const r = playlistOpResult(body, { done: desc ? '简介已保存' : '简介已清空', failed: '没能保存简介' });
     if (!r.ok) { busy(false, '保存'); msg.textContent = r.message; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
     if (entry) entry.description = desc;
@@ -7872,7 +7874,7 @@ function showDeletePlaylistForm(playlist) {
     busy(true, '正在删除…');
     let body;
     try { body = await api(`/playlist/delete?id=${playlist.id}&timestamp=${Date.now()}`); }
-    catch (err) { body = err.body; }
+    catch (err) { body = refusal(err); }
     const r = playlistOpResult(body, { done: `已删除歌单「${playlist.name}」`, failed: '没能删除歌单' });
     if (!r.ok) { busy(false, '删除'); msg.textContent = r.message; submit.focus(); return; }
     userPlaylists = userPlaylists.filter(p => String(p.id) !== String(playlist.id));
@@ -7952,7 +7954,7 @@ async function playlistRowAction(act, pl) {
 async function unfollowPlaylist(pl) {
   let body;
   try { body = await api(`/playlist/subscribe?t=2&id=${pl.id}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   const result = subscribeResult(body, false, pl.name);
   if (!result.ok) { showToast(result.message); return; }
   const at = userPlaylists.findIndex(p => String(p.id) === String(pl.id)), entry = userPlaylists[at] || pl;
@@ -8024,7 +8026,7 @@ function showNewPlaylistForm(opts = {}) {
     let body;
     const privacy = form.elements.private.checked ? '&privacy=10' : '';
     try { body = await api(`/playlist/create?name=${encodeURIComponent(checked.name)}${privacy}&timestamp=${Date.now()}`); }
-    catch (err) { body = err.body; }
+    catch (err) { body = refusal(err); }
     const result = createdPlaylist(body, { name: checked.name, uid: userUid });
     if (!result.ok) {
       submit.removeAttribute('aria-busy'); submit.textContent = submitLabel;
@@ -8055,7 +8057,7 @@ async function collectToPlaylist(song, pid) {
   const name = pl?.name || '歌单';
   let body;
   try { body = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${song.id}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   const result = collectResult(body, name);
   showToast(result.message);
   if (result.ok && pl) {
@@ -8078,7 +8080,7 @@ async function saveQueueTo(pl, songs) {
     if (batches.length > 1) showToast(`正在存入「${pl.name}」… ${added} / ${ids.length}`);
     let body;
     try { body = await api(`/playlist/tracks?op=add&pid=${pl.id}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
-    catch (e) { body = e.body; }
+    catch (e) { body = refusal(e); }
     if (collectResult(body, pl.name).ok) added += batch.length; else failed++;
   }
   if (added && !failed && ids.length > 1 && ids.length <= 1000) {
@@ -12777,7 +12779,7 @@ async function saveOrder() {
   Object.assign(_order, { pl: null, songs: null, before: null });
   let body;
   try { body = await api(`/song/order/update?pid=${pl.id}&ids=[${songs.map(s => s.id).join(',')}]&timestamp=${Date.now()}`, { timeout: 20000 }); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   const result = orderResult(body);
   if (result.ok) {
     playlistStore.set(pl.id, playlistStamp(pl), songs);
@@ -12950,7 +12952,7 @@ async function toggleFollow(btn, entry) {
   btn.setAttribute('aria-busy', 'true');
   let body;
   try { body = await api(`/playlist/subscribe?t=${subscribe ? 1 : 2}&id=${entry.id}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   btn.removeAttribute('aria-busy');
   const result = subscribeResult(body, subscribe, entry.name);
   showToast(result.message);
@@ -12986,7 +12988,7 @@ async function toggleOtherFollow(btn, { kind, id }, name) {
   btn.setAttribute('aria-busy', 'true');
   let body;
   try { body = await api(`${followPath(kind, id, on)}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   btn.removeAttribute('aria-busy');
   const result = followResult(body, { kind, on, name });
   showToast(result.message);
