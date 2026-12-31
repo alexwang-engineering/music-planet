@@ -7629,7 +7629,7 @@ async function dailyDislike(song) {
   const shownAt = plView.shown.findIndex(s => String(s.id) === String(song.id));
   const fresh = r.song && !plView.all.some(s => String(s.id) === String(r.song.id)) ? slimSong(r.song) : null;
   plView.all.splice(at, 1, ...(fresh ? [fresh] : []));
-  playlistStore.set('daily', `daily:${userUid}:${dayStamp()}`, plView.all);
+  playlistStore.set('daily', `daily:${userUid}:${musicDay()}`, plView.all);
   renderPlaylistRows();
   if (keyboard && shownAt >= 0 && plView.shown.length) document.querySelector(`#pl-rows .song-item[data-idx="${Math.min(shownAt, plView.shown.length - 1)}"]`)?.focus();
   showToast(fresh ? `不再推荐「${song.name}」，换成了「${fresh.name}」` : `不再推荐「${song.name}」`);
@@ -13704,7 +13704,16 @@ function renderPodcastRecs(wrap) {
     if (section.isConnected) draw(list);
   });
 }
+// 每日推荐 changes at 6:00, not at midnight: opened at 2:00, today's list is still yesterday's.
+function musicDay() { return dayStamp(new Date(Date.now() - 6 * 3600 * 1000)); }
+// Left open overnight, 为你推荐 moves on to the new day by itself.
+let _discoverDay = '';
+setInterval(() => {
+  const wrap = document.getElementById('discover-wrap');
+  if (_discoverDay && _discoverDay !== musicDay() && wrap.style.display === 'block' && !wrap.classList.contains('pl-open')) renderDiscover();
+}, 60000);
 function renderDiscover() {
+  _discoverDay = musicDay();
   const wrap = document.getElementById('discover-wrap');
   if (plView.host === 'discover' && plView.id != null) {
     plView.id = null; plView.token++; plView.host = 'mylist';
@@ -13753,7 +13762,7 @@ function renderDiscover() {
   const calHtml = `<div class="cal-tile"><span class="cal-week">${cal.week}</span><span class="cal-day">${cal.day}</span></div>`;
   const openDaily = (playNow) => loadPlaylistTracks('daily', '每日推荐', {
     // The saved copy is per account: another login on the same day must not see these.
-    host: 'discover', stamp: `daily:${userUid}:${dayStamp()}`, coverHtml: calHtml, info: { trackCount: 30 },
+    host: 'discover', stamp: `daily:${userUid}:${musicDay()}`, coverHtml: calHtml, info: { trackCount: 30 },
     load: async () => dailySongs(await api(`/recommend/songs?timestamp=${Date.now()}`, { timeout: 15000 })),
   }).then(() => { if (playNow && plView.id === 'daily' && plView.shown.length) playFromBrowse(plView.shown, 0); });
   const daily = document.createElement('div');

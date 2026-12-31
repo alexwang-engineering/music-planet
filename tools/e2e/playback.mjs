@@ -533,6 +533,33 @@ test('The dock offers every artist of a song', { queue: [{ ...QUEUE[0], ar: [{ n
   await page.locator('#ctx-menu:not(.hidden) .ctx-item', { hasText: '费玉清' }).evaluate(el => el.click())
   expect('searched', await page.evaluate(() => document.getElementById('search-input').value), '费玉清')
 })
+test('为你推荐 left open overnight moves on to the new day', {}, async page => {
+  await press(page, '#tab-discover')
+  const day = () => page.evaluate(() => document.querySelector('#discover-wrap .cal-day')?.textContent)
+  await page.waitForFunction(() => document.querySelector('#discover-wrap .cal-day'))
+  await page.evaluate(() => { document.querySelector('#discover-wrap .daily-row').dataset.old = '1'; window.__skip = 24 * 3600000; for (const f of window.__minutely || []) f() })
+  await page.waitForFunction(() => { const r = document.querySelector('#discover-wrap .daily-row'); return r && !r.dataset.old })
+  if (!await day()) throw new Error('no day shown')
+})
+test('每日推荐 opened at night is asked for again after 6:00', {}, async page => {
+  let asked = 0
+  page.on('request', r => { if (/\/recommend\/songs/.test(r.url())) asked++ })
+  const at = hour => page.evaluate(h => { const d = new Date(Date.now() - window.__skip), t = new Date(d); t.setDate(d.getDate() + 1); t.setHours(h, 0, 0, 0); window.__skip = t - d }, hour)
+  const open = async () => {
+    await press(page, '#discover-wrap .daily-row .row-open')
+    await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length === 30)
+    await page.waitForTimeout(200)
+    await press(page, '#pl-back')
+  }
+  await at(2)
+  await press(page, '#tab-discover')
+  await page.waitForSelector('#discover-wrap .daily-row .row-open', { state: 'attached' })
+  await open(); await open()
+  expect('asked at night', asked, 1)
+  await at(7)
+  await open()
+  expect('asked in all', asked, 2)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
