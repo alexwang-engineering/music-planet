@@ -13112,7 +13112,11 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   head.querySelector('#pl-filter').addEventListener('keydown', (e) => {
     e.stopPropagation();                                   // typing must not trigger player shortcuts
     if (e.key === 'Escape') { e.target.value = ''; plView.query = ''; renderPlaylistRows(); e.target.blur(); }
-    if (e.key === 'Enter' && plView.shown.length) playFromBrowse(plView.shown, 0);
+    if (e.key === 'Enter') {
+      clearTimeout(filterTimer);   // what is in the box now, not what the list last showed
+      if (plView.query !== e.target.value) { plView.query = e.target.value; renderPlaylistRows(); }
+      if (plView.shown.length) playFromBrowse(plView.shown, 0);
+    }
   });
   // A page of tiles, not songs (收藏的专辑, 关注的歌手): no 播放全部 or find box over it.
   if (opts.grid) { plView.mode = 'grid'; head.classList.add('albums-mode'); locate.remove(); opts.grid(rows, say); return; }

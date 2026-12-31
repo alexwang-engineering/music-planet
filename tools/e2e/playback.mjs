@@ -181,6 +181,17 @@ test('A new order is saved when the playlist is left at once', {}, async page =>
   expect('orders sent', sent.length, 1)
   expect('second song', JSON.parse(sent[0])[1], Number(first))
 })
+test('Enter in the find box plays what was typed, not the list before it', {}, async page => {
+  await openPlaylist(page, '深夜开车')
+  const last = await page.evaluate(() => [...document.querySelectorAll('#pl-rows .song-item')].at(-1).querySelector('.song-name').textContent.trim())
+  await page.evaluate(name => {
+    const box = document.getElementById('pl-filter')
+    box.value = name
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }, last)
+  expect('song', await title(page), last)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
