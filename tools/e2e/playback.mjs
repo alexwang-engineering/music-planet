@@ -97,6 +97,17 @@ test('The system 停止 key stops a song that is still loading', { paused: false
   expect('sound after 停止', await page.evaluate(() => [...document.querySelectorAll('audio')].some(a => !a.paused)), false)
   expect('song shown', await title(page), NAMES[4])
 })
+test('Seek keys leave the ending song alone while the next one loads', { paused: false }, async page => {
+  await sounding(page)
+  await slow(page, 1500)
+  await press(page, '#btn-next')
+  await page.waitForTimeout(100)
+  await page.keyboard.press('5')
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.evaluate(() => window.__keys.seekforward({}))
+  const at = await page.evaluate(() => document.getElementById('audio').currentTime)
+  if (at > 8) throw new Error(`the ending song jumped to ${at.toFixed(1)} s`)
+})
 
 /** Runs the steps two at a time; `only` keeps those whose name holds it. */
 export async function playbackSteps(env, step, only = '') {

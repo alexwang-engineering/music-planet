@@ -9284,7 +9284,7 @@ if ('mediaSession' in navigator) {
   ms.setActionHandler('previoustrack', () => document.getElementById('btn-prev').click());
   ms.setActionHandler('nexttrack',     () => document.getElementById('btn-next').click());
   ms.setActionHandler('seekto', d => {
-    if (typeof d.seekTime !== 'number' || !isFinite(audio.duration)) return;
+    if (typeof d.seekTime !== 'number' || !isFinite(audio.duration) || _startInFlight) return;
     if (d.fastSeek && typeof audio.fastSeek === 'function') audio.fastSeek(d.seekTime);
     else audio.currentTime = d.seekTime;
     reportPosition();
@@ -9292,7 +9292,7 @@ if ('mediaSession' in navigator) {
   // ⏪ / ⏩ on AirPods, Touch Bar, Control Center and the Windows media overlay.
   const seekBy = (delta) => {
     const t = seekTarget(audio.currentTime, audio.duration, delta);
-    if (t == null) return;
+    if (t == null || _startInFlight) return;
     audio.currentTime = t;
     reportPosition();
   };
@@ -10359,9 +10359,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key.toLowerCase() === 'r') { setLyricShow('roma'); return; }
   if (e.key.toLowerCase() === 't') { setLyricShow('trans'); return; }
+  // While a song loads, `audio` is still the one that is ending: there is nothing to seek in yet.
+  const canSeek = !_startInFlight && isFinite(audio.duration) && audio.duration > 0;
   // 0–9 jump to that tenth of the song (0 = the start), as in most video players.
   if (/^[0-9]$/.test(e.key) && !e.shiftKey) {
-    if (!(isFinite(audio.duration) && audio.duration > 0)) return;
+    if (!canSeek) return;
     e.preventDefault();
     const t = audio.duration * Number(e.key) / 10;
     audio.currentTime = t;
@@ -10377,14 +10379,13 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'ArrowLeft') {
     // Shift: a bigger step (30 s), for podcasts and long mixes.
     e.preventDefault();
-    if (isFinite(audio.duration) && audio.duration > 0) {
+    if (canSeek) {
       audio.currentTime = Math.max(0, audio.currentTime - (e.shiftKey ? 30 : 5));
       if (e.shiftKey) showToast(`后退 30 秒（${formatTime(audio.currentTime)}）`);
     }
   } else if (e.key === 'ArrowRight') {
     e.preventDefault();
-    // While a song is still loading its length is unknown; seeking then used to jump back to 0:00.
-    if (isFinite(audio.duration) && audio.duration > 0) {
+    if (canSeek) {
       audio.currentTime = Math.min(audio.duration, audio.currentTime + (e.shiftKey ? 30 : 5));
       if (e.shiftKey) showToast(`前进 30 秒（${formatTime(audio.currentTime)}）`);
     }
