@@ -10437,7 +10437,9 @@ window.addEventListener('keydown', (e) => {
     savePrefs();
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();
-    state.volume = Math.max(0, Math.round((state.volume - 0.05) * 20) / 20);
+    const next = Math.max(0, Math.round((state.volume - 0.05) * 20) / 20);
+    if (next === 0 && state.volume > 0) _preMuteVolume = state.volume;   // unmuting goes back here, not to 80%
+    state.volume = next;
     applyVolume();
     document.getElementById('volume-slider').value = state.volume * 100;
     showToast(`音量 ${Math.round(state.volume * 100)}%`);
@@ -11252,6 +11254,7 @@ document.querySelector('.volume-wrap').addEventListener('wheel', (e) => {
   _wheelVolAcc -= steps * 50;
   const next = Math.max(0, Math.min(1, Math.round((state.volume + steps * 0.05) * 20) / 20));
   if (next === state.volume) return;
+  if (next === 0) _preMuteVolume = state.volume;
   state.volume = next;
   applyVolume();
   savePrefs();

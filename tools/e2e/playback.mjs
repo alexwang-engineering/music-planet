@@ -410,6 +410,15 @@ test('A song reopened with the app still leads to its album and artist', {}, asy
   const first = await page.evaluate(() => JSON.parse(localStorage.getItem('mp_resume')).queue[0])
   if (!first.al?.id || !first.al.name || !first.ar?.[0]?.id) throw new Error(`saved as ${JSON.stringify(first)}`)
 })
+test('Unmuting after ↓ took the volume to nothing is not loud', { prefs: { volume: 0.1 } }, async page => {
+  await showsSong(page, NAMES[0])
+  await page.evaluate(() => document.activeElement?.blur())
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowDown')
+  const volume = () => page.evaluate(() => Number(document.getElementById('volume-slider').value))
+  expect('silent', await volume(), 0)
+  await press(page, '#btn-mute')
+  expect('unmuted', await volume(), 5)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
