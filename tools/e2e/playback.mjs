@@ -62,6 +62,20 @@ test('上一首 goes past a locked song, not back to where it was', { idx: 3, lo
   await press(page, '#btn-prev')
   await showsSong(page, NAMES[1])
 })
+test('撤销 takes several queued songs out again', {}, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await press(page, '#tab-mylist')
+  await page.waitForFunction(() => [...document.querySelectorAll('.my-playlist-item')].some(r => r.textContent.includes('深夜开车')))
+  await page.evaluate(() => [...document.querySelectorAll('.my-playlist-item')].find(r => r.textContent.includes('深夜开车')).click())
+  await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item').length === 20)
+  await page.evaluate(() => [...document.querySelectorAll('#pl-rows .song-item')].slice(0, 3).forEach(r => r.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))))
+  await press(page, '#pl-select [data-bulk="queue"]')
+  await press(page, '#btn-queue')
+  const count = () => page.evaluate(() => document.querySelectorAll('#queue-list .queue-row').length)
+  expect('songs queued', await count(), 8)
+  await press(page, '#toast .toast-action')
+  expect('songs after 撤销', await count(), 5)
+})
 
 /** Runs the steps two at a time; `only` keeps those whose name holds it. */
 export async function playbackSteps(env, step, only = '') {

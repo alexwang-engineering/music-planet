@@ -7403,7 +7403,7 @@ function bulkQueue(songs, next) {
     playIndex(0);
     return;
   }
-  const before = [...state.playlist];
+  const before = { list: [...state.playlist], current: state.currentIndex };
   if (next) {
     state.playlist.splice(state.currentIndex + 1, 0, ...songs);
     if (shuffling()) for (const s of songs.slice().reverse()) shuffleOrder.playNext(s.id);   // in this order, next
