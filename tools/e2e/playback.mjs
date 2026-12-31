@@ -353,6 +353,21 @@ test('A search with no results says so, even when the older search is down', {},
   await page.locator('#search-input').press('Enter')
   await page.waitForFunction(() => /没有找到「zzzz」/.test(document.getElementById('playlist-wrap').textContent))
 })
+test('The comment box follows logging out and in while the comments are open', {}, async page => {
+  await page.route(/\/login\/cellphone/, r => r.fulfill({ json: { code: 200, profile: { userId: 42 } }, headers: CORS }))
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await page.waitForFunction(() => document.getElementById('login-btn').classList.contains('logged-in'))
+  await press(page, '#btn-comments')
+  await page.waitForFunction(() => document.querySelector('#comments-list .cm-item'))
+  const box = () => page.evaluate(() => !document.getElementById('cm-compose').classList.contains('hidden'))
+  expect('logged in', await box(), true)
+  await press(page, '#logout-btn')
+  await page.waitForFunction(() => !document.getElementById('login-btn').classList.contains('logged-in'))
+  expect('logged out', await box(), false)
+  await page.evaluate(() => { document.getElementById('phone-input').value = '100'; document.getElementById('password-input').value = 'test'; document.getElementById('phone-submit').click() })
+  await page.waitForFunction(() => document.getElementById('login-btn').classList.contains('logged-in'))
+  expect('logged in again', await box(), true)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

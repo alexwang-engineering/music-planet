@@ -11005,6 +11005,11 @@ document.getElementById('comments-list').addEventListener('click', (e) => {
   if (btn) toggleFloor(btn);
 });
 // 热门 (most liked) and 最新 (newest), 20 at a time with 加载更多.
+// Logged in or out: the box to write in, 回复 and your own hearts change with the account.
+function commentsForAccount() {
+  _comments.cache.clear(); _comments.shownFor = null;
+  if (_comments.open) renderComments();
+}
 async function renderComments() {
   const list = document.getElementById('comments-list');
   const title = document.getElementById('comments-title');
@@ -12282,6 +12287,7 @@ function markLoggedIn(uid) {
   btn.ariaLabel = '已登录，打开网易云账号菜单';
   btn.title = '网易云账号（点此可退出登录）';
   if (uid) userUid = uid;
+  commentsForAccount();
   // Show panel tabs and load playlists
   document.getElementById('panel-tabs').classList.remove('hidden');
   if (userUid) { loadUserPlaylists(userUid); syncLikes(userUid); loadFollows(userUid); if (remoteHistoryFor !== userUid) { remoteHistory = []; remoteHistoryFor = userUid; } remoteHistoryAt = 0; refreshRemoteHistory(); }
@@ -14017,6 +14023,7 @@ async function logout() {
   document.getElementById('discover-wrap').replaceChildren();
   showTab('search');
   document.getElementById('panel-tabs').classList.add('hidden');
+  commentsForAccount();
   showConnectionNote('out');
   showToast('已退出登录');
 }
