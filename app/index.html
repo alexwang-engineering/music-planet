@@ -11001,12 +11001,13 @@ async function renderComments() {
   syncCompose(song);
   if (_comments.shownFor === song.id) return;
   _comments.shownFor = song.id;
+  const token = ++_comments.token;   // an answer still on its way for the last song is not shown
   if (song.local) {
+    tabs.classList.add('hidden');
     title.textContent = `热门评论 · ${song.name || ''}`;
     list.innerHTML = '<div class="cm-note">这是电脑上的本地歌曲，没有网易云评论。</div>';
     return;
   }
-  const token = ++_comments.token;
   title.textContent = `评论 · ${song.name || ''}`;
   let data = _comments.cache.get(song.id);
   if (!data) {

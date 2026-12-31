@@ -203,6 +203,18 @@ test('A long playlist that stops loading part-way keeps the songs it has', { son
   const rows = await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length)
   if (rows < 60) throw new Error(`${rows} songs left on show`)
 })
+test('A local song shows no comments of the song before it', {}, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  let answer
+  const asked = new Promise(ok => { answer = ok })
+  await page.route(/\/comment\/music/, async r => { await asked; await r.continue().catch(() => {}) })
+  await press(page, '#btn-comments')
+  await page.setInputFiles('#local-input', new URL('../../app/demo/night-drive.mp3', import.meta.url).pathname)
+  await page.waitForFunction(() => document.getElementById('comments-list').textContent.includes('本地歌曲'))
+  answer()
+  await page.waitForTimeout(700)
+  expect('comments', await page.evaluate(() => document.querySelectorAll('#comments-list .cm-item').length), 0)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
