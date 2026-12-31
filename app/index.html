@@ -7418,17 +7418,19 @@ async function collectSongsTo(songs, pid) {
   const { batches, ids } = queueBatches(songs);
   if (!ids.length) { showToast('这些歌不能收藏到网易云歌单'); return; }
   let added = 0, refused = '';
+  const went = new Set();
   for (const batch of batches) {
     let body;
     try { body = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
     catch (e) { body = e.body; }
     const r = collectResult(body, name);
-    if (r.ok) added += batch.length; else refused = r.message;
+    if (r.ok) { added += batch.length; batch.forEach(id => went.add(String(id))); } else refused = r.message;
   }
   if (added && pl) {
     pl.trackCount = (pl.trackCount || 0) + added;
     pl.trackUpdateTime = Date.now();
     if (plView.id == null) renderPlaylistList();
+    showCollected(pl, songs.filter(s => went.has(String(s.id))));
   }
   showToast(!refused ? `已收藏 ${added} 首到「${name}」` : added ? `收进「${name}」${added} 首，其余没能收藏` : refused.replace('这首歌', '其中的歌'));
 }
@@ -8022,6 +8024,14 @@ function showNewPlaylistForm(opts = {}) {
     else showToast(result.message);
   });
 }
+// Songs just added to the playlist that is open: they show at the top, where NetEase puts them.
+function showCollected(pl, songs) {
+  if (String(plView.id) !== String(pl.id)) return;
+  const have = new Set(plView.all.map(s => String(s.id)));
+  plView.all.unshift(...songs.filter(s => !have.has(String(s.id))).map(slimSong));
+  playlistStore.set(pl.id, playlistStamp(pl), plView.all);
+  renderPlaylistRows({ keepScroll: true });
+}
 async function collectToPlaylist(song, pid) {
   const pl = userPlaylists.find(p => String(p.id) === String(pid));
   const name = pl?.name || '歌单';
@@ -8036,6 +8046,7 @@ async function collectToPlaylist(song, pid) {
     pl.trackCount = (pl.trackCount || 0) + 1;
     pl.trackUpdateTime = Date.now();
     if (plView.id == null) renderPlaylistList();
+    showCollected(pl, [song]);
   }
 }
 // 存为歌单: put the queued songs into a playlist that was just made. NetEase takes

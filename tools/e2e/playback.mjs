@@ -125,6 +125,19 @@ test('暂停 and 播放 change the button at once', { paused: false }, async pag
   expect('playing, right after 暂停', await shown(), false)
   expect('playing, right after 播放', await shown(), true)
 })
+test('A song collected to the playlist on show appears in it', {}, async page => {
+  await page.route(/\/playlist\/tracks/, r => r.fulfill({ json: { body: { code: 200 } }, headers: { 'access-control-allow-origin': '*' } }))
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await press(page, '#tab-mylist')
+  await page.waitForFunction(() => [...document.querySelectorAll('.my-playlist-item')].some(r => r.textContent.includes('深夜开车')))
+  await page.evaluate(() => [...document.querySelectorAll('.my-playlist-item')].find(r => r.textContent.includes('深夜开车')).click())
+  await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item').length === 20)
+  await page.evaluate(() => document.querySelector('.bar-song-info').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 300, clientY: 700 })))
+  await page.locator('#ctx-menu .ctx-item', { hasText: '收藏到歌单' }).evaluate(el => el.click())
+  await page.locator('#ctx-menu .ctx-item', { hasText: '深夜开车' }).evaluate(el => el.click())
+  await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item').length === 21)
+  expect('first song', await page.evaluate(() => document.querySelector('#pl-rows .song-name').textContent.trim()), NAMES[0])
+})
 
 /** Runs the steps two at a time; `only` keeps those whose name holds it. */
 export async function playbackSteps(env, step, only = '') {
