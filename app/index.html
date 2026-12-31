@@ -10576,8 +10576,9 @@ function applyQueue({ list, current }, focusIdx) {
   if (!state.shuffle && nextSong) prefetchSong(nextSong);
   renderQueue();
   if (focusIdx != null) {
-    const rows = document.querySelectorAll('#queue-list .queue-item');
-    rows[Math.max(0, Math.min(rows.length - 1, focusIdx))]?.focus();
+    // By place in the queue: a find may be showing only some of the songs.
+    const rows = [...document.querySelectorAll('#queue-list .queue-item')];
+    (rows.find(r => Number(r.dataset.idx) >= focusIdx) || rows.at(-1))?.focus();
   }
 }
 function removeFromQueue(i, { refocus = false } = {}) {

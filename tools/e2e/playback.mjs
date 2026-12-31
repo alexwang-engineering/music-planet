@@ -312,6 +312,17 @@ test('撤销 for one song added to the queue', {}, async page => {
     expect('songs after 撤销', await count(), 5)
   }
 })
+test('Delete in a searched queue keeps the focus next to the song removed', {}, async page => {
+  await openPlaylist(page, '深夜开车')
+  await press(page, '#pl-play')
+  await page.waitForFunction(() => document.getElementById('audio').duration > 0 && !document.getElementById('progress-bar-wrap').hasAttribute('aria-busy'))
+  await press(page, '#btn-queue')
+  await page.locator('#queue-find').fill('陈奕迅')   // songs 3, 8, 13 and 18
+  await page.waitForFunction(() => document.querySelectorAll('#queue-list .queue-item').length === 4)
+  await page.evaluate(() => document.querySelectorAll('#queue-list .queue-item')[0].focus())
+  await page.keyboard.press('Delete')
+  expect('place of the focus', await page.evaluate(() => [...document.querySelectorAll('#queue-list .queue-item')].indexOf(document.activeElement)), 0)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
