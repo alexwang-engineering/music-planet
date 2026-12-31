@@ -377,6 +377,16 @@ test('私人 FM says when 不喜欢 did not reach NetEase', {}, async page => {
   await page.locator('.fm-card .fm-more').evaluateAll(b => b.find(x => /不喜欢|不再/.test(x.title + x.ariaLabel + x.textContent)).click())
   await page.waitForFunction(() => /没能告诉网易云/.test(document.getElementById('toast').textContent))
 })
+test('A song picked right after opening is not swapped for the last one', { history: true }, async page => {
+  await page.evaluate(async () => {
+    let row
+    while (!(row = document.querySelectorAll('#playlist-wrap .song-item[data-hist-idx]')[2])?._song) await new Promise(ok => setTimeout(ok, 5))
+    row.click()
+  })
+  await showsSong(page, NAMES[2])
+  await page.waitForTimeout(1200)
+  expect('song', await title(page), NAMES[2])
+})
 test('返回 to the search results keeps the place in them', {}, async page => {
   await page.locator('#search-input').fill('周杰伦')
   await page.locator('#search-input').press('Enter')
