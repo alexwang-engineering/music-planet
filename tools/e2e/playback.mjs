@@ -87,6 +87,16 @@ test('睡眠定时 stops a song that is still loading when time runs out', { pau
   await page.waitForTimeout(2200)
   expect('sound after the timer', await page.evaluate(() => [...document.querySelectorAll('audio')].some(a => !a.paused)), false)
 })
+test('The system 停止 key stops a song that is still loading', { paused: false }, async page => {
+  await sounding(page)
+  page.addressDelay = 1000
+  await toLast(page)
+  await page.waitForTimeout(100)
+  await page.evaluate(() => window.__keys.stop())
+  await page.waitForTimeout(2200)
+  expect('sound after 停止', await page.evaluate(() => [...document.querySelectorAll('audio')].some(a => !a.paused)), false)
+  expect('song shown', await title(page), NAMES[4])
+})
 
 /** Runs the steps two at a time; `only` keeps those whose name holds it. */
 export async function playbackSteps(env, step, only = '') {

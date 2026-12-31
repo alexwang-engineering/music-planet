@@ -9300,7 +9300,7 @@ if ('mediaSession' in navigator) {
     ms.setActionHandler('seekbackward', d => seekBy(-(d?.seekOffset || SYSTEM_SEEK_STEP)));
     ms.setActionHandler('seekforward',  d => seekBy(d?.seekOffset || SYSTEM_SEEK_STEP));
   } catch (_) { /* an older engine without these actions */ }
-  try { ms.setActionHandler('stop', () => { audio.pause(); }); } catch (_) {}
+  try { ms.setActionHandler('stop', pauseNow); } catch (_) {}
 
   // Keep the system progress bar in step. The system extrapolates from the last report,
   // so it only needs a fresh one when something jumps: a seek, a speed change, a new song,
