@@ -13366,7 +13366,7 @@ async function fmNext() {
 function fmTrash() {
   const song = currentSong();
   if (!fm.on || !song) return;
-  api(`/fm_trash?id=${song.id}&timestamp=${Date.now()}`).catch(() => {});
+  api(`/fm_trash?id=${song.id}&timestamp=${Date.now()}`).catch(() => showToast('没能告诉网易云你不喜欢这首，以后可能还会推荐'));
   showToast('不再推荐这类歌曲');
   fmNext();
 }

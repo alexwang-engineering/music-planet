@@ -368,6 +368,15 @@ test('The comment box follows logging out and in while the comments are open', {
   await page.waitForFunction(() => document.getElementById('login-btn').classList.contains('logged-in'))
   expect('logged in again', await box(), true)
 })
+test('私人 FM says when 不喜欢 did not reach NetEase', {}, async page => {
+  await page.route(/\/fm_trash/, r => r.abort())
+  await press(page, '#tab-discover')
+  await page.waitForSelector('.fm-card .fm-play', { state: 'attached' })
+  await press(page, '.fm-card .fm-play')
+  await sounding(page)
+  await page.locator('.fm-card .fm-more').evaluateAll(b => b.find(x => /不喜欢|不再/.test(x.title + x.ariaLabel + x.textContent)).click())
+  await page.waitForFunction(() => /没能告诉网易云/.test(document.getElementById('toast').textContent))
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
