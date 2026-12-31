@@ -215,6 +215,22 @@ test('A local song shows no comments of the song before it', {}, async page => {
   await page.waitForTimeout(700)
   expect('comments', await page.evaluate(() => document.querySelectorAll('#comments-list .cm-item').length), 0)
 })
+test('A comment goes to the song it was written for', {}, async page => {
+  const sent = []
+  await page.route(/\/comment\?/, r => { sent.push(new URL(r.request().url()).searchParams.get('id')); return r.fulfill({ json: { code: 200, comment: { commentId: 77, content: '好听' } }, headers: CORS }) })
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await page.waitForFunction(() => document.getElementById('login-btn').classList.contains('logged-in'))
+  await press(page, '#btn-comments')
+  await page.waitForFunction(() => document.querySelector('#comments-list .cm-item'))
+  await page.locator('#cm-input').fill('好听')
+  await press(page, '#btn-next')
+  await showsSong(page, NAMES[1])
+  expect('note', await page.evaluate(() => document.querySelector('#cm-replying:not(.hidden) span')?.textContent), `写给「${NAMES[0]}」的评论`)
+  await press(page, '#cm-send')
+  await page.waitForFunction(() => !document.getElementById('cm-input').value)
+  expect('posted to', sent.join(), '1000')
+  expect('note after posting', await page.evaluate(() => document.getElementById('cm-replying').classList.contains('hidden')), true)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

@@ -11093,19 +11093,30 @@ function toggleComments(show) {
 }
 // 写评论 / 回复 / 删除. Posting is what the listener does on their own NetEase account; the
 // new comment shows at the top of 最新 at once.
-const _compose = { replyTo: null, busy: false };
+// A comment being written belongs to the song it was started on: when the next song starts,
+// it stays with that song (and says so) instead of being posted under the new one.
+const _compose = { replyTo: null, busy: false, song: null };
 function syncCompose(song) {
   const form = document.getElementById('cm-compose');
   const on = !!song && !song.local && !DEMO && isLoggedIn() && song.id != null;
+  if (isLoggedIn() && draftElsewhere()) { form.classList.remove('hidden'); setReplyTo(_compose.replyTo); return; }
   form.classList.toggle('hidden', !on);
-  if (!on || String(_compose.songId) !== String(song?.id)) setReplyTo(null);
-  _compose.songId = song?.id;
+  const same = on && String(_compose.song?.id) === String(song.id);
+  _compose.song = on ? song : null;
+  if (!same) setReplyTo(null);
+}
+// Text is waiting for a song other than the one playing.
+function draftElsewhere() {
+  return !!_compose.song && !!document.getElementById('cm-input').value.trim() && String(_compose.song.id) !== String(currentSong()?.id);
 }
 function setReplyTo(c) {
   _compose.replyTo = c ? { cid: c.cid, name: c.name, text: c.text, floorOf: c.floorOf ?? null } : null;
   const bar = document.getElementById('cm-replying');
-  bar.classList.toggle('hidden', !c);
-  bar.querySelector('span').textContent = c ? `回复 @${c.name}` : '';
+  const other = draftElsewhere() ? `「${_compose.song.name || ''}」` : '';
+  bar.classList.toggle('hidden', !c && !other);
+  bar.querySelector('span').textContent = c ? `回复 @${c.name}${other && ` · ${other}`}` : other && `写给${other}的评论`;
+  const drop = other ? `改为评论正在播放的歌` : '取消回复';
+  Object.assign(document.getElementById('cm-reply-cancel'), { title: drop, ariaLabel: drop });
   document.getElementById('cm-input').placeholder = c ? `回复 @${c.name}…` : '说点什么…';
   document.getElementById('cm-input').setAttribute('aria-label', c ? `回复 ${c.name}` : '写评论');
 }
@@ -11117,18 +11128,23 @@ function updateCount() {
   input.style.height = 'auto';
   input.style.height = Math.min(input.scrollHeight, 96) + 'px';
 }
-document.getElementById('cm-input').addEventListener('input', updateCount);
+document.getElementById('cm-input').addEventListener('input', (e) => {
+  updateCount();
+  if (!e.target.value.trim() && String(_compose.song?.id) !== String(currentSong()?.id)) syncCompose(currentSong());   // nothing left to keep for the other song
+});
+// The bar's ×: no longer a reply, and no longer for a song that has gone by. The text stays.
+function dropComposeTarget() { _compose.song = null; setReplyTo(null); syncCompose(currentSong()); }
 document.getElementById('cm-input').addEventListener('keydown', (e) => {
   // Enter posts, Shift+Enter starts a new line. (While composing Chinese, Enter picks the candidate.)
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); document.getElementById('cm-compose').requestSubmit(); }
   // Esc drops the reply first, then (next press) closes the panel as usual.
-  else if (e.key === 'Escape' && _compose.replyTo) { e.preventDefault(); e.stopPropagation(); setReplyTo(null); }
+  else if (e.key === 'Escape' && _compose.replyTo) { e.preventDefault(); e.stopPropagation(); dropComposeTarget(); }
 });
-document.getElementById('cm-reply-cancel').addEventListener('click', () => { setReplyTo(null); document.getElementById('cm-input').focus(); });
+document.getElementById('cm-reply-cancel').addEventListener('click', () => { dropComposeTarget(); document.getElementById('cm-input').focus(); });
 document.getElementById('cm-compose').addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = document.getElementById('cm-input'), send = document.getElementById('cm-send');
-  const song = currentSong();
+  const song = _compose.song;
   const data = song && _comments.cache.get(song.id);
   if (!song || _compose.busy) return;
   const text = input.value.trim();
@@ -11141,15 +11157,16 @@ document.getElementById('cm-compose').addEventListener('submit', async (e) => {
   _compose.busy = false; send.removeAttribute('aria-busy'); send.textContent = '发布';
   const r = postedComment(body, { text, replyTo: reply, me: { nickname: userProfile?.nickname, avatarUrl: userProfile?.avatarUrl, userId: userUid } });
   if (!r.ok) { showToast(r.message); return; }
-  input.value = ''; updateCount(); setReplyTo(null);
+  input.value = ''; updateCount(); setReplyTo(null); syncCompose(currentSong());
   showToast(reply ? '回复已发布' : '评论已发布');
   // The 楼层 it went into is fetched again next time it opens, with one more reply counted.
   const parent = reply ? String(reply.floorOf ?? reply.cid) : null;
   if (data && parent) { data.floors?.delete(parent); for (const t of topComment(data, parent)) t.replies++; }
-  if (!data || currentSong()?.id !== song.id) return;
+  if (!data) return;
   data.recent.items.unshift(r.comment);
   data.recent.seen.add(String(r.comment.cid));
   data.total++;
+  if (currentSong()?.id !== song.id) return;
   showCommentList(song, data, 'recent');
 });
 document.getElementById('comments-list').addEventListener('click', async (e) => {
@@ -11162,7 +11179,7 @@ document.getElementById('comments-list').addEventListener('click', async (e) => 
   const cid = (rb || db).dataset.reply ?? db.dataset.del;
   const c = allComments(data).find(x => String(x.cid) === String(cid));
   if (!c) return;
-  if (rb) { setReplyTo(c); document.getElementById('cm-input').focus(); return; }
+  if (rb) { _compose.song = song; setReplyTo(c); document.getElementById('cm-input').focus(); return; }
   // Deleting cannot be undone: the first press asks, a second within 4 s deletes.
   if (db.dataset.armed !== '1') {
     db.dataset.armed = '1'; db.textContent = '确认删除？';
