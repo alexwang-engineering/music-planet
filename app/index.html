@@ -9481,6 +9481,7 @@ document.getElementById('btn-play-pause').addEventListener('click', () => {
 });
 
 document.getElementById('btn-prev').addEventListener('click', () => {
+  if (nothingQueued()) { startFromView(); return; }
   // Past 3 s, 上一首 restarts the song. While the next one is still loading, the
   // song 3 s in is the one on its way out: 上一首 then goes back to it instead
   // (下一首 then 上一首 is an undo), rather than rewinding a song that is ending.

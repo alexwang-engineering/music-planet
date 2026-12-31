@@ -454,6 +454,11 @@ test('A long podcast shows what has come, and keeps it when the rest fails', {},
   await page.waitForFunction(() => /只载入了前 100 期/.test(document.getElementById('pl-status').textContent))
   expect('episodes', await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item').length), 100)
 })
+test('上一首 with nothing queued starts from the list, as 下一首 does', { queue: [] }, async page => {
+  await page.waitForFunction(() => document.querySelector('#left-panel .song-item:not(.skeleton)')?._song)
+  await press(page, '#btn-prev')
+  await sounding(page)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
