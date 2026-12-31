@@ -291,6 +291,14 @@ test('返回 from a similar artist goes back to the artist it came from', {}, as
   await heading(first)
   expect('tab', await page.evaluate(() => document.querySelector('.pl-seg [aria-selected=true]').dataset.seg), 'simi')
 })
+test('返回 from an album opened in a playlist goes back to that playlist', {}, async page => {
+  await openPlaylist(page, '深夜开车')
+  await songMenu(page, '#pl-rows .song-item', '专辑：')
+  await page.waitForFunction(() => document.querySelector('#pl-head .pl-title')?.textContent.startsWith('专辑'))
+  await press(page, '#pl-back')
+  await page.waitForFunction(() => document.querySelector('#pl-head .pl-title')?.textContent === '深夜开车' && document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length === 20)
+  expect('tab', await page.evaluate(() => document.getElementById('tab-mylist').classList.contains('active')), true)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

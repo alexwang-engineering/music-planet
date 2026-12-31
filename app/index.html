@@ -8136,24 +8136,24 @@ function showPageIntro({ facts = '', desc = '', artists = [], onArtist = null })
   head.querySelector('.pl-top')?.after(intro);
 }
 // 相似的歌: NetEase's songs like this one, opened like a playlist (play all starts a radio-like run).
-function openSimilar(song) {
+function openSimilar(song, { back } = {}) {
   const name = song.name || '这首歌';
   const pic = song.al?.picUrl || song.album?.picUrl || '';
   showTab('search');
   // Playlists that have this song (asked for alongside; a slow or failed answer leaves the row out).
   const pls = api(`/simi/playlist?id=${song.id}`).then(d => shapePlaylists(d?.playlists, 6)).catch(() => []);
   const page = loadPlaylistTracks('similar-' + song.id, `和「${name}」相似的歌`, {
-    host: 'search', store: false, info: { coverImgUrl: pic, trackCount: 50 },
+    host: 'search', store: false, info: { coverImgUrl: pic, trackCount: 50 }, back,
     empty: 'NetEase 还没有给这首歌找到相似的歌。',
     load: async () => ((await api(`/simi/song?id=${song.id}&limit=50`, { timeout: 15000 })).songs || []).map(normaliseSong).filter(Boolean).map(slimSong),
   });
   const id = 'similar-' + song.id, token = plView.token;
-  pls.then(list => { if (plView.id === id && plView.token === token) showSimilarPlaylists(song, list); });
+  pls.then(list => { if (plView.id === id && plView.token === token) showSimilarPlaylists(song, list, back); });
   return page;
 }
 // 收录这首歌的歌单: a row of small cards under the similar-songs header. Each opens the
 // playlist, whose back button returns here.
-function showSimilarPlaylists(song, list) {
+function showSimilarPlaylists(song, list, back) {
   const head = document.getElementById('pl-head');
   if (!head || !list.length || head.querySelector('.pl-simi')) return;
   const box = document.createElement('div');
@@ -8168,7 +8168,7 @@ function showSimilarPlaylists(song, list) {
     const b = e.target.closest('.pl-simi-card');
     if (!b) return;
     const pl = list[Number(b.dataset.i)];
-    loadPlaylistTracks(pl.id, pl.name, { host: 'search', store: false, info: { coverImgUrl: pl.picUrl, trackCount: pl.trackCount }, back: () => openSimilar(song) });
+    loadPlaylistTracks(pl.id, pl.name, { host: 'search', store: false, info: { coverImgUrl: pl.picUrl, trackCount: pl.trackCount }, back: () => openSimilar(song, { back }) });
   });
   head.querySelector('.pl-actions').before(box);
 }
@@ -8205,6 +8205,7 @@ function setupArtistTabs(head, rows, a) {
   const select = (which, focus) => {
     const list = which === 'songs' || which === 'all';
     plView.mode = list ? 'songs' : which;
+    a.tab = which;   // opened again (返回), the page starts here
     tabs.forEach(t => { const on = t.dataset.seg === which; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
     head.classList.toggle('albums-mode', !list);   // no 播放全部 / filter over a grid
     rows.setAttribute('aria-labelledby', 'pl-seg-' + which);
@@ -8547,9 +8548,9 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   else if (item.act === 'like') toggleLikeFor(song);
   else if (item.act === 'collect-to') collectToPlaylist(song, item.id);
   else if (item.act === 'remove') removeFromPlaylist(song, item.id);
-  else if (item.act === 'similar') openSimilar(song);
-  else if (item.act === 'album') openAlbum(item.id, item.label.replace(/^专辑：/, ''), song);
-  else if (item.act === 'artist') openArtist(item.id, item.name);
+  else if (item.act === 'similar') openSimilar(song, { back: backToPage(song) });
+  else if (item.act === 'album') openAlbum(item.id, item.label.replace(/^专辑：/, ''), song, { back: backToPage(song) });
+  else if (item.act === 'artist') openArtist(item.id, item.name, '', { back: backToPage(song) });
   else if (item.act === 'copylink') copySongLink(song);
   else if (item.act === 'info') openSongInfo(song, keyboard);
   else if (item.act === 'forget') forgetHistory(song);
@@ -12979,6 +12980,17 @@ function restorePageFocus(key, tries = 30) {
   };
   tick();
 }
+// 返回 for a page opened from a song's menu: the page on show now, at that song.
+// Nothing when no page is open there (返回 then goes to the list under it, as always).
+function backToPage(song) {
+  const { id, host, reopen } = plView;
+  if (id == null || !reopen || document.getElementById(TABS[host]).style.display === 'none') return undefined;
+  return async () => {
+    showTab(host);
+    await reopen();
+    if (plView.id === id) document.querySelector(`#pl-rows .song-item[data-song-id="${CSS.escape(String(song.id))}"]`)?.scrollIntoView({ block: 'center' });
+  };
+}
 async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const host = opts.host || 'mylist';
   const opener = focusKey(document.activeElement);
@@ -12993,13 +13005,13 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const back = document.getElementById('back-to-playlists');
   const pl = opts.info || userPlaylists.find(p => String(p.id) === String(playlistId));
   const stamp = opts.stamp || playlistStamp(pl);
-  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart, numbered: !!opts.numbered });
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, reopen: () => loadPlaylistTracks(playlistId, playlistName, opts), empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart, numbered: !!opts.numbered });
   if (host === 'mylist' && opts.store !== false) { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
   wrap.innerHTML = '';
   if (host === 'mylist') wrap.appendChild(back);
   const coverUrl = pl?.coverImgUrl || '';
-  const backLabel = host === 'search' && !searchShowing() ? '返回' : PL_BACK_LABEL[host];
+  const backLabel = opts.back || (host === 'search' && !searchShowing()) ? '返回' : PL_BACK_LABEL[host];
   // 收藏 / 已收藏: someone else's NetEase playlist, when signed in.
   const follow = !DEMO && sessionCookie && userUid != null ? subscriptionOf(userPlaylists, playlistId, userUid) : null;
   // 收藏 an album / 关注 an artist (pages 'album-N', 'artist-N').
