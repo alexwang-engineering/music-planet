@@ -579,6 +579,20 @@ test('A list NetEase refuses says why', {}, async page => {
   await openPlaylist(page, '深夜开车', 0)
   await page.waitForFunction(() => /歌单已被删除/.test(document.getElementById('pl-status')?.textContent))
 })
+test('A dropped folder plays the songs in it, folders inside too, in order', {}, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await page.evaluate(bytes => {
+    const file = name => ({ isFile: true, name, file: ok => ok(new File([new Uint8Array(bytes)], name, { type: /wav$/.test(name) ? 'audio/wav' : 'image/jpeg' })) })
+    const dir = (name, list) => ({ isDirectory: true, name, createReader: () => { let left = [list, []]; return { readEntries: ok => ok(left.shift() || []) } } })
+    const folder = dir('专辑', [file('10 尾声.wav'), file('2 夜.wav'), file('cover.jpg'), dir('CD2', [file('1 晨.wav')])])
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [new File([], '专辑')], items: [{ kind: 'file', type: '', webkitGetAsEntry: () => folder }] } })
+    window.dispatchEvent(drop)
+  }, [...silence(1)])
+  await page.waitForFunction(() => /夜/.test(document.getElementById('bar-title').textContent))
+  await press(page, '#btn-queue')
+  expect('queue', await page.evaluate(() => [...document.querySelectorAll('#queue-list .q-name')].slice(1, 4).map(e => e.textContent.trim().replace(/^\d+\s*/, '')).join()), '夜,尾声,晨')
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

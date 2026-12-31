@@ -5613,6 +5613,9 @@ window.addEventListener('drop', e => {
   if (!e.dataTransfer?.files?.length) return;
   e.preventDefault();   // never let a dropped file navigate the window away
   anime.stage.classList.remove('dragging');
+  // A folder: the songs in it. (Its entries can only be asked for now, during the drop.)
+  const folders = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry?.()).filter(x => x?.isDirectory);
+  if (folders.length) { importFolders(folders, [...e.dataTransfer.files]); return; }
   // Songs (and their .lrc files) go to the queue; a picture or video goes to 动漫.
   if ([...e.dataTransfer.files].some(isAudioFile)) { importLocalFiles(e.dataTransfer.files); return; }
   const f = [...e.dataTransfer.files].find(isSupportedMedia);
@@ -5659,6 +5662,25 @@ async function readLocalFile({ file, lrc }) {
   const song = localSong({ n: ++localCount, fileName: file.name, tags, picUrl, ms });
   localFiles.set(song.id, { url, song, lyric: timedLyric(lrcText, tags.lyric) });
   return song;
+}
+const FOLDER_SONGS = 200;   // from one drop: every file is opened for its tags
+// The files of a dropped folder in name order (2 before 10), then those of the folders in it.
+async function folderFiles(dir) {
+  const reader = dir.createReader(), entries = [];
+  // readEntries hands out at most 100 at a time, and an empty list at the end.
+  for (let part; (part = await new Promise((ok, no) => reader.readEntries(ok, no))).length;) entries.push(...part);
+  entries.sort((a, b) => a.name.localeCompare(b.name, 'zh', { numeric: true }));
+  const files = await Promise.all(entries.filter(x => x.isFile).map(x => new Promise(ok => x.file(ok, () => ok(null)))));
+  for (const d of entries.filter(x => x.isDirectory)) files.push(...await folderFiles(d));
+  return files.filter(Boolean);
+}
+async function importFolders(folders, loose) {
+  showToast('正在读取文件夹…');
+  const files = loose.filter(isAudioFile);
+  for (const d of folders) files.push(...await folderFiles(d).catch(() => []));
+  const songs = files.filter(isAudioFile), kept = new Set(songs.slice(0, FOLDER_SONGS));
+  await importLocalFiles(files.filter(f => kept.has(f) || !isAudioFile(f)));
+  if (songs.length > FOLDER_SONGS) showToast(`文件夹里有 ${songs.length} 首歌，先放进了前 ${FOLDER_SONGS} 首`);
 }
 async function importLocalFiles(fileList) {
   const pairs = pairLyrics([...fileList]);
