@@ -593,6 +593,14 @@ test('A dropped folder plays the songs in it, folders inside too, in order', {},
   await press(page, '#btn-queue')
   expect('queue', await page.evaluate(() => [...document.querySelectorAll('#queue-list .q-name')].slice(1, 4).map(e => e.textContent.trim().replace(/^\d+\s*/, '')).join()), '夜,尾声,晨')
 })
+test('最近播放 keeps fifty songs', { store: { mp_history: JSON.stringify(Array.from({ length: 45 }, (_, i) => ({ id: 7000 + i, name: `旧歌${i}`, artists: [{ name: '某人' }], at: 1700000000000 - i * 1000 }))) } }, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await press(page, '#btn-next')
+  await sounding(page)
+  await page.waitForFunction(n => JSON.parse(localStorage.getItem('mp_history'))[0].name === n, NAMES[1])
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('mp_history')).length)
+  if (kept < 46) throw new Error(`${kept} songs kept`)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

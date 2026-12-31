@@ -12085,7 +12085,7 @@ const plView = { id: null, name: '', all: [], shown: [], query: '', sort: 'defau
 // ===================================================================
 // PLAY HISTORY
 // ===================================================================
-const MAX_HISTORY = 20;
+const MAX_HISTORY = 50;
 let playHistory = DEMO ? [] : readSaved('mp_history', [], Array.isArray).filter(isRecord);
 
 function addToHistory(song) {
