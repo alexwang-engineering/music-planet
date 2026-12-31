@@ -38,6 +38,7 @@ page.on('console', m => {
   problems.push(`console error: ${m.text()} ${m.location().url || ''}`.trim())
 })
 await page.addInitScript(() => {
+  if (location.protocol === 'about:') return   // the blank page before the playback steps has no storage
   localStorage.setItem('netease_cookie', 'MUSIC_U=stub')
   localStorage.setItem('mp_hint_v1', '1')
 })
