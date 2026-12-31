@@ -323,6 +323,16 @@ test('Delete in a searched queue keeps the focus next to the song removed', {}, 
   await page.keyboard.press('Delete')
   expect('place of the focus', await page.evaluate(() => [...document.querySelectorAll('#queue-list .queue-item')].indexOf(document.activeElement)), 0)
 })
+test('撤销 brings back the recent searches after 清除', { store: { mp_search_recent: '["夜曲","稻香"]' } }, async page => {
+  await page.locator('#search-input').focus()
+  const recent = () => page.evaluate(() => [...document.querySelectorAll('.sg-item[data-recent]')].map(e => e.dataset.word).join())
+  expect('before', await recent(), '夜曲,稻香')
+  await press(page, '.sg-head button')
+  expect('cleared', await recent(), '')
+  await page.waitForSelector('#toast.has-action .toast-action', { state: 'attached', timeout: 1500 })
+  await press(page, '#toast .toast-action')
+  expect('kept', await page.evaluate(() => localStorage.getItem('mp_search_recent')), '["夜曲","稻香"]')
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

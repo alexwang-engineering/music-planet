@@ -11477,7 +11477,14 @@ const searchSuggest = (() => {
   const renderEmpty = () => {
     const nodes = [];
     if (recent.length) {
-      nodes.push(head('最近搜索', { label: '清除', onClick: () => { recent = []; save(); renderEmpty(); input.focus(); } }));
+      nodes.push(head('最近搜索', { label: '清除', onClick: () => {
+        const cleared = recent;
+        recent = []; save(); renderEmpty(); input.focus();
+        showToastAction('已清除最近搜索', '撤销', () => {
+          recent = [...new Set([...recent, ...cleared])]; save();
+          if (document.activeElement === input && !input.value.trim()) renderEmpty();
+        });
+      } }));
       recent.forEach((q, i) => nodes.push(item(q, i, { kind: 'recent' })));
     }
     if (hot?.length) {
