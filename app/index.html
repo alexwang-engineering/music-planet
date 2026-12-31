@@ -6475,14 +6475,14 @@ const UNREACHABLE = Symbol('unreachable');   // getSongUrl could not reach NetEa
 // The song that could not start because NetEase was unreachable. Nothing skips past it:
 // it starts by itself once the network is back (checked every 5 s, and at once when the
 // computer says it is online again). Starting any other song cancels the wait.
-let _offlineHold = null;   // { idx, id, timer, check }
+let _offlineHold = null;   // { idx, id, timer, paused, check }
 function releaseOfflineHold() {
   if (_offlineHold) clearTimeout(_offlineHold.timer);
   _offlineHold = null;
 }
 function holdForNetwork(idx, song) {
   releaseOfflineHold();
-  const hold = { idx, id: song.id, timer: 0 };
+  const hold = { idx, id: song.id, timer: 0, paused: false };
   hold.check = async () => {
     if (_offlineHold !== hold) return;
     songUrlCache.drop(hold.id);
@@ -6491,8 +6491,8 @@ function holdForNetwork(idx, song) {
     if (r === UNREACHABLE) { hold.timer = setTimeout(hold.check, 5000); return; }
     releaseOfflineHold();
     if (state.playlist[hold.idx]?.id !== hold.id) return;
-    showToast(`网络恢复了，继续播放「${song.name || ''}」`);
-    playIndex(hold.idx);
+    if (!hold.paused) showToast(`网络恢复了，继续播放「${song.name || ''}」`);
+    playIndex(hold.idx, 0, { paused: hold.paused });
   };
   hold.timer = setTimeout(hold.check, 5000);
   _offlineHold = hold;
@@ -8622,6 +8622,7 @@ function softPause() {
 }
 function softPlay() {
   initAudio();
+  if (_offlineHold) _offlineHold.paused = false;
   if (_softPausing === audio) { _softPausing = null; fadeDeck(audio, 1, SOFT_IN); return; }   // changed its mind mid-fade
   if (!audio.paused) return;
   if (!canSoftFade() || audio.currentTime < 0.05) { audio.play().catch(() => {}); return; }   // a song's start keeps its first beat
@@ -9425,6 +9426,12 @@ function startPress(pauseOnly = false) {
   if (_startIntent.paused) for (const el of [audio, audioStandby]) if (!el.paused) el.pause();
   syncPlayUI();
   return true;
+}
+
+// Silence, whatever is going on: a song still loading, or waiting for the network, stays paused too.
+function pauseNow() {
+  if (_offlineHold) _offlineHold.paused = true;
+  if (!startPress(true)) audio.pause();
 }
 
 document.getElementById('btn-play-pause').addEventListener('click', () => {
@@ -10431,7 +10438,7 @@ function setSleep(step) {
       if (!audio.paused) setSleepGain(sleepGain(ms / 1000));
       if (ms <= 0) {
         setSleep(0);
-        audio.pause();
+        pauseNow();
         showToast('已停止播放 · 晚安');
       }
     }, 250);

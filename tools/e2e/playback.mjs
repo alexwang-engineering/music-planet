@@ -76,6 +76,17 @@ test('撤销 takes several queued songs out again', {}, async page => {
   await press(page, '#toast .toast-action')
   expect('songs after 撤销', await count(), 5)
 })
+test('睡眠定时 stops a song that is still loading when time runs out', { paused: false }, async page => {
+  await sounding(page)
+  await press(page, '#btn-sleep')   // 15 minutes
+  page.addressDelay = 1000
+  await toLast(page)
+  await page.waitForTimeout(100)
+  await page.evaluate(() => { window.__skip = 16 * 60000 })
+  await showsSong(page, NAMES[4])
+  await page.waitForTimeout(2200)
+  expect('sound after the timer', await page.evaluate(() => [...document.querySelectorAll('audio')].some(a => !a.paused)), false)
+})
 
 /** Runs the steps two at a time; `only` keeps those whose name holds it. */
 export async function playbackSteps(env, step, only = '') {
