@@ -5669,6 +5669,7 @@ async function importLocalFiles(fileList) {
   setFm(false);
   const at = state.currentIndex >= 0 ? state.currentIndex + 1 : 0;
   state.playlist.splice(at, 0, ...songs);
+  if (shuffling()) for (const s of songs.slice(1).reverse()) shuffleOrder.playNext(s.id);   // in this order in 随机播放 too
   playIndex(at);
   if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
   showToast(songs.length === 1 ? `正在播放本地歌曲：${songs[0].name}` : `已放进队列 ${songs.length} 首本地歌曲`);

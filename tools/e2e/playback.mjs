@@ -419,6 +419,14 @@ test('Unmuting after ↓ took the volume to nothing is not loud', { prefs: { vol
   await press(page, '#btn-mute')
   expect('unmuted', await volume(), 5)
 })
+test('Several local songs play one after another in 随机播放 too', { prefs: { shuffle: true } }, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await page.locator('#local-input').setInputFiles(['一', '二', '三', '四', '五', '六'].map(n => ({ name: `本地${n}.wav`, mimeType: 'audio/wav', buffer: silence(20) })))
+  for (const n of ['一', '二', '三', '四', '五', '六']) {
+    await showsSong(page, `本地${n}`); await loaded(page)
+    await press(page, '#btn-next')
+  }
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
