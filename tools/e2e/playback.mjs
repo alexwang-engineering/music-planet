@@ -1,0 +1,67 @@
+// Playback in the awkward moments: a locked song in the way, a timer that runs out while a
+// song loads, the volume after a restart. Each step opens its own page, so none depends on
+// another. Run by journeys.mjs; `node tools/e2e/journeys.mjs playback` runs only these.
+const NAMES = ['晴天', '夜曲', '稻香', '七里香', '告白气球']
+const QUEUE = NAMES.map((name, i) => ({ id: 1000 + i, name, ar: [{ name: '歌手' }], al: { picUrl: '' }, dt: 42000, fee: 0 }))
+
+const title = page => page.evaluate(() => document.getElementById('bar-title').textContent.trim())
+const press = (page, sel) => page.locator(sel).first().evaluate(el => el.click())
+const showsSong = (page, name) => page.waitForFunction(n => document.getElementById('bar-title').textContent.trim() === n, name)
+const loaded = page => page.waitForFunction(() => { const a = document.getElementById('audio'); return a.duration > 0 && !document.getElementById('progress-bar-wrap').hasAttribute('aria-busy') })
+const sounding = page => page.waitForFunction(() => !document.getElementById('audio').paused && document.getElementById('audio').currentTime > 0)
+const expect = (what, got, want) => { if (got !== want) throw new Error(`${what}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+
+/** A page that reopens with QUEUE at song `idx`. locked: ids NetEase gives no address for. */
+async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = true, prefs = {}, locked = [] } = {}) {
+  const browser = await launch()   // its own: one browser gets slower with every 3D page it has drawn
+  const page = await browser.newPage({ viewport: { width: 1024, height: 640 } })
+  page.setDefaultTimeout(8000)
+  page.on('pageerror', e => problems.push(`page error: ${e.message}`))
+  await page.addInitScript(({ resume, prefs }) => {
+    localStorage.setItem('netease_cookie', 'MUSIC_U=stub')
+    localStorage.setItem('mp_hint_v1', '1')
+    if (!localStorage.getItem('mp_prefs')) localStorage.setItem('mp_prefs', JSON.stringify(prefs))
+    localStorage.setItem('mp_resume', JSON.stringify(resume))
+    // The clock can be moved on, and the system's media keys pressed, from the test.
+    const now = Date.now; window.__skip = 0; Date.now = () => now() + window.__skip
+    window.__keys = {}
+    // These steps do not look at the picture: a few frames a second keep the software renderer quick.
+    window.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 250)
+    window.cancelAnimationFrame = clearTimeout
+    const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession)
+    navigator.mediaSession.setActionHandler = (k, fn) => { window.__keys[k] = fn; set(k, fn) }
+  }, { resume: { queue: QUEUE, idx, time, paused: paused || undefined }, prefs })
+  page.addressDelay = 0   // ms NetEase takes to give a song's address
+  await page.route(/\/song\/url/, async r => { await new Promise(ok => setTimeout(ok, page.addressDelay)); return locked.includes(Number(new URL(r.request().url()).searchParams.get('id')))
+    ? r.fulfill({ json: { code: 200, data: [{ url: null }] }, headers: { 'access-control-allow-origin': '*' } }) : r.continue().catch(() => {}) })
+  await page.goto(stub.appUrl, { waitUntil: 'domcontentloaded' }).catch(async e => { await browser.close(); throw e })
+  return page
+}
+// From here on every song takes `ms` to arrive.
+const slow = (page, ms = 900) => page.route(/\.mp3/, async r => { await new Promise(ok => setTimeout(ok, ms)); await r.continue().catch(() => {}) })
+
+// 上一首 from the first song: to the last one, whose address was not asked for ahead of time.
+const toLast = page => page.evaluate(() => { document.getElementById('audio').currentTime = 0; document.getElementById('btn-prev').click() })
+
+const steps = []
+const test = (name, setup, run) => steps.push({ name, setup, run })
+
+test('A locked last song goes round to the first in 列表循环', { idx: 3, prefs: { repeat: 1 }, locked: [1004] }, async page => {
+  await showsSong(page, NAMES[3]); await loaded(page)
+  await press(page, '#btn-next')
+  await showsSong(page, NAMES[0])
+  await sounding(page)
+})
+
+/** Runs the steps two at a time; `only` keeps those whose name holds it. */
+export async function playbackSteps(env, step, only = '') {
+  const waiting = steps.filter(s => s.name.includes(only))
+  const worker = async () => {
+    for (let s; (s = waiting.shift());) {
+      let page
+      await step(s.name, async () => { page = await reopen(env, s.setup); await s.run(page) })
+      await page?.context().browser().close()
+    }
+  }
+  await Promise.all([worker(), worker()])
+}

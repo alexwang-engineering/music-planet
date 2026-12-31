@@ -8858,8 +8858,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       // Stop cascading if we've skipped several unplayable songs in a row.
       if (_skipCount >= 4) { showToast('连续多首无法播放，已停止'); if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); }); return; }
       showToast(`"${song.name}" 无版权/需VIP，已跳过`);
-      const next = idx + 1;
-      if (next < state.playlist.length) playIndex(next, _skipCount + 1, opts);
+      const next = indexAfterSkip();
+      if (next !== -1) playIndex(next, _skipCount + 1, opts);
       else if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); });
       return;
     }
@@ -8946,9 +8946,10 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       return;
     }
     // Otherwise move on, as a mid-song error does.
-    if (_skipCount < 4 && idx + 1 < state.playlist.length) {
+    const next = _skipCount < 4 ? indexAfterSkip() : -1;
+    if (next !== -1) {
       showToast('这首歌没能加载出来，跳到下一首');
-      setTimeout(() => { if (current()) playIndex(idx + 1, _skipCount + 1); }, 800);
+      setTimeout(() => { if (current()) playIndex(next, _skipCount + 1); }, 800);
     } else showToast('这首歌没能加载出来，请稍后再试');
   } finally {
     if (_startInFlight === token) _startInFlight = 0;
@@ -9230,10 +9231,8 @@ onDeck('error', () => {
     return;
   }
   audio.crossOrigin = 'anonymous';  // restore for the next song
-  // Move on the way "next" does (shuffle, list repeat), and stop at the end of the list.
-  let next = getNextIndex();
-  if (next === -1 && state.repeat === 1 && state.playlist.length > 1) next = 0;
-  if (next === -1 || next === state.currentIndex) { showToast('播放出错，请换一首试试'); return; }
+  const next = indexAfterSkip();
+  if (next === -1) { showToast('播放出错，请换一首试试'); return; }
   showToast('播放出错，跳至下一首');
   const failed = _playToken;
   setTimeout(() => { if (failed === _playToken) playIndex(next); }, 1000);
@@ -9466,6 +9465,14 @@ function getNextIndex() {
   if (!state.playlist.length) return -1;
   if (shuffling()) return shuffleOrder.next(state.playlist, state.currentIndex);
   return state.currentIndex < state.playlist.length - 1 ? state.currentIndex + 1 : -1;
+}
+
+// Where to go from a song that cannot play: on the way 下一首 does (shuffle, list repeat).
+// -1 at the end of the list, or when there is no other song.
+function indexAfterSkip() {
+  let i = getNextIndex();
+  if (i === -1 && state.repeat === 1) i = 0;
+  return i === state.currentIndex ? -1 : i;
 }
 
 // The song that will play next, without moving there: buffered ahead of time.

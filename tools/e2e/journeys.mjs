@@ -11,18 +11,21 @@
 //   npm ci --prefix tools/a11y && (cd tools/a11y && npx playwright install chromium)
 //   node tools/e2e/journeys.mjs
 //
+// `journeys.mjs everyday` or `journeys.mjs playback [part of a name]` runs one part.
 // CHROME_PATH=/path/to/chrome uses an installed browser instead.
 import { createRequire } from 'node:module'
+import { playbackSteps } from './playback.mjs'
 import { startStub } from './stub-api.mjs'
 
 const require = createRequire(new URL('../a11y/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const stub = await startStub()
-const browser = await chromium.launch({
+const launch = () => chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
   args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
 })
+const browser = await launch()
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
 page.setDefaultTimeout(15000)
 const problems = []
@@ -78,6 +81,14 @@ async function slowSongs() {
     await r.fulfill({ response: res, json: body })
   })
   await page.route(/\.mp3\?slow=/, async r => { await new Promise(res => setTimeout(res, 700)); await r.continue() })
+}
+
+if (process.argv[2] === 'playback') {
+  await playbackSteps({ launch, stub, problems }, step, process.argv[3])
+  if (problems.length) console.log(problems.slice(0, 5).join('\n'))
+  await browser.close()
+  stub.close()
+  process.exit(failed || problems.length ? 1 : 0)
 }
 
 await page.goto(stub.appUrl)
@@ -262,6 +273,8 @@ await step('私人 FM plays on, and 下一首 tops it up', async () => {
   }
   if (seen.size < 5) throw new Error(`FM played ${[...seen].join(' / ')}: expected 5 different songs`)
 })
+
+if (process.argv[2] !== 'everyday') await playbackSteps({ launch, stub, problems }, step)
 
 await step('No page or console errors', async () => {
   if (problems.length) throw new Error(problems.slice(0, 5).join(' / '))
