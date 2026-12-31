@@ -8,6 +8,7 @@ const { apiRestartDelay, sanitizeApiLog, isSafeExternalUrl, isSamePage, waitForA
 let mainWindow = null
 let apiProcess = null
 let quitting = false
+const pageCrashes = []   // when the page stopped unexpectedly (the same back-off)
 const apiStops = []   // when the music service stopped unexpectedly (for the restart back-off)
 // 3000 unless another program already uses it (then a free port; the page is told which).
 let API_PORT = 3000
@@ -104,6 +105,15 @@ function createWindow() {
   // A reloaded page starts with the button off: tell it whether 桌面歌词 is open.
   mainWindow.webContents.on('did-finish-load', () => {
     mainWindow?.webContents.send('desktop-lyrics:open', !!lyricsWindow)
+  })
+  // The page itself died (out of memory, a graphics fault): load it again rather than leave
+  // an empty window. It opens where the music was. Not for ever, if it keeps dying.
+  mainWindow.webContents.on('render-process-gone', (_e, { reason }) => {
+    if (quitting || reason === 'clean-exit') return
+    const now = Date.now(), delay = apiRestartDelay(pageCrashes, now)
+    pageCrashes.push(now)
+    console.error(`[App] the page stopped (${reason})${delay == null ? '; not loading it again' : ''}`)
+    if (delay != null) setTimeout(() => { if (!quitting) mainWindow?.webContents.reload() }, delay)
   })
   refreshPlayerControls()
   // Windows drops the thumbnail buttons when the window is hidden and shown again.
