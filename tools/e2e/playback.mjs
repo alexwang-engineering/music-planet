@@ -527,6 +527,12 @@ test('Search shows the songs without waiting for a slow list of artists', {}, as
   await page.waitForFunction(() => document.querySelector('#playlist-wrap .artist-hit'))
   if (Math.abs(await row() - before) > 2) throw new Error(`the row being read moved from ${before} to ${await row()}`)
 })
+test('The dock offers every artist of a song', { queue: [{ ...QUEUE[0], ar: [{ name: '周杰伦' }, { name: '费玉清' }] }] }, async page => {
+  await showsSong(page, NAMES[0])
+  await press(page, '#bar-artist')
+  await page.locator('#ctx-menu:not(.hidden) .ctx-item', { hasText: '费玉清' }).evaluate(el => el.click())
+  expect('searched', await page.evaluate(() => document.getElementById('search-input').value), '费玉清')
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

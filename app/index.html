@@ -8574,6 +8574,7 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   else if (item.act === 'similar') openSimilar(song, { back: backToPage(song) });
   else if (item.act === 'album') openAlbum(item.id, item.label.replace(/^专辑：/, ''), song, { back: backToPage(song) });
   else if (item.act === 'artist') openArtist(item.id, item.name, '', { back: backToPage(song) });
+  else if (item.act === 'artist-search') searchFor(item.name);
   else if (item.act === 'copylink') copySongLink(song);
   else if (item.act === 'info') openSongInfo(song, keyboard);
   else if (item.act === 'forget') forgetHistory(song);
@@ -11435,17 +11436,27 @@ document.querySelector('.bar-song-info')?.addEventListener('contextmenu', (e) =>
   el.classList.add('artist-link');
   el.setAttribute('role', 'button'); el.tabIndex = 0;
   el.title = '搜索这位歌手';
-  const go = () => {
-    const name = (currentSong()?.ar || currentSong()?.artists || [])[0]?.name;
-    if (!name) return;
-    const input = document.getElementById('search-input');
-    input.value = name;
-    clearTimeout(searchTimer);
-    performSearch(name);
+  // Several artists: a menu asks which one.
+  const go = (e) => {
+    const song = currentSong(), names = (song?.ar || song?.artists || []).map(a => a?.name).filter(Boolean);
+    if (names.length < 2) { if (names[0]) searchFor(names[0]); return; }
+    e.stopPropagation();   // the page-wide click that closes menus
+    hideContextMenu();
+    ctx.song = song; ctx.returnTo = el;
+    fillContextMenu(names.slice(0, 8).map(name => ({ act: 'artist-search', icon: 'artist', label: name, name })), '搜索哪位歌手');
+    document.getElementById('ctx-menu').classList.remove('hidden');
+    const r = el.getBoundingClientRect();
+    placeContextMenu(r.left, r.top - document.getElementById('ctx-menu').offsetHeight - 6);
+    if (e.type === 'keydown') ctxItems()[0]?.focus();
   };
   el.addEventListener('click', go);
-  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); go(); } });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); go(e); } });
 })();
+function searchFor(name) {
+  document.getElementById('search-input').value = name;
+  clearTimeout(searchTimer);
+  performSearch(name);
+}
 
 document.getElementById('search-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
