@@ -10069,7 +10069,7 @@ function applyQuality(id, { silent = false } = {}) {
   if (!changed) return;
   // Links fetched at the old level (the next song is fetched ahead) are asked for again.
   songUrlCache.clear();
-  const next = state.playlist[state.currentIndex + 1];
+  const next = peekNextSong();
   if (next) prefetchSong(next);
   if (!silent) showToast(`音质：${q.label} · 从下一首开始`);
 }

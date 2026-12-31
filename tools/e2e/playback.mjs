@@ -427,6 +427,15 @@ test('Several local songs play one after another in 随机播放 too', { prefs: 
     await press(page, '#btn-next')
   }
 })
+test('A new 音质 fetches the song that really comes next', { idx: 4, prefs: { repeat: 1 } }, async page => {
+  await showsSong(page, NAMES[4]); await loaded(page)
+  await page.waitForTimeout(300)
+  const asked = []
+  page.on('request', r => { if (/\/song\/url/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('id')) })
+  await page.evaluate(() => [...document.querySelectorAll('#quality-block .quality-options button')].find(b => b.getAttribute('aria-pressed') !== 'true').click())
+  await page.waitForTimeout(400)
+  expect('asked for', [...new Set(asked)].join(), '1000')   // (once for each level it tries)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
