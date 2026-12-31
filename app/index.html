@@ -8613,6 +8613,7 @@ function softPause() {
   if (!canSoftFade()) { audio.pause(); return; }
   const el = audio;
   _softPausing = el;
+  syncPlayUI();
   fadeDeck(el, 0, SOFT_OUT).then(() => {
     if (_softPausing !== el) return;   // played again meanwhile
     _softPausing = null;
@@ -8623,7 +8624,7 @@ function softPause() {
 function softPlay() {
   initAudio();
   if (_offlineHold) _offlineHold.paused = false;
-  if (_softPausing === audio) { _softPausing = null; fadeDeck(audio, 1, SOFT_IN); return; }   // changed its mind mid-fade
+  if (_softPausing === audio) { _softPausing = null; syncPlayUI(); fadeDeck(audio, 1, SOFT_IN); return; }   // changed its mind mid-fade
   if (!audio.paused) return;
   if (!canSoftFade() || audio.currentTime < 0.05) { audio.play().catch(() => {}); return; }   // a song's start keeps its first beat
   setDeckLevel(audio, 0);
@@ -9024,7 +9025,7 @@ onDeck('timeupdate', () => {
 });
 
 function syncPlayUI() {
-  const playing = !audio.paused;
+  const playing = isPlaying();   // a pause shows as it is pressed, not once its fade is over
   document.getElementById('icon-play').style.display = playing ? 'none' : '';
   document.getElementById('icon-pause').style.display = playing ? '' : 'none';
   document.body.classList.toggle('body-playing', playing);

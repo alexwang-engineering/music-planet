@@ -118,6 +118,13 @@ test('Unmuting after a restart brings back the old volume', { prefs: { volume: 0
   await press(page, '#btn-mute')
   expect('unmuted', await volume(), '40')
 })
+test('暂停 and 播放 change the button at once', { paused: false }, async page => {
+  await sounding(page)
+  await page.waitForTimeout(900)   // past the opening fade
+  const shown = () => page.evaluate(() => { document.getElementById('btn-play-pause').click(); return document.body.classList.contains('body-playing') })
+  expect('playing, right after 暂停', await shown(), false)
+  expect('playing, right after 播放', await shown(), true)
+})
 
 /** Runs the steps two at a time; `only` keeps those whose name holds it. */
 export async function playbackSteps(env, step, only = '') {
