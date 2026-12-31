@@ -7951,8 +7951,20 @@ async function unfollowPlaylist(pl) {
   try { body = await api(`/playlist/subscribe?t=2&id=${pl.id}&timestamp=${Date.now()}`); }
   catch (e) { body = e.body; }
   const result = subscribeResult(body, false, pl.name);
-  showToast(result.message);
-  if (!result.ok) return;
+  if (!result.ok) { showToast(result.message); return; }
+  const at = userPlaylists.findIndex(p => String(p.id) === String(pl.id)), entry = userPlaylists[at] || pl;
+  showToastAction(result.message, '撤销', async () => {
+    let again;
+    try { again = await api(`/playlist/subscribe?t=1&id=${pl.id}&timestamp=${Date.now()}`); }
+    catch (e) { again = e.body; }
+    const r = subscribeResult(again, true, pl.name);
+    showToast(r.message);
+    if (!r.ok) return;
+    const rest = userPlaylists.filter(p => String(p.id) !== String(pl.id));
+    userPlaylists = at < 0 ? [...rest, entry] : [...rest.slice(0, at), entry, ...rest.slice(at)];
+    saveUserPlaylists();
+    if (plView.id == null || plView.host !== 'mylist') renderPlaylistList();
+  });
   userPlaylists = withSubscription(userPlaylists, pl, false);
   saveUserPlaylists();
   if (lastPlaylist() && String(lastPlaylist().id) === String(pl.id)) localStorage.removeItem('mp_pl_last');

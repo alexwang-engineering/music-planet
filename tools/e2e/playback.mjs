@@ -333,6 +333,20 @@ test('撤销 brings back the recent searches after 清除', { store: { mp_search
   await press(page, '#toast .toast-action')
   expect('kept', await page.evaluate(() => localStorage.getItem('mp_search_recent')), '["夜曲","稻香"]')
 })
+test('撤销 follows a playlist again after 取消收藏', {}, async page => {
+  const asked = []
+  await page.route(/\/playlist\/subscribe/, r => { asked.push(new URL(r.request().url()).searchParams.get('t')); return r.fulfill({ json: { code: 200 }, headers: CORS }) })
+  await press(page, '#tab-mylist')
+  const names = () => page.evaluate(() => [...document.querySelectorAll('.my-playlist-item .pl-name')].map(e => e.textContent.trim()).join())
+  await page.waitForFunction(() => document.querySelectorAll('.my-playlist-item .pl-name').length >= 3)
+  const before = await names()
+  await songMenu(page, '.my-playlist-item:has-text("收藏：华语经典")', '取消收藏')
+  await page.waitForSelector('#toast.has-action .toast-action', { state: 'attached', timeout: 1500 })
+  await press(page, '#toast .toast-action')
+  await page.waitForFunction(() => document.getElementById('toast').textContent.includes('已收藏'))
+  expect('asked', asked.join(), '2,1')
+  expect('list', await names(), before)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
