@@ -9863,10 +9863,11 @@ document.addEventListener('click', (e) => {
 // ===================================================================
 // PERSIST PREFERENCES + RESUME
 // ===================================================================
+let _preMuteVolume = null;   // what unmuting goes back to
 function savePrefs() {
   keepSaved('mp_prefs', JSON.stringify({
     shuffle: state.shuffle, repeat: state.repeat,
-    theme: state.theme, volume: state.volume,
+    theme: state.theme, volume: state.volume, unmuteTo: state.volume === 0 && _preMuteVolume || undefined,
     visualMode: state.visualMode,
     speed: speeds.music, speedTalk: speeds.talk, speedPitch: playSpeed.pitch,
     eq: eq.id, eqCustom: eq.custom, quality: audioQuality, loudness: loudnessOn,
@@ -10179,6 +10180,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
     if (prefs.speed) applySpeed(prefs.speed, { silent: true, pitch: !!prefs.speedPitch });
     if (typeof prefs.volume === 'number') {
       state.volume = prefs.volume;
+      if (prefs.unmuteTo > 0 && prefs.unmuteTo <= 1) _preMuteVolume = prefs.unmuteTo;
       applyVolume();
       document.getElementById('volume-slider').value = prefs.volume * 100;
     }
@@ -11192,7 +11194,6 @@ document.querySelector('.volume-wrap').addEventListener('wheel', (e) => {
 }, { passive: false });
 
 // Mute toggle — click the speaker icon or press M
-let _preMuteVolume = null;
 function toggleMute() {
   if (state.volume > 0) {
     _preMuteVolume = state.volume;

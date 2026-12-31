@@ -108,6 +108,16 @@ test('Seek keys leave the ending song alone while the next one loads', { paused:
   const at = await page.evaluate(() => document.getElementById('audio').currentTime)
   if (at > 8) throw new Error(`the ending song jumped to ${at.toFixed(1)} s`)
 })
+test('Unmuting after a restart brings back the old volume', { prefs: { volume: 0.4 } }, async page => {
+  await loaded(page)
+  const volume = () => page.evaluate(() => document.getElementById('volume-slider').value)
+  await press(page, '#btn-mute')
+  expect('muted', await volume(), '0')
+  await page.reload({ waitUntil: 'domcontentloaded' }); await loaded(page)
+  expect('still muted', await volume(), '0')
+  await press(page, '#btn-mute')
+  expect('unmuted', await volume(), '40')
+})
 
 /** Runs the steps two at a time; `only` keeps those whose name holds it. */
 export async function playbackSteps(env, step, only = '') {
