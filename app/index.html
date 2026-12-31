@@ -11951,8 +11951,19 @@ async function performSearch(q) {
     const { songs, total } = await searchSongs(q);
     // A slower answer to an earlier query must not replace the newer one's results.
     if (token !== _searchToken) return;
-    _lastSearch = { q, songs, total, extras: await extras };
+    // The songs do not wait for a slow answer about artists, playlists and the rest: those join them.
+    const soon = songs.length ? await Promise.race([extras, new Promise(ok => setTimeout(ok, 500))]) : await extras;
     if (token !== _searchToken) return;
+    const r = _lastSearch = { q, songs, total, extras: soon || {} };
+    if (!soon) extras.then(ex => {
+      r.extras = ex;
+      if (_lastSearch !== r || !wrap.querySelector(':scope > .results-for')) return;
+      const top = wrap.scrollTop, height = wrap.scrollHeight;
+      const focused = wrap.contains(document.activeElement) ? document.activeElement.closest('.song-item')?.dataset.songId : null;
+      showSearchResults();
+      if (top) wrap.scrollTop = top + wrap.scrollHeight - height;   // the rows being read stay where they are
+      if (focused != null) wrap.querySelector(`.song-item[data-song-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    });
     // A search that found nothing is not worth offering again under 最近搜索.
     const ex = _lastSearch.extras || {};
     if (songs.length || ex.artist || ['artists', 'playlists', 'lyrics', 'albums', 'podcasts'].some(k => ex[k]?.length)) searchSuggest.remember(q);

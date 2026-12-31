@@ -513,6 +513,20 @@ test('A song picked right after opening is not swapped for the last one', { hist
   await page.waitForTimeout(1200)
   expect('song', await title(page), NAMES[2])
 })
+test('Search shows the songs without waiting for a slow list of artists', {}, async page => {
+  let go
+  const slowly = new Promise(ok => { go = ok })
+  await page.route(/\/cloudsearch.*type=(100|1000|10|1009)(&|$)/, async r => { await slowly; await r.fulfill({ json: { code: 200, result: /type=100(&|$)/.test(r.request().url()) ? { artists: [{ id: 5, name: '周杰伦', img1v1Url: '' }] } : {} }, headers: CORS }).catch(() => {}) })
+  await page.locator('#search-input').fill('周杰伦')
+  await page.locator('#search-input').press('Enter')
+  await page.waitForFunction(() => document.querySelectorAll('#playlist-wrap .results-for ~ .song-item, #playlist-wrap .song-item:not([data-hist-idx])').length >= 10 && !document.querySelector('.artist-hit'), null, { timeout: 4000 })
+  const row = () => page.evaluate(() => Math.round(document.querySelectorAll('#playlist-wrap .song-item')[8].getBoundingClientRect().top))
+  await page.evaluate(() => { document.getElementById('playlist-wrap').scrollTop = 200 })
+  const before = await row()
+  go()
+  await page.waitForFunction(() => document.querySelector('#playlist-wrap .artist-hit'))
+  if (Math.abs(await row() - before) > 2) throw new Error(`the row being read moved from ${before} to ${await row()}`)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
