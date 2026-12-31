@@ -4976,7 +4976,7 @@ let loudnessOn = (() => { try { return JSON.parse(localStorage.getItem('mp_prefs
 const abLoop = new ABLoop();   // A-B 循环 (see pressAB)
 let _abTimer = 0;
 let _startInFlight = 0;        // token of a song that is loading/starting, else 0
-let _startIntent = { token: 0, paused: false };   // 播放/暂停 pressed while a song loads (startPress)
+let _startIntent = { token: 0, paused: false, pressed: false };   // 播放/暂停 pressed while a song loads (startPress)
 let _autoAdvancedFor = '';     // src of the song whose follow-up has already been started
 let _preloadedFor = '';        // src of the song whose follow-up is already buffered on the standby deck
 // Listen on both decks, but only act on the one playing the current song.
@@ -8765,12 +8765,13 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
   releaseOfflineHold();
   const token = ++_playToken;
   _startInFlight = token;
+  _startIntent = { token, paused: !!opts.paused, pressed: false };
   _softPausing = null;   // a pause that was fading out gives way to the new song (the switch fades the old deck)
   let started = false, pendingLyrics = null;
   const current = () => token === _playToken;
   // What a song that cannot play hands to the one after it: still paused if this was to be,
   // but not the place this song was left at.
-  const onward = () => ({ overlap: opts.overlap, back: opts.back, paused: _startIntent.token === token ? _startIntent.paused : opts.paused });
+  const onward = () => ({ overlap: opts.overlap, back: opts.back, paused: _startIntent.paused });
 
   const waitForNetwork = () => {
     const { paused } = onward();
@@ -8907,7 +8908,7 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     let playErr = null;
     // opts.paused: load and show the song, ready on 播放, without playing it.
     // Paused while it loaded (startPress): it waits, paused, too.
-    if (!opts.paused && !(_startIntent.token === token && _startIntent.paused)) await incoming.play().catch(e => { playErr = e; });
+    if (!_startIntent.paused) await incoming.play().catch(e => { playErr = e; });
     if (!current()) { releaseDeck(incoming); return; }
     // AbortError: something paused the song while play() was settling. That is a
     // pause, not a load failure: show the song, paused, rather than skip it.
@@ -8932,8 +8933,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     if (wasPlaying) fadeDeck(outgoing, 0, overlap).then(() => { if (audioStandby === outgoing) stopDeck(outgoing); });
     else stopDeck(outgoing);
 
-    // Paused and then played again while it loaded: it plays now.
-    if (_startIntent.token === token && !_startIntent.paused && audio.paused) audio.play().catch(() => {});
+    // 播放 pressed while it loaded: it plays now.
+    if (_startIntent.pressed && !_startIntent.paused && audio.paused) audio.play().catch(() => {});
     updateLikeUI();
     showQualityBadge();
     maybeShowFirstRunHint();
@@ -9438,8 +9439,7 @@ function startFromView() {
 // taken for a failed load and skipped). True when the press was handled here.
 function startPress(pauseOnly = false) {
   if (!_startInFlight || _offlineHold) return false;
-  const was = _startIntent.token === _startInFlight && _startIntent.paused;
-  _startIntent = { token: _startInFlight, paused: pauseOnly || !was };
+  _startIntent = { token: _startInFlight, paused: pauseOnly || !_startIntent.paused, pressed: true };
   if (_startIntent.paused) for (const el of [audio, audioStandby]) if (!el.paused) el.pause();
   syncPlayUI();
   return true;

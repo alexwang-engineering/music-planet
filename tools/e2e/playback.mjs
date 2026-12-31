@@ -164,6 +164,12 @@ test('Reopened without a network, the song waits paused at its place', { idx: 1,
   expect('paused', paused, true)
   expect('place', at, 20)
 })
+test('播放 pressed while the reopened song loads starts it', { idx: 1, delay: 2000 }, async page => {
+  await showsSong(page, NAMES[1])
+  await page.waitForFunction(() => document.getElementById('progress-bar-wrap').hasAttribute('aria-busy'))   // loading, and it shows
+  await press(page, '#btn-play-pause')
+  await sounding(page)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
