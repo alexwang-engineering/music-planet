@@ -57,6 +57,11 @@ test('The song after a locked one starts at its beginning', { idx: 1, time: 30, 
   const at = await page.evaluate(() => document.getElementById('audio').currentTime)
   if (at > 10) throw new Error(`it starts at ${at.toFixed(1)} s`)
 })
+test('上一首 goes past a locked song, not back to where it was', { idx: 3, locked: [1002] }, async page => {
+  await showsSong(page, NAMES[3]); await loaded(page)
+  await press(page, '#btn-prev')
+  await showsSong(page, NAMES[1])
+})
 
 /** Runs the steps two at a time; `only` keeps those whose name holds it. */
 export async function playbackSteps(env, step, only = '') {
