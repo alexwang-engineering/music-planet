@@ -170,6 +170,17 @@ test('播放 pressed while the reopened song loads starts it', { idx: 1, delay: 
   await press(page, '#btn-play-pause')
   await sounding(page)
 })
+test('A new order is saved when the playlist is left at once', {}, async page => {
+  const sent = []
+  await page.route(/\/song\/order\/update/, r => { sent.push(new URL(r.request().url()).searchParams.get('ids')); return r.fulfill({ json: { code: 200 }, headers: CORS }) })
+  await openPlaylist(page, '深夜开车')
+  const first = await page.evaluate(() => { const r = document.querySelector('#pl-rows .song-item'); r.focus(); return r.dataset.songId })
+  await page.keyboard.press('Alt+ArrowDown')
+  await press(page, '#pl-back')
+  await page.waitForResponse(/\/song\/order\/update/).catch(() => {})
+  expect('orders sent', sent.length, 1)
+  expect('second song', JSON.parse(sent[0])[1], Number(first))
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

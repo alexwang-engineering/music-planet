@@ -12680,11 +12680,11 @@ function reorderTarget() {
   const pl = ownPlaylists(userPlaylists, userUid).find(p => String(p.id) === String(plView.id));
   return pl && canReorder({ own: true, liked: pl.specialType === 5, host: plView.host, mode: plView.mode, sort: plView.sort, query: plView.query, count: plView.all.length }) ? pl : null;
 }
-const _order = { timer: 0, before: null, pid: null };
+const _order = { timer: 0, before: null, songs: null, pl: null };
 function moveInPlaylist(from, to, { keyboard = false } = {}) {
   const pl = reorderTarget();
   if (!pl || from === to || from < 0 || to < 0 || from >= plView.all.length || to >= plView.all.length) return false;
-  if (_order.pid !== pl.id) Object.assign(_order, { before: null, pid: pl.id });
+  if (_order.pl && _order.pl.id !== pl.id) saveOrder();   // moves in another playlist, not sent yet
   _order.before ??= plView.all;
   plView.all = moveItem(plView.all, -1, from, to).list;
   const id = plView.all[to].id;
@@ -12692,20 +12692,25 @@ function moveInPlaylist(from, to, { keyboard = false } = {}) {
   const row = document.querySelector(`#pl-rows .song-item[data-song-id="${CSS.escape(String(id))}"]`);
   if (keyboard && row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'nearest' }); }
   if (keyboard) showToast(`「${plView.all[to].name}」移到第 ${to + 1} 首`);
+  Object.assign(_order, { pl, songs: plView.all });   // kept here: the page may be left before they are sent
   clearTimeout(_order.timer);
-  _order.timer = setTimeout(() => saveOrder(pl), 900);
+  _order.timer = setTimeout(saveOrder, 900);
   return true;
 }
-async function saveOrder(pl) {
-  const songs = String(plView.id) === String(pl.id) ? plView.all : null;
-  const before = _order.before;
-  _order.before = null;
-  if (!songs) return;
+async function saveOrder() {
+  clearTimeout(_order.timer);
+  const { pl, songs, before } = _order;
+  Object.assign(_order, { pl: null, songs: null, before: null });
   let body;
   try { body = await api(`/song/order/update?pid=${pl.id}&ids=[${songs.map(s => s.id).join(',')}]&timestamp=${Date.now()}`, { timeout: 20000 }); }
   catch (e) { body = e.body; }
   const result = orderResult(body);
-  if (result.ok) { playlistStore.set(pl.id, playlistStamp(pl), songs); return; }
+  if (result.ok) {
+    playlistStore.set(pl.id, playlistStamp(pl), songs);
+    // Left and opened again before it was saved: that page still has the old order.
+    if (String(plView.id) === String(pl.id) && !_order.songs && plView.all !== songs && plView.all.length === songs.length) { plView.all = songs; renderPlaylistRows({ keepScroll: true }); }
+    return;
+  }
   showToast(result.message);
   if (String(plView.id) === String(pl.id) && before && plView.all === songs) { plView.all = before; renderPlaylistRows({ keepScroll: true }); }
 }
