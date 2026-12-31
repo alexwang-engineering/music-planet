@@ -560,6 +560,20 @@ test('每日推荐 opened at night is asked for again after 6:00', {}, async pag
   await open()
   expect('asked in all', asked, 2)
 })
+test('An output that cannot be used is not left as the chosen one', { paused: false }, async page => {
+  await sounding(page)
+  await page.evaluate(() => {
+    const d = (deviceId, label) => ({ deviceId, label, kind: 'audiooutput', groupId: deviceId })
+    navigator.mediaDevices.enumerateDevices = async () => [d('default', 'Default - 扬声器'), d('a', '扬声器'), d('b', '蓝牙耳机')]
+    AudioContext.prototype.setSinkId = async () => { throw new Error('gone') }
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+  })
+  await page.waitForSelector('#output-block button[data-out="b"]', { state: 'attached' })
+  await press(page, '#output-block button[data-out="b"]')
+  await page.waitForFunction(() => /没能切换到/.test(document.getElementById('toast').textContent))
+  expect('chosen', await page.evaluate(() => document.querySelector('#output-block button[aria-pressed="true"]').dataset.out), '')
+  expect('kept', await page.evaluate(() => localStorage.getItem('mp_output')), null)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

@@ -10167,18 +10167,22 @@ async function refreshOutputs({ announce = false } = {}) {
 }
 (function buildOutputPanel() {
   const list = document.querySelector('#output-block .output-options');
-  list.addEventListener('click', async (e) => {
-    const b = e.target.closest('button[data-out]');
-    if (!b) return;
-    const id = b.dataset.out, name = b.textContent;
+  const choose = (id, name) => {
     outputDevice.saved = id; outputDevice.savedName = id ? name : '';
     try {
       if (id) { keepSaved('mp_output', id); keepSaved('mp_output_name', name); }
       else { localStorage.removeItem('mp_output'); localStorage.removeItem('mp_output_name'); }
     } catch (_) { /* storage blocked: the choice still holds for now */ }
     renderOutputs();
+  };
+  list.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-out]');
+    if (!b) return;
+    const id = b.dataset.out, name = b.textContent;
+    const before = [outputDevice.saved, outputDevice.savedName];
+    choose(id, name);
     if (await applySink(sinkFor(outputDevice.devices, id))) showToast(id ? `输出：${name}` : '输出：跟随系统');
-    else showToast('没能切换到这个设备');
+    else { choose(...before); showToast('没能切换到这个设备'); }   // the music is still where it was
   });
   navigator.mediaDevices?.addEventListener?.('devicechange', () => refreshOutputs({ announce: true }));
   // Names can change (a device renamed, the system default moved): read them again on open.
