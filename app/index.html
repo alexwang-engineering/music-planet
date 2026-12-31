@@ -7140,11 +7140,12 @@ function enqueueNext(song) {
     playIndex(0);
     return;
   }
+  const before = { list: [...state.playlist], current: state.currentIndex };
   state.playlist.splice(state.currentIndex + 1, 0, song);
   if (shuffling()) shuffleOrder.playNext(song.id);   // comes next in 随机播放 too
   saveResume();
   if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
-  showToast(`已设为下一首：${song.name || ''}`);
+  offerQueueUndo(`已设为下一首：${song.name || ''}`, before);
 }
 
 // Append a song to the end of the queue (or start playing if empty).
@@ -7156,10 +7157,11 @@ function enqueueEnd(song) {
     playIndex(0);
     return;
   }
+  const before = { list: [...state.playlist], current: state.currentIndex };
   state.playlist.push(song);
   saveResume();
   if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
-  showToast(`已加入队列：${song.name || ''}`);
+  offerQueueUndo(`已加入队列：${song.name || ''}`, before);
 }
 
 // A song list is one stop for Tab: once a song has focus, Tab leaves the list (instead of

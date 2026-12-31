@@ -299,6 +299,19 @@ test('返回 from an album opened in a playlist goes back to that playlist', {},
   await page.waitForFunction(() => document.querySelector('#pl-head .pl-title')?.textContent === '深夜开车' && document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length === 20)
   expect('tab', await page.evaluate(() => document.getElementById('tab-mylist').classList.contains('active')), true)
 })
+test('撤销 for one song added to the queue', {}, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await openPlaylist(page, '深夜开车')
+  await press(page, '#btn-queue')
+  const count = () => page.evaluate(() => document.querySelectorAll('#queue-list .queue-row').length)
+  for (const act of ['下一首播放', '加入队列']) {
+    await songMenu(page, '#pl-rows .song-item', act)
+    expect(`songs after ${act}`, await count(), 6)
+    await page.waitForSelector('#toast.has-action .toast-action', { state: 'attached', timeout: 1500 })
+    await press(page, '#toast .toast-action')
+    expect('songs after 撤销', await count(), 5)
+  }
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
