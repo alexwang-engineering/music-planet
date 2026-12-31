@@ -231,6 +231,18 @@ test('A comment goes to the song it was written for', {}, async page => {
   expect('posted to', sent.join(), '1000')
   expect('note after posting', await page.evaluate(() => document.getElementById('cm-replying').classList.contains('hidden')), true)
 })
+test('Enter in the login window goes on to the password, then logs in', {}, async page => {
+  let tries = 0
+  await page.route(/\/login\/cellphone/, r => { tries++; return r.fulfill({ json: { code: 502, message: '测试' }, headers: CORS }) })
+  await page.evaluate(() => { document.getElementById('qr-modal').classList.remove('hidden'); document.getElementById('tab-phone').click() })
+  await page.locator('#phone-input').fill('100')
+  await page.locator('#phone-input').press('Enter')
+  expect('focus', await page.evaluate(() => document.activeElement.id), 'password-input')
+  await page.locator('#password-input').fill('test')
+  await page.locator('#password-input').press('Enter')
+  await page.waitForFunction(() => document.getElementById('phone-status').textContent === '测试')
+  expect('logins sent', tries, 1)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {

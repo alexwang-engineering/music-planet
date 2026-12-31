@@ -13983,6 +13983,14 @@ document.getElementById('tab-phone').addEventListener('click', () => switchLogin
 document.getElementById('qr-close').addEventListener('click', closeLoginModal);
 
 // ── Phone / password login ──────────────────────────────────────────
+// Enter goes on to the password, then logs in.
+document.getElementById('phone-section').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.repeat || !e.target.matches('input')) return;
+  e.preventDefault();
+  const password = document.getElementById('password-input');
+  if (e.target !== password && !password.value) password.focus();
+  else document.getElementById('phone-submit').click();
+});
 document.getElementById('phone-submit').addEventListener('click', async () => {
   const phone    = document.getElementById('phone-input').value.trim();
   const password = document.getElementById('password-input').value;
