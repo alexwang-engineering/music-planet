@@ -8903,7 +8903,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       // Stop cascading if we've skipped several unplayable songs in a row.
       if (_skipCount >= 4) { showToast('连续多首无法播放，已停止'); if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); }); return; }
       showToast(`"${song.name}" 无版权/需VIP，已跳过`);
-      const next = indexAfterSkip(opts.back);
+      const next = await pastSkipped(opts.back);
+      if (!current()) return;
       if (next !== -1) playIndex(next, _skipCount + 1, onward());
       else if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); });
       return;
@@ -8990,7 +8991,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       return;
     }
     // Otherwise move on, as a mid-song error does.
-    const next = _skipCount < 4 ? indexAfterSkip(opts.back) : -1;
+    const next = _skipCount < 4 ? await pastSkipped(opts.back) : -1;
+    if (!current()) return;
     if (next !== -1) {
       showToast('这首歌没能加载出来，跳到下一首');
       setTimeout(() => { if (current()) playIndex(next, _skipCount + 1, onward()); }, 800);
@@ -9527,6 +9529,14 @@ function indexAfterSkip(back = false) {
   let i = back ? getPrevIndex() : getNextIndex();
   if (i === -1 && state.repeat === 1) i = 0;
   return i === state.currentIndex ? -1 : i;
+}
+
+// The same, for 私人 FM at the end of what it has: more songs come first.
+async function pastSkipped(back) {
+  const i = indexAfterSkip(back);
+  if (i !== -1 || !fm.on || back) return i;
+  await fmTopUp();
+  return indexAfterSkip();
 }
 
 // The song that will play next, without moving there: buffered ahead of time.

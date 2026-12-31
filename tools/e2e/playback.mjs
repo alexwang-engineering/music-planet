@@ -468,6 +468,28 @@ test('A playlist change without a network says it is the network', {}, async pag
   await press(page, '#ctx-menu form [type=submit]')
   await page.waitForFunction(() => /连不上网络/.test(document.getElementById('ctx-menu').textContent))
 })
+test('私人 FM goes on past a locked song at the end of what it has', { locked: [1102, 1105, 1108, 1111, 1114] }, async page => {
+  let n = 0, wait = 0
+  await page.route(/\/personal_fm/, async r => {
+    const from = 1100 + 3 * n++
+    await new Promise(ok => setTimeout(ok, wait))
+    await r.fulfill({ json: { code: 200, data: [0, 1, 2].map(i => ({ id: from + i, name: `FM${from + i}`, artists: [{ name: '某人' }], album: { picUrl: '' }, duration: 42000 })) }, headers: CORS })
+  })
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await press(page, '#tab-discover')
+  await page.waitForSelector('.fm-card .fm-play', { state: 'attached' })
+  await page.waitForFunction(() => /先听/.test(document.querySelector('.fm-card .fm-sub').textContent))
+  wait = 2500
+  await press(page, '.fm-card .fm-play')
+  await sounding(page)
+  await page.waitForFunction(() => /^FM/.test(document.getElementById('bar-title').textContent)); await loaded(page)
+  const first = Number((await title(page)).slice(2))
+  await press(page, '#btn-next')
+  await showsSong(page, `FM${first + 1}`); await loaded(page)
+  await press(page, '#btn-next')   // locked, and the last one there is so far
+  await page.waitForFunction(id => { const m = /^FM(\d+)/.exec(document.getElementById('bar-title').textContent); return m && Number(m[1]) > id }, first + 2)
+  await sounding(page)
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
