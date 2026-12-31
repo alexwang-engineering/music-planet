@@ -6404,7 +6404,7 @@ function friendlyNetError(e) {
   if (/Failed to fetch|NetworkError|ECONN|ENOTFOUND/i.test(m)) return '连不上网络';
   if (/^HTTP 50[234]/.test(m)) return '现在连不上网易云音乐';
   if (/^HTTP 5/.test(m)) return '网易云音乐那边暂时出错了';
-  return '没能加载出来';
+  return e?.reason ? `没能加载出来（${e.reason}）` : '没能加载出来';   // NetEase's own reason, when it gave one
 }
 // NetEase's own answer to a refused change; without a network, the reason to show in its place.
 function refusal(e) { return e.body || (isUnreachable(e) ? { message: friendlyNetError(e) } : undefined); }

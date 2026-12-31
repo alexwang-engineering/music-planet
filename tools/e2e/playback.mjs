@@ -574,6 +574,11 @@ test('An output that cannot be used is not left as the chosen one', { paused: fa
   expect('chosen', await page.evaluate(() => document.querySelector('#output-block button[aria-pressed="true"]').dataset.out), '')
   expect('kept', await page.evaluate(() => localStorage.getItem('mp_output')), null)
 })
+test('A list NetEase refuses says why', {}, async page => {
+  await page.route(/\/playlist\/track\/all/, r => r.fulfill({ status: 400, json: { code: 400, message: '歌单已被删除' }, headers: CORS }))
+  await openPlaylist(page, '深夜开车', 0)
+  await page.waitForFunction(() => /歌单已被删除/.test(document.getElementById('pl-status')?.textContent))
+})
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
 export async function playbackSteps(env, step, only = '') {
