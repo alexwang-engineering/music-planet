@@ -11,18 +11,21 @@
 //   npm ci --prefix tools/a11y && (cd tools/a11y && npx playwright install chromium)
 //   node tools/e2e/journeys.mjs
 //
+// `journeys.mjs everyday` or `journeys.mjs playback [part of a name]` runs one part.
 // CHROME_PATH=/path/to/chrome uses an installed browser instead.
 import { createRequire } from 'node:module'
+import { playbackSteps } from './playback.mjs'
 import { startStub } from './stub-api.mjs'
 
 const require = createRequire(new URL('../a11y/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const stub = await startStub()
-const browser = await chromium.launch({
+const launch = () => chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
   args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
 })
+const browser = await launch()
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
 page.setDefaultTimeout(15000)
 const problems = []
@@ -35,6 +38,7 @@ page.on('console', m => {
   problems.push(`console error: ${m.text()} ${m.location().url || ''}`.trim())
 })
 await page.addInitScript(() => {
+  if (location.protocol === 'about:') return   // the blank page before the playback steps has no storage
   localStorage.setItem('netease_cookie', 'MUSIC_U=stub')
   localStorage.setItem('mp_hint_v1', '1')
 })
@@ -78,6 +82,14 @@ async function slowSongs() {
     await r.fulfill({ response: res, json: body })
   })
   await page.route(/\.mp3\?slow=/, async r => { await new Promise(res => setTimeout(res, 700)); await r.continue() })
+}
+
+if (process.argv[2] === 'playback') {
+  await playbackSteps({ launch, stub, problems }, step, process.argv[3])
+  if (problems.length) console.log(problems.slice(0, 5).join('\n'))
+  await browser.close()
+  stub.close()
+  process.exit(failed || problems.length ? 1 : 0)
 }
 
 await page.goto(stub.appUrl)
@@ -243,8 +255,9 @@ await step('An album opens from the song menu with numbered tracks', async () =>
   await until(() => document.querySelector('.pl-title')?.textContent.includes('专辑') && document.querySelectorAll('#pl-rows .song-item .song-no').length > 0)
   const rows = await page.evaluate(() => [...document.querySelectorAll('#pl-rows .song-item')].map(r => ({ no: r.querySelector('.song-no')?.textContent, cover: !!r.querySelector('.song-thumb') })))
   if (rows.some((r, i) => r.no !== String(i + 1) || r.cover)) throw new Error(`album rows: ${JSON.stringify(rows.slice(0, 4))}`)
+  await press('#pl-back')   // to 每日推荐, where the album was opened, and from there to 为你推荐
+  await until(() => document.querySelectorAll('#discover-wrap #pl-rows .song-item').length === 30)
   await press('#pl-back')
-  await press('#tab-discover')
   await until(() => document.querySelector('#discover-wrap .fm-card, #discover-wrap .daily-row'))
 })
 
@@ -262,6 +275,9 @@ await step('私人 FM plays on, and 下一首 tops it up', async () => {
   }
   if (seen.size < 5) throw new Error(`FM played ${[...seen].join(' / ')}: expected 5 different songs`)
 })
+
+await page.goto('about:blank')   // its music and 3D would slow the pages that follow
+if (process.argv[2] !== 'everyday') await playbackSteps({ launch, stub, problems }, step)
 
 await step('No page or console errors', async () => {
   if (problems.length) throw new Error(problems.slice(0, 5).join(' / '))
