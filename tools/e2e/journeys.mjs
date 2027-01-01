@@ -255,8 +255,9 @@ await step('An album opens from the song menu with numbered tracks', async () =>
   await until(() => document.querySelector('.pl-title')?.textContent.includes('专辑') && document.querySelectorAll('#pl-rows .song-item .song-no').length > 0)
   const rows = await page.evaluate(() => [...document.querySelectorAll('#pl-rows .song-item')].map(r => ({ no: r.querySelector('.song-no')?.textContent, cover: !!r.querySelector('.song-thumb') })))
   if (rows.some((r, i) => r.no !== String(i + 1) || r.cover)) throw new Error(`album rows: ${JSON.stringify(rows.slice(0, 4))}`)
+  await press('#pl-back')   // to 每日推荐, where the album was opened, and from there to 为你推荐
+  await until(() => document.querySelectorAll('#discover-wrap #pl-rows .song-item').length === 30)
   await press('#pl-back')
-  await press('#tab-discover')
   await until(() => document.querySelector('#discover-wrap .fm-card, #discover-wrap .daily-row'))
 })
 

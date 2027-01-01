@@ -5613,6 +5613,9 @@ window.addEventListener('drop', e => {
   if (!e.dataTransfer?.files?.length) return;
   e.preventDefault();   // never let a dropped file navigate the window away
   anime.stage.classList.remove('dragging');
+  // A folder: the songs in it. (Its entries can only be asked for now, during the drop.)
+  const folders = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry?.()).filter(x => x?.isDirectory);
+  if (folders.length) { importFolders(folders, [...e.dataTransfer.files]); return; }
   // Songs (and their .lrc files) go to the queue; a picture or video goes to 动漫.
   if ([...e.dataTransfer.files].some(isAudioFile)) { importLocalFiles(e.dataTransfer.files); return; }
   const f = [...e.dataTransfer.files].find(isSupportedMedia);
@@ -5660,6 +5663,25 @@ async function readLocalFile({ file, lrc }) {
   localFiles.set(song.id, { url, song, lyric: timedLyric(lrcText, tags.lyric) });
   return song;
 }
+const FOLDER_SONGS = 200;   // from one drop: every file is opened for its tags
+// The files of a dropped folder in name order (2 before 10), then those of the folders in it.
+async function folderFiles(dir) {
+  const reader = dir.createReader(), entries = [];
+  // readEntries hands out at most 100 at a time, and an empty list at the end.
+  for (let part; (part = await new Promise((ok, no) => reader.readEntries(ok, no))).length;) entries.push(...part);
+  entries.sort((a, b) => a.name.localeCompare(b.name, 'zh', { numeric: true }));
+  const files = await Promise.all(entries.filter(x => x.isFile).map(x => new Promise(ok => x.file(ok, () => ok(null)))));
+  for (const d of entries.filter(x => x.isDirectory)) files.push(...await folderFiles(d));
+  return files.filter(Boolean);
+}
+async function importFolders(folders, loose) {
+  showToast('正在读取文件夹…');
+  const files = loose.filter(isAudioFile);
+  for (const d of folders) files.push(...await folderFiles(d).catch(() => []));
+  const songs = files.filter(isAudioFile), kept = new Set(songs.slice(0, FOLDER_SONGS));
+  await importLocalFiles(files.filter(f => kept.has(f) || !isAudioFile(f)));
+  if (songs.length > FOLDER_SONGS) showToast(`文件夹里有 ${songs.length} 首歌，先放进了前 ${FOLDER_SONGS} 首`);
+}
 async function importLocalFiles(fileList) {
   const pairs = pairLyrics([...fileList]);
   if (!pairs.length) { showToast('没有找到可以播放的歌曲文件'); return; }
@@ -5669,6 +5691,7 @@ async function importLocalFiles(fileList) {
   setFm(false);
   const at = state.currentIndex >= 0 ? state.currentIndex + 1 : 0;
   state.playlist.splice(at, 0, ...songs);
+  if (shuffling()) for (const s of songs.slice(1).reverse()) shuffleOrder.playNext(s.id);   // in this order in 随机播放 too
   playIndex(at);
   if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
   showToast(songs.length === 1 ? `正在播放本地歌曲：${songs[0].name}` : `已放进队列 ${songs.length} 首本地歌曲`);
@@ -6403,8 +6426,10 @@ function friendlyNetError(e) {
   if (/Failed to fetch|NetworkError|ECONN|ENOTFOUND/i.test(m)) return '连不上网络';
   if (/^HTTP 50[234]/.test(m)) return '现在连不上网易云音乐';
   if (/^HTTP 5/.test(m)) return '网易云音乐那边暂时出错了';
-  return '没能加载出来';
+  return e?.reason ? `没能加载出来（${e.reason}）` : '没能加载出来';   // NetEase's own reason, when it gave one
 }
+// NetEase's own answer to a refused change; without a network, the reason to show in its place.
+function refusal(e) { return e.body || (isUnreachable(e) ? { message: friendlyNetError(e) } : undefined); }
 async function api(path, { timeout = 8000 } = {}) {
   if (DEMO) return demoApi(path, new URL('demo/', location.href).href);
   const sep = path.includes('?') ? '&' : '?';
@@ -6435,12 +6460,14 @@ async function searchSongs(q, offset = 0) {
   // result list without thumbnails. It stays as the fallback.
   const kw = encodeURIComponent(q);
   const page = `keywords=${kw}&limit=${SEARCH_PAGE}&offset=${offset}&type=1`;
+  let answered = false;   // it did answer, with no songs
   try {
     const data = await api(`/cloudsearch?${page}`);
     const songs = data.result?.songs;
     if (songs?.length) return { songs, total: data.result.songCount ?? 0 };
+    answered = data.code === 200;
   } catch (_) { /* fall back */ }
-  const data = await api(`/search?${page}`);
+  const data = await api(`/search?${page}`).catch(e => { if (answered) return { code: 200 }; throw e; });
   // A refusal sent with HTTP 200 (code 405, -460…) is a failure, not "no results".
   if (data?.code != null && data.code !== 200) throw Object.assign(new Error(`code ${data.code}`), { body: data, reason: data.message || data.msg || '' });
   return { songs: data.result?.songs || [], total: data.result?.songCount ?? 0 };
@@ -7140,11 +7167,12 @@ function enqueueNext(song) {
     playIndex(0);
     return;
   }
+  const before = { list: [...state.playlist], current: state.currentIndex };
   state.playlist.splice(state.currentIndex + 1, 0, song);
   if (shuffling()) shuffleOrder.playNext(song.id);   // comes next in 随机播放 too
   saveResume();
   if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
-  showToast(`已设为下一首：${song.name || ''}`);
+  offerQueueUndo(`已设为下一首：${song.name || ''}`, before);
 }
 
 // Append a song to the end of the queue (or start playing if empty).
@@ -7156,10 +7184,11 @@ function enqueueEnd(song) {
     playIndex(0);
     return;
   }
+  const before = { list: [...state.playlist], current: state.currentIndex };
   state.playlist.push(song);
   saveResume();
   if (!document.getElementById('queue-panel').classList.contains('hidden')) renderQueue();
-  showToast(`已加入队列：${song.name || ''}`);
+  offerQueueUndo(`已加入队列：${song.name || ''}`, before);
 }
 
 // A song list is one stop for Tab: once a song has focus, Tab leaves the list (instead of
@@ -7423,7 +7452,7 @@ async function collectSongsTo(songs, pid) {
   for (const batch of batches) {
     let body;
     try { body = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
-    catch (e) { body = e.body; }
+    catch (e) { body = refusal(e); }
     const r = collectResult(body, name);
     if (r.ok) { added += batch.length; batch.forEach(id => went.add(String(id))); } else refused = r.message;
   }
@@ -7445,7 +7474,7 @@ async function bulkRemove(songs) {
   for (const batch of batches) {
     let body;
     try { body = await api(`/playlist/tracks?op=del&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
-    catch (e) { body = e.body; }
+    catch (e) { body = refusal(e); }
     const r = removeResult(body, name);
     if (r.ok) batch.forEach(id => gone.add(String(id))); else failed = r.message;
   }
@@ -7468,7 +7497,7 @@ async function bulkRemove(songs) {
     for (const batch of again.slice().reverse()) {
       let body;
       try { body = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
-      catch (e) { body = e.body; }
+      catch (e) { body = refusal(e); }
       if (collectResult(body, name).ok) ok += batch.length;
     }
     if (!ok) { showToast(`没能放回「${name}」`); return; }
@@ -7578,7 +7607,7 @@ async function removeFromPlaylist(song, pid, { undo = true } = {}) {
   const at = plView.all.findIndex(s => String(s.id) === String(song.id));
   let body;
   try { body = await api(`/playlist/tracks?op=del&pid=${pid}&tracks=${song.id}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   const result = removeResult(body, name);
   if (!result.ok) { showToast(result.message); return; }
   if (pl) { pl.trackCount = Math.max(0, (pl.trackCount || 1) - 1); pl.trackUpdateTime = Date.now(); }
@@ -7595,7 +7624,7 @@ async function removeFromPlaylist(song, pid, { undo = true } = {}) {
   showToastAction(result.message, '撤销', async () => {
     let back;
     try { back = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${song.id}&timestamp=${Date.now()}`); }
-    catch (e) { back = e.body; }
+    catch (e) { back = refusal(e); }
     const r = collectResult(back, name);
     if (!r.ok) { showToast(r.message); return; }
     if (pl) { pl.trackCount = (pl.trackCount || 0) + 1; pl.trackUpdateTime = Date.now(); }
@@ -7622,7 +7651,7 @@ async function dailyDislike(song) {
   const shownAt = plView.shown.findIndex(s => String(s.id) === String(song.id));
   const fresh = r.song && !plView.all.some(s => String(s.id) === String(r.song.id)) ? slimSong(r.song) : null;
   plView.all.splice(at, 1, ...(fresh ? [fresh] : []));
-  playlistStore.set('daily', `daily:${userUid}:${dayStamp()}`, plView.all);
+  playlistStore.set('daily', `daily:${userUid}:${musicDay()}`, plView.all);
   renderPlaylistRows();
   if (keyboard && shownAt >= 0 && plView.shown.length) document.querySelector(`#pl-rows .song-item[data-idx="${Math.min(shownAt, plView.shown.length - 1)}"]`)?.focus();
   showToast(fresh ? `不再推荐「${song.name}」，换成了「${fresh.name}」` : `不再推荐「${song.name}」`);
@@ -7742,11 +7771,15 @@ function showSortMenu(button, { fromKeyboard = false } = {}) {
   placeContextMenu(r.right - menu.offsetWidth, r.bottom + 6);
   if (fromKeyboard) (ctxItems().find(b => b.getAttribute('aria-checked') === 'true') || ctxItems()[0])?.focus();
 }
+// 排序 is remembered for each list: { list id: order }.
+const listSorts = readSaved('mp_sorts', {}, isRecord);
 function setPlaylistSort(id) {
   const o = SORTS.find(x => x.id === id);
   const btn = document.getElementById('pl-sort');
   if (!o || !btn) return;
   plView.sort = o.id;
+  if (o.id === 'default') delete listSorts[plView.id]; else listSorts[plView.id] = o.id;
+  keepSaved('mp_sorts', JSON.stringify(listSorts));
   btn.querySelector('span').textContent = o.label;
   btn.setAttribute('aria-label', `${o.label}，排序方式`);   // name starts with what it shows
   renderPlaylistRows();
@@ -7808,7 +7841,7 @@ function showRenamePlaylistForm(playlist) {
     busy(true, '正在保存…');
     let body;
     try { body = await api(`/playlist/name/update?id=${playlist.id}&name=${encodeURIComponent(checked.name)}&timestamp=${Date.now()}`); }
-    catch (err) { body = err.body; }
+    catch (err) { body = refusal(err); }
     const r = playlistOpResult(body, { done: `已改名为「${checked.name}」`, failed: '没能重命名' });
     if (!r.ok) { busy(false, '保存'); msg.textContent = r.message; input.focus(); return; }
     const entry = userPlaylists.find(p => String(p.id) === String(playlist.id));
@@ -7844,7 +7877,7 @@ function showDescPlaylistForm(playlist) {
     busy(true, '正在保存…');
     let body;
     try { body = await api(`/playlist/desc/update?id=${playlist.id}&desc=${encodeURIComponent(desc)}&timestamp=${Date.now()}`); }
-    catch (err) { body = err.body; }
+    catch (err) { body = refusal(err); }
     const r = playlistOpResult(body, { done: desc ? '简介已保存' : '简介已清空', failed: '没能保存简介' });
     if (!r.ok) { busy(false, '保存'); msg.textContent = r.message; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
     if (entry) entry.description = desc;
@@ -7867,7 +7900,7 @@ function showDeletePlaylistForm(playlist) {
     busy(true, '正在删除…');
     let body;
     try { body = await api(`/playlist/delete?id=${playlist.id}&timestamp=${Date.now()}`); }
-    catch (err) { body = err.body; }
+    catch (err) { body = refusal(err); }
     const r = playlistOpResult(body, { done: `已删除歌单「${playlist.name}」`, failed: '没能删除歌单' });
     if (!r.ok) { busy(false, '删除'); msg.textContent = r.message; submit.focus(); return; }
     userPlaylists = userPlaylists.filter(p => String(p.id) !== String(playlist.id));
@@ -7947,10 +7980,22 @@ async function playlistRowAction(act, pl) {
 async function unfollowPlaylist(pl) {
   let body;
   try { body = await api(`/playlist/subscribe?t=2&id=${pl.id}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   const result = subscribeResult(body, false, pl.name);
-  showToast(result.message);
-  if (!result.ok) return;
+  if (!result.ok) { showToast(result.message); return; }
+  const at = userPlaylists.findIndex(p => String(p.id) === String(pl.id)), entry = userPlaylists[at] || pl;
+  showToastAction(result.message, '撤销', async () => {
+    let again;
+    try { again = await api(`/playlist/subscribe?t=1&id=${pl.id}&timestamp=${Date.now()}`); }
+    catch (e) { again = e.body; }
+    const r = subscribeResult(again, true, pl.name);
+    showToast(r.message);
+    if (!r.ok) return;
+    const rest = userPlaylists.filter(p => String(p.id) !== String(pl.id));
+    userPlaylists = at < 0 ? [...rest, entry] : [...rest.slice(0, at), entry, ...rest.slice(at)];
+    saveUserPlaylists();
+    if (plView.id == null || plView.host !== 'mylist') renderPlaylistList();
+  });
   userPlaylists = withSubscription(userPlaylists, pl, false);
   saveUserPlaylists();
   if (lastPlaylist() && String(lastPlaylist().id) === String(pl.id)) localStorage.removeItem('mp_pl_last');
@@ -8007,7 +8052,7 @@ function showNewPlaylistForm(opts = {}) {
     let body;
     const privacy = form.elements.private.checked ? '&privacy=10' : '';
     try { body = await api(`/playlist/create?name=${encodeURIComponent(checked.name)}${privacy}&timestamp=${Date.now()}`); }
-    catch (err) { body = err.body; }
+    catch (err) { body = refusal(err); }
     const result = createdPlaylist(body, { name: checked.name, uid: userUid });
     if (!result.ok) {
       submit.removeAttribute('aria-busy'); submit.textContent = submitLabel;
@@ -8038,7 +8083,7 @@ async function collectToPlaylist(song, pid) {
   const name = pl?.name || '歌单';
   let body;
   try { body = await api(`/playlist/tracks?op=add&pid=${pid}&tracks=${song.id}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   const result = collectResult(body, name);
   showToast(result.message);
   if (result.ok && pl) {
@@ -8061,7 +8106,7 @@ async function saveQueueTo(pl, songs) {
     if (batches.length > 1) showToast(`正在存入「${pl.name}」… ${added} / ${ids.length}`);
     let body;
     try { body = await api(`/playlist/tracks?op=add&pid=${pl.id}&tracks=${batch.join(',')}&timestamp=${Date.now()}`, { timeout: 20000 }); }
-    catch (e) { body = e.body; }
+    catch (e) { body = refusal(e); }
     if (collectResult(body, pl.name).ok) added += batch.length; else failed++;
   }
   if (added && !failed && ids.length > 1 && ids.length <= 1000) {
@@ -8136,24 +8181,24 @@ function showPageIntro({ facts = '', desc = '', artists = [], onArtist = null })
   head.querySelector('.pl-top')?.after(intro);
 }
 // 相似的歌: NetEase's songs like this one, opened like a playlist (play all starts a radio-like run).
-function openSimilar(song) {
+function openSimilar(song, { back } = {}) {
   const name = song.name || '这首歌';
   const pic = song.al?.picUrl || song.album?.picUrl || '';
   showTab('search');
   // Playlists that have this song (asked for alongside; a slow or failed answer leaves the row out).
   const pls = api(`/simi/playlist?id=${song.id}`).then(d => shapePlaylists(d?.playlists, 6)).catch(() => []);
   const page = loadPlaylistTracks('similar-' + song.id, `和「${name}」相似的歌`, {
-    host: 'search', store: false, info: { coverImgUrl: pic, trackCount: 50 },
+    host: 'search', store: false, info: { coverImgUrl: pic, trackCount: 50 }, back,
     empty: 'NetEase 还没有给这首歌找到相似的歌。',
     load: async () => ((await api(`/simi/song?id=${song.id}&limit=50`, { timeout: 15000 })).songs || []).map(normaliseSong).filter(Boolean).map(slimSong),
   });
   const id = 'similar-' + song.id, token = plView.token;
-  pls.then(list => { if (plView.id === id && plView.token === token) showSimilarPlaylists(song, list); });
+  pls.then(list => { if (plView.id === id && plView.token === token) showSimilarPlaylists(song, list, back); });
   return page;
 }
 // 收录这首歌的歌单: a row of small cards under the similar-songs header. Each opens the
 // playlist, whose back button returns here.
-function showSimilarPlaylists(song, list) {
+function showSimilarPlaylists(song, list, back) {
   const head = document.getElementById('pl-head');
   if (!head || !list.length || head.querySelector('.pl-simi')) return;
   const box = document.createElement('div');
@@ -8168,7 +8213,7 @@ function showSimilarPlaylists(song, list) {
     const b = e.target.closest('.pl-simi-card');
     if (!b) return;
     const pl = list[Number(b.dataset.i)];
-    loadPlaylistTracks(pl.id, pl.name, { host: 'search', store: false, info: { coverImgUrl: pl.picUrl, trackCount: pl.trackCount }, back: () => openSimilar(song) });
+    loadPlaylistTracks(pl.id, pl.name, { host: 'search', store: false, info: { coverImgUrl: pl.picUrl, trackCount: pl.trackCount }, back: () => openSimilar(song, { back }) });
   });
   head.querySelector('.pl-actions').before(box);
 }
@@ -8192,17 +8237,20 @@ function openArtist(id, name, pic = '', { tab = 'songs', back } = {}) {
   }).catch(() => {});
   return loadPlaylistTracks('artist-' + id, name, {
     host: 'search', store: false, info: { coverImgUrl: pic || '', trackCount: 50 }, back,
-    artist: { id, name, pic, albums, tab },
+    artist: { id, name, pic, albums, tab, back },
     load: async () => slimSongs((await api(`/artist/top/song?id=${id}`)).songs),
   });
 }
 // 歌手 page: 热门 (NetEase's top 50), 全部 (every song, newest first), the artist's
 // albums or 相似歌手, switched by tabs under the title.
+// Opens the artist's page again, for a page opened from it: same tab, and its own 返回 as it was.
+const backToArtist = (a, tab) => () => openArtist(a.id, a.name, a.pic, { tab, back: a.back });
 function setupArtistTabs(head, rows, a) {
   const tabs = [...head.querySelectorAll('.pl-seg [role=tab]')];
   const select = (which, focus) => {
     const list = which === 'songs' || which === 'all';
     plView.mode = list ? 'songs' : which;
+    a.tab = which;   // opened again (返回), the page starts here
     tabs.forEach(t => { const on = t.dataset.seg === which; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
     head.classList.toggle('albums-mode', !list);   // no 播放全部 / filter over a grid
     rows.setAttribute('aria-labelledby', 'pl-seg-' + which);
@@ -8321,7 +8369,7 @@ function renderSimilarArtists(rows, a) {
       tile.innerHTML = `
         <div class="rec-cover">${ar.pic ? `<img src="${escHtml(ar.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
         <div class="rec-name">${escHtml(ar.name)}</div>`;
-      const open = () => openArtist(ar.id, ar.name, ar.pic);
+      const open = () => openArtist(ar.id, ar.name, ar.pic, { back: backToArtist(a, 'simi') });
       tile.addEventListener('click', open);
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
       grid.appendChild(tile);
@@ -8363,7 +8411,7 @@ function renderArtistAlbums(rows, a) {
       tile.innerHTML = `
         <div class="rec-cover">${al.pic ? `<img src="${escHtml(al.pic)}?param=200y200" alt="" loading="lazy">` : PL_ICON.note}</div>
         <div class="rec-name">${escHtml(al.name)}</div>${meta ? `<div class="album-meta">${escHtml(meta)}</div>` : ''}`;
-      const open = () => openAlbum(al.id, al.name, { al: { picUrl: al.pic, size: al.size } }, { back: () => openArtist(a.id, a.name, a.pic, { tab: 'albums' }) });
+      const open = () => openAlbum(al.id, al.name, { al: { picUrl: al.pic, size: al.size } }, { back: backToArtist(a, 'albums') });
       tile.addEventListener('click', open);
       tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
       grid.appendChild(tile);
@@ -8378,7 +8426,7 @@ function renderArtistAlbums(rows, a) {
     note.textContent = `专辑没能加载出来（${friendlyNetError(e)}）。`;
     const retry = document.createElement('button');
     retry.type = 'button'; retry.className = 'retry-btn'; retry.textContent = '再试一次';
-    retry.addEventListener('click', () => openArtist(a.id, a.name, a.pic, { tab: 'albums' }));
+    retry.addEventListener('click', backToArtist(a, 'albums'));
     note.appendChild(retry);
     rows.appendChild(note);
   });
@@ -8545,9 +8593,10 @@ document.getElementById('ctx-menu').addEventListener('click', (e) => {
   else if (item.act === 'like') toggleLikeFor(song);
   else if (item.act === 'collect-to') collectToPlaylist(song, item.id);
   else if (item.act === 'remove') removeFromPlaylist(song, item.id);
-  else if (item.act === 'similar') openSimilar(song);
-  else if (item.act === 'album') openAlbum(item.id, item.label.replace(/^专辑：/, ''), song);
-  else if (item.act === 'artist') openArtist(item.id, item.name);
+  else if (item.act === 'similar') openSimilar(song, { back: backToPage(song) });
+  else if (item.act === 'album') openAlbum(item.id, item.label.replace(/^专辑：/, ''), song, { back: backToPage(song) });
+  else if (item.act === 'artist') openArtist(item.id, item.name, '', { back: backToPage(song) });
+  else if (item.act === 'artist-search') searchFor(item.name);
   else if (item.act === 'copylink') copySongLink(song);
   else if (item.act === 'info') openSongInfo(song, keyboard);
   else if (item.act === 'forget') forgetHistory(song);
@@ -8881,7 +8930,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       // Stop cascading if we've skipped several unplayable songs in a row.
       if (_skipCount >= 4) { showToast('连续多首无法播放，已停止'); if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); }); return; }
       showToast(`"${song.name}" 无版权/需VIP，已跳过`);
-      const next = indexAfterSkip(opts.back);
+      const next = await pastSkipped(opts.back);
+      if (!current()) return;
       if (next !== -1) playIndex(next, _skipCount + 1, onward());
       else if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); });
       return;
@@ -8968,7 +9018,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
       return;
     }
     // Otherwise move on, as a mid-song error does.
-    const next = _skipCount < 4 ? indexAfterSkip(opts.back) : -1;
+    const next = _skipCount < 4 ? await pastSkipped(opts.back) : -1;
+    if (!current()) return;
     if (next !== -1) {
       showToast('这首歌没能加载出来，跳到下一首');
       setTimeout(() => { if (current()) playIndex(next, _skipCount + 1, onward()); }, 800);
@@ -9461,6 +9512,7 @@ document.getElementById('btn-play-pause').addEventListener('click', () => {
 });
 
 document.getElementById('btn-prev').addEventListener('click', () => {
+  if (nothingQueued()) { startFromView(); return; }
   // Past 3 s, 上一首 restarts the song. While the next one is still loading, the
   // song 3 s in is the one on its way out: 上一首 then goes back to it instead
   // (下一首 then 上一首 is an undo), rather than rewinding a song that is ending.
@@ -9504,6 +9556,14 @@ function indexAfterSkip(back = false) {
   let i = back ? getPrevIndex() : getNextIndex();
   if (i === -1 && state.repeat === 1) i = 0;
   return i === state.currentIndex ? -1 : i;
+}
+
+// The same, for 私人 FM at the end of what it has: more songs come first.
+async function pastSkipped(back) {
+  const i = indexAfterSkip(back);
+  if (i !== -1 || !fm.on || back) return i;
+  await fmTopUp();
+  return indexAfterSkip();
 }
 
 // The song that will play next, without moving there: buffered ahead of time.
@@ -10049,7 +10109,7 @@ function applyQuality(id, { silent = false } = {}) {
   if (!changed) return;
   // Links fetched at the old level (the next song is fetched ahead) are asked for again.
   songUrlCache.clear();
-  const next = state.playlist[state.currentIndex + 1];
+  const next = peekNextSong();
   if (next) prefetchSong(next);
   if (!silent) showToast(`音质：${q.label} · 从下一首开始`);
 }
@@ -10129,18 +10189,22 @@ async function refreshOutputs({ announce = false } = {}) {
 }
 (function buildOutputPanel() {
   const list = document.querySelector('#output-block .output-options');
-  list.addEventListener('click', async (e) => {
-    const b = e.target.closest('button[data-out]');
-    if (!b) return;
-    const id = b.dataset.out, name = b.textContent;
+  const choose = (id, name) => {
     outputDevice.saved = id; outputDevice.savedName = id ? name : '';
     try {
       if (id) { keepSaved('mp_output', id); keepSaved('mp_output_name', name); }
       else { localStorage.removeItem('mp_output'); localStorage.removeItem('mp_output_name'); }
     } catch (_) { /* storage blocked: the choice still holds for now */ }
     renderOutputs();
+  };
+  list.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-out]');
+    if (!b) return;
+    const id = b.dataset.out, name = b.textContent;
+    const before = [outputDevice.saved, outputDevice.savedName];
+    choose(id, name);
     if (await applySink(sinkFor(outputDevice.devices, id))) showToast(id ? `输出：${name}` : '输出：跟随系统');
-    else showToast('没能切换到这个设备');
+    else { choose(...before); showToast('没能切换到这个设备'); }   // the music is still where it was
   });
   navigator.mediaDevices?.addEventListener?.('devicechange', () => refreshOutputs({ announce: true }));
   // Names can change (a device renamed, the system default moved): read them again on open.
@@ -10164,8 +10228,9 @@ function saveResume() {
   if (!kept.length) return;
   const queue = kept.map(s => ({
     id: s.id, name: s.name,
-    ar: (s.artists || s.ar || []).map(a => ({ name: a.name })),
-    al: { picUrl: s.al?.picUrl || s.album?.picUrl || '' },
+    // With their ids: 专辑, 歌手 and the like still open from the song after a restart.
+    ar: (s.artists || s.ar || []).map(a => ({ id: a.id, name: a.name })),
+    al: { id: (s.al || s.album)?.id, name: (s.al || s.album)?.name, picUrl: s.al?.picUrl || s.album?.picUrl || '' },
     dt: s.dt || 0, fee: s.fee || 0,
     ...(s.dj ? { dj: 1 } : {}),   // a podcast episode keeps its own speed after a restart
   }));
@@ -10230,7 +10295,8 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
     const rIdx = Math.min(Math.max(resume.idx ?? 0, 0), rQueue.length - 1);
     const t = resume.time || 0;
     // Paused when the app was closed: reopen paused, as NetEase's own app does.
-    setTimeout(() => playIndex(rIdx, 0, { startAt: t > 3 ? t : 0, paused: !!resume.paused }), 800);
+    // Unless something was chosen in the meantime: that stays.
+    setTimeout(() => { if (!_playToken) playIndex(rIdx, 0, { startAt: t > 3 ? t : 0, paused: !!resume.paused }); }, 800);
   }
 })();
 
@@ -10417,7 +10483,9 @@ window.addEventListener('keydown', (e) => {
     savePrefs();
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();
-    state.volume = Math.max(0, Math.round((state.volume - 0.05) * 20) / 20);
+    const next = Math.max(0, Math.round((state.volume - 0.05) * 20) / 20);
+    if (next === 0 && state.volume > 0) _preMuteVolume = state.volume;   // unmuting goes back here, not to 80%
+    state.volume = next;
     applyVolume();
     document.getElementById('volume-slider').value = state.volume * 100;
     showToast(`音量 ${Math.round(state.volume * 100)}%`);
@@ -10571,8 +10639,9 @@ function applyQueue({ list, current }, focusIdx) {
   if (!state.shuffle && nextSong) prefetchSong(nextSong);
   renderQueue();
   if (focusIdx != null) {
-    const rows = document.querySelectorAll('#queue-list .queue-item');
-    rows[Math.max(0, Math.min(rows.length - 1, focusIdx))]?.focus();
+    // By place in the queue: a find may be showing only some of the songs.
+    const rows = [...document.querySelectorAll('#queue-list .queue-item')];
+    (rows.find(r => Number(r.dataset.idx) >= focusIdx) || rows.at(-1))?.focus();
   }
 }
 function removeFromQueue(i, { refocus = false } = {}) {
@@ -10985,6 +11054,11 @@ document.getElementById('comments-list').addEventListener('click', (e) => {
   if (btn) toggleFloor(btn);
 });
 // 热门 (most liked) and 最新 (newest), 20 at a time with 加载更多.
+// Logged in or out: the box to write in, 回复 and your own hearts change with the account.
+function commentsForAccount() {
+  _comments.cache.clear(); _comments.shownFor = null;
+  if (_comments.open) renderComments();
+}
 async function renderComments() {
   const list = document.getElementById('comments-list');
   const title = document.getElementById('comments-title');
@@ -11226,6 +11300,7 @@ document.querySelector('.volume-wrap').addEventListener('wheel', (e) => {
   _wheelVolAcc -= steps * 50;
   const next = Math.max(0, Math.min(1, Math.round((state.volume + steps * 0.05) * 20) / 20));
   if (next === state.volume) return;
+  if (next === 0) _preMuteVolume = state.volume;
   state.volume = next;
   applyVolume();
   savePrefs();
@@ -11387,17 +11462,27 @@ document.querySelector('.bar-song-info')?.addEventListener('contextmenu', (e) =>
   el.classList.add('artist-link');
   el.setAttribute('role', 'button'); el.tabIndex = 0;
   el.title = '搜索这位歌手';
-  const go = () => {
-    const name = (currentSong()?.ar || currentSong()?.artists || [])[0]?.name;
-    if (!name) return;
-    const input = document.getElementById('search-input');
-    input.value = name;
-    clearTimeout(searchTimer);
-    performSearch(name);
+  // Several artists: a menu asks which one.
+  const go = (e) => {
+    const song = currentSong(), names = (song?.ar || song?.artists || []).map(a => a?.name).filter(Boolean);
+    if (names.length < 2) { if (names[0]) searchFor(names[0]); return; }
+    e.stopPropagation();   // the page-wide click that closes menus
+    hideContextMenu();
+    ctx.song = song; ctx.returnTo = el;
+    fillContextMenu(names.slice(0, 8).map(name => ({ act: 'artist-search', icon: 'artist', label: name, name })), '搜索哪位歌手');
+    document.getElementById('ctx-menu').classList.remove('hidden');
+    const r = el.getBoundingClientRect();
+    placeContextMenu(r.left, r.top - document.getElementById('ctx-menu').offsetHeight - 6);
+    if (e.type === 'keydown') ctxItems()[0]?.focus();
   };
   el.addEventListener('click', go);
-  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); go(); } });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); go(e); } });
 })();
+function searchFor(name) {
+  document.getElementById('search-input').value = name;
+  clearTimeout(searchTimer);
+  performSearch(name);
+}
 
 document.getElementById('search-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
@@ -11471,7 +11556,14 @@ const searchSuggest = (() => {
   const renderEmpty = () => {
     const nodes = [];
     if (recent.length) {
-      nodes.push(head('最近搜索', { label: '清除', onClick: () => { recent = []; save(); renderEmpty(); input.focus(); } }));
+      nodes.push(head('最近搜索', { label: '清除', onClick: () => {
+        const cleared = recent;
+        recent = []; save(); renderEmpty(); input.focus();
+        showToastAction('已清除最近搜索', '撤销', () => {
+          recent = [...new Set([...recent, ...cleared])]; save();
+          if (document.activeElement === input && !input.value.trim()) renderEmpty();
+        });
+      } }));
       recent.forEach((q, i) => nodes.push(item(q, i, { kind: 'recent' })));
     }
     if (hot?.length) {
@@ -11558,7 +11650,10 @@ let _lastSearch = null;   // { q, songs, extras: { artist, playlists } } — kep
 // results, or the home list (最近播放) when it was opened from there.
 function leaveSearchHost() {
   releaseSearchHost();
-  if (searchShowing() && _lastSearch) showSearchResults();
+  if (searchShowing() && _lastSearch) {
+    showSearchResults();
+    document.getElementById('playlist-wrap').scrollTop = _lastSearch.top || 0;   // where you were in them
+  }
   else renderHistory();
 }
 function releaseSearchHost() {
@@ -11893,8 +11988,19 @@ async function performSearch(q) {
     const { songs, total } = await searchSongs(q);
     // A slower answer to an earlier query must not replace the newer one's results.
     if (token !== _searchToken) return;
-    _lastSearch = { q, songs, total, extras: await extras };
+    // The songs do not wait for a slow answer about artists, playlists and the rest: those join them.
+    const soon = songs.length ? await Promise.race([extras, new Promise(ok => setTimeout(ok, 500))]) : await extras;
     if (token !== _searchToken) return;
+    const r = _lastSearch = { q, songs, total, extras: soon || {} };
+    if (!soon) extras.then(ex => {
+      r.extras = ex;
+      if (_lastSearch !== r || !wrap.querySelector(':scope > .results-for')) return;
+      const top = wrap.scrollTop, height = wrap.scrollHeight;
+      const focused = wrap.contains(document.activeElement) ? document.activeElement.closest('.song-item')?.dataset.songId : null;
+      showSearchResults();
+      if (top) wrap.scrollTop = top + wrap.scrollHeight - height;   // the rows being read stay where they are
+      if (focused != null) wrap.querySelector(`.song-item[data-song-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    });
     // A search that found nothing is not worth offering again under 最近搜索.
     const ex = _lastSearch.extras || {};
     if (songs.length || ex.artist || ['artists', 'playlists', 'lyrics', 'albums', 'podcasts'].some(k => ex[k]?.length)) searchSuggest.remember(q);
@@ -11979,7 +12085,7 @@ const plView = { id: null, name: '', all: [], shown: [], query: '', sort: 'defau
 // ===================================================================
 // PLAY HISTORY
 // ===================================================================
-const MAX_HISTORY = 20;
+const MAX_HISTORY = 50;
 let playHistory = DEMO ? [] : readSaved('mp_history', [], Array.isArray).filter(isRecord);
 
 function addToHistory(song) {
@@ -12255,6 +12361,7 @@ function markLoggedIn(uid) {
   btn.ariaLabel = '已登录，打开网易云账号菜单';
   btn.title = '网易云账号（点此可退出登录）';
   if (uid) userUid = uid;
+  commentsForAccount();
   // Show panel tabs and load playlists
   document.getElementById('panel-tabs').classList.remove('hidden');
   if (userUid) { loadUserPlaylists(userUid); syncLikes(userUid); loadFollows(userUid); if (remoteHistoryFor !== userUid) { remoteHistory = []; remoteHistoryFor = userUid; } remoteHistoryAt = 0; refreshRemoteHistory(); }
@@ -12637,7 +12744,7 @@ function openRadio(radio, { back, host = 'mylist' } = {}) {
     info: { coverImgUrl: radio.pic || '', trackCount: radio.count || 0 },
     meta: radio.count ? `${radio.count} 期` : '',
     empty: '这个播客还没有节目。',
-    load: async () => {
+    load: async (onPage) => {
       const songs = [];
       for (let offset = 0; offset < RADIO_MAX; offset += 100) {
         const body = await api(`/dj/program?rid=${radio.id}&limit=100&offset=${offset}&asc=false&timestamp=${Date.now()}`, { timeout: 15000 });
@@ -12645,6 +12752,7 @@ function openRadio(radio, { back, host = 'mylist' } = {}) {
         const page = programSongs(body, { name: radio.name, pic: radio.pic, host: radio.sub?.split(' · ')[0] });
         songs.push(...page);
         if (!body?.more || !page.length) break;
+        onPage(songs.slice());
       }
       return songs;
     },
@@ -12734,7 +12842,7 @@ async function saveOrder() {
   Object.assign(_order, { pl: null, songs: null, before: null });
   let body;
   try { body = await api(`/song/order/update?pid=${pl.id}&ids=[${songs.map(s => s.id).join(',')}]&timestamp=${Date.now()}`, { timeout: 20000 }); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   const result = orderResult(body);
   if (result.ok) {
     playlistStore.set(pl.id, playlistStamp(pl), songs);
@@ -12907,7 +13015,7 @@ async function toggleFollow(btn, entry) {
   btn.setAttribute('aria-busy', 'true');
   let body;
   try { body = await api(`/playlist/subscribe?t=${subscribe ? 1 : 2}&id=${entry.id}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   btn.removeAttribute('aria-busy');
   const result = subscribeResult(body, subscribe, entry.name);
   showToast(result.message);
@@ -12943,7 +13051,7 @@ async function toggleOtherFollow(btn, { kind, id }, name) {
   btn.setAttribute('aria-busy', 'true');
   let body;
   try { body = await api(`${followPath(kind, id, on)}&timestamp=${Date.now()}`); }
-  catch (e) { body = e.body; }
+  catch (e) { body = refusal(e); }
   btn.removeAttribute('aria-busy');
   const result = followResult(body, { kind, on, name });
   showToast(result.message);
@@ -12977,6 +13085,19 @@ function restorePageFocus(key, tries = 30) {
   };
   tick();
 }
+// 返回 for a page opened from a song's menu: the page on show now, at that song.
+// Nothing when no page is open there (返回 then goes to the list under it, as always).
+function backToPage(song) {
+  const { id, host, reopen, query } = plView;
+  if (id == null || !reopen || document.getElementById(TABS[host]).style.display === 'none') return undefined;
+  return async () => {
+    showTab(host);
+    const opening = reopen();
+    if (plView.id === id && query) { plView.query = document.getElementById('pl-filter').value = query; renderPlaylistRows(); }   // what was being looked for
+    await opening;
+    if (plView.id === id) document.querySelector(`#pl-rows .song-item[data-song-id="${CSS.escape(String(song.id))}"]`)?.scrollIntoView({ block: 'center' });
+  };
+}
 async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const host = opts.host || 'mylist';
   const opener = focusKey(document.activeElement);
@@ -12991,13 +13112,15 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   const back = document.getElementById('back-to-playlists');
   const pl = opts.info || userPlaylists.find(p => String(p.id) === String(playlistId));
   const stamp = opts.stamp || playlistStamp(pl);
-  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default', host, back: opts.back || null, empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart, numbered: !!opts.numbered });
+  const sort = SORTS.find(o => o.id === listSorts[playlistId]) || SORTS[0];
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: sort.id, host, back: opts.back || null, reopen: () => loadPlaylistTracks(playlistId, playlistName, opts), empty: opts.empty || '', mode: 'songs', metaPrefix: '', unit: opts.unit || '', chart: !!opts.chart, numbered: !!opts.numbered });
   if (host === 'mylist' && opts.store !== false) { try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {} }
   back.style.display = 'none';
+  if (_lastSearch && wrap.querySelector(':scope > .results-for')) _lastSearch.top = wrap.scrollTop;
   wrap.innerHTML = '';
   if (host === 'mylist') wrap.appendChild(back);
   const coverUrl = pl?.coverImgUrl || '';
-  const backLabel = host === 'search' && !searchShowing() ? '返回' : PL_BACK_LABEL[host];
+  const backLabel = opts.back || (host === 'search' && !searchShowing()) ? '返回' : PL_BACK_LABEL[host];
   // 收藏 / 已收藏: someone else's NetEase playlist, when signed in.
   const follow = !DEMO && sessionCookie && userUid != null ? subscriptionOf(userPlaylists, playlistId, userUid) : null;
   // 收藏 an album / 关注 an artist (pages 'album-N', 'artist-N').
@@ -13027,7 +13150,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
     <div class="pl-actions">
       <button type="button" id="pl-play" class="pl-primary">${PL_ICON.play}<span>播放全部</span></button>
       <button type="button" id="pl-shuffle" class="pl-ghost">${PL_ICON.shuffle}<span>随机播放</span></button>
-      <button type="button" id="pl-sort" class="pl-ghost pl-sort" aria-label="默认顺序，排序方式" aria-haspopup="menu" aria-expanded="false" title="排序方式"><span>默认顺序</span></button>
+      <button type="button" id="pl-sort" class="pl-ghost pl-sort" aria-label="${sort.label}，排序方式" aria-haspopup="menu" aria-expanded="false" title="排序方式"><span>${sort.label}</span></button>
     </div>
     <label class="pl-filter">${PL_ICON.search}<input type="text" id="pl-filter" placeholder="${opts.findLabel || '在这个歌单里找歌'}" aria-label="${opts.findLabel || '在这个歌单里找歌'}" autocomplete="off" spellcheck="false"></label>
     <div id="pl-status" class="pl-status hidden" role="status"></div>
@@ -13174,14 +13297,15 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   try {
     // NetEase hands out at most 1000 songs per call, so a long playlist comes in pages:
     // the first page shows at once and the rest fill in behind it.
-    const songs = opts.load ? await opts.load()
+    const onPage = (sofar) => {
+      if (plView.id !== playlistId) return;
+      if (!cached && !plView.all.length) { plView.all = sofar; renderPlaylistRows(); }
+      say(`已载入 ${sofar.length}${pl?.trackCount ? ' / ' + pl.trackCount : ''} ${plView.unit || '首'}，其余的马上就来…`);
+    };
+    const songs = opts.load ? await opts.load(onPage)
       : await fetchAllTracks(async (offset, limit) =>
           (d => slimSongs(withPrivileges(d.songs, d.privileges)))(await api(`/playlist/track/all?id=${playlistId}&limit=${limit}&offset=${offset}&timestamp=${Date.now()}`, { timeout: 30000 })),
-        { total: Number(pl?.trackCount) || 0, onPage: (sofar) => {
-          if (plView.id !== playlistId) return;
-          if (!cached && !plView.all.length) { plView.all = sofar; renderPlaylistRows(); }
-          say(`已载入 ${sofar.length}${pl?.trackCount ? ' / ' + pl.trackCount : ''} 首，其余的马上就来…`);
-        } });
+        { total: Number(pl?.trackCount) || 0, onPage });
     if (opts.store !== false) playlistStore.set(playlistId, stamp, songs);
     if (plView.id !== playlistId) return;                  // the listener has already moved on
     if (opts.artist) opts.artist.hot = songs;
@@ -13194,7 +13318,7 @@ async function loadPlaylistTracks(playlistId, playlistName, opts = {}) {
   } catch (e) {
     if (plView.id !== playlistId) return;
     if (cached) say(`${friendlyNetError(e)}，先显示上次保存的内容。`, true);
-    else if (plView.all.length) say(`${friendlyNetError(e)}，只载入了前 ${plView.all.length} 首。`, true);   // a long playlist, part-way
+    else if (plView.all.length) say(`${friendlyNetError(e)}，只载入了前 ${plView.all.length} ${plView.unit || '首'}。`, true);   // a long playlist, part-way
     else if (opts.artist?.view === 'all') return;   // 热门 failed, but 全部 is showing
     else { if (plView.mode === 'songs') rows.innerHTML = ''; say((e.friendly || friendlyNetError(e)) + '。', !e.friendly); }
   }
@@ -13322,7 +13446,7 @@ async function fmNext() {
 function fmTrash() {
   const song = currentSong();
   if (!fm.on || !song) return;
-  api(`/fm_trash?id=${song.id}&timestamp=${Date.now()}`).catch(() => {});
+  api(`/fm_trash?id=${song.id}&timestamp=${Date.now()}`).catch(() => showToast('没能告诉网易云你不喜欢这首，以后可能还会推荐'));
   showToast('不再推荐这类歌曲');
   fmNext();
 }
@@ -13608,7 +13732,16 @@ function renderPodcastRecs(wrap) {
     if (section.isConnected) draw(list);
   });
 }
+// 每日推荐 changes at 6:00, not at midnight: opened at 2:00, today's list is still yesterday's.
+function musicDay() { return dayStamp(new Date(Date.now() - 6 * 3600 * 1000)); }
+// Left open overnight, 为你推荐 moves on to the new day by itself.
+let _discoverDay = '';
+setInterval(() => {
+  const wrap = document.getElementById('discover-wrap');
+  if (_discoverDay && _discoverDay !== musicDay() && wrap.style.display === 'block' && !wrap.classList.contains('pl-open')) renderDiscover();
+}, 60000);
 function renderDiscover() {
+  _discoverDay = musicDay();
   const wrap = document.getElementById('discover-wrap');
   if (plView.host === 'discover' && plView.id != null) {
     plView.id = null; plView.token++; plView.host = 'mylist';
@@ -13657,7 +13790,7 @@ function renderDiscover() {
   const calHtml = `<div class="cal-tile"><span class="cal-week">${cal.week}</span><span class="cal-day">${cal.day}</span></div>`;
   const openDaily = (playNow) => loadPlaylistTracks('daily', '每日推荐', {
     // The saved copy is per account: another login on the same day must not see these.
-    host: 'discover', stamp: `daily:${userUid}:${dayStamp()}`, coverHtml: calHtml, info: { trackCount: 30 },
+    host: 'discover', stamp: `daily:${userUid}:${musicDay()}`, coverHtml: calHtml, info: { trackCount: 30 },
     load: async () => dailySongs(await api(`/recommend/songs?timestamp=${Date.now()}`, { timeout: 15000 })),
   }).then(() => { if (playNow && plView.id === 'daily' && plView.shown.length) playFromBrowse(plView.shown, 0); });
   const daily = document.createElement('div');
@@ -13979,6 +14112,7 @@ async function logout() {
   document.getElementById('discover-wrap').replaceChildren();
   showTab('search');
   document.getElementById('panel-tabs').classList.add('hidden');
+  commentsForAccount();
   showConnectionNote('out');
   showToast('已退出登录');
 }
