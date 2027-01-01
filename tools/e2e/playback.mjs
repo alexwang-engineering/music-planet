@@ -14,7 +14,7 @@ const sounding = page => page.waitForFunction(() => !document.getElementById('au
 const expect = (what, got, want) => { if (got !== want) throw new Error(`${what}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
 
 /** A page that reopens with QUEUE at song `idx`. locked: ids NetEase gives no address for. */
-async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = true, prefs = {}, locked = [], offline = false, delay = 0, history = false, songsIn = 0, store = {} } = {}) {
+async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = true, prefs = {}, locked = [], offline = false, delay = 0, history = false, songsIn = 0, store = {}, queue = QUEUE } = {}) {
   const browser = await launch()   // its own: one browser gets slower with every 3D page it has drawn
   const page = await browser.newPage({ viewport: { width: 1024, height: 640 } })
   page.setDefaultTimeout(8000)
@@ -29,13 +29,15 @@ async function reopen({ launch, stub, problems }, { idx = 0, time = 0, paused = 
     // The clock can be moved on, and the system's media keys pressed, from the test.
     const now = Date.now; window.__skip = 0; Date.now = () => now() + window.__skip
     window.__keys = {}
+    const every = window.setInterval; window.__minutely = []
+    window.setInterval = (fn, ms, ...a) => { if (ms === 60000) window.__minutely.push(fn); return every(fn, ms, ...a) }
     // These steps do not look at the picture: draw nothing, a few times a second.
     for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'clear', 'readPixels']) WebGL2RenderingContext.prototype[k] = () => {}
     window.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 250)
     window.cancelAnimationFrame = clearTimeout
     const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession)
     navigator.mediaSession.setActionHandler = (k, fn) => { window.__keys[k] = fn; set(k, fn) }
-  }, { resume: { queue: QUEUE, idx, time, paused: paused || undefined }, prefs, history, store })
+  }, { resume: { queue, idx, time, paused: paused || undefined }, prefs, history, store })
   page.addressDelay = delay   // ms NetEase takes to give a song's address
   page.offline = offline      // true: it cannot be reached
   await page.route(/\/song\/url/, async r => { await new Promise(ok => setTimeout(ok, page.addressDelay)); if (page.offline) return r.abort(); return locked.includes(Number(new URL(r.request().url()).searchParams.get('id')))
@@ -66,6 +68,14 @@ const answers = (page, byPath) => page.route(url => url.pathname in byPath, r =>
 async function songMenu(page, row, label) {
   await page.locator(row).first().evaluate(el => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 200, clientY: 300 })))
   await page.locator('#ctx-menu .ctx-item', { hasText: label }).first().evaluate(el => el.click())
+}
+
+// A .wav file of `seconds` of silence (8 kHz, 8 bit).
+function silence(seconds) {
+  const n = 8000 * seconds, b = Buffer.alloc(44 + n, 128)
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40)
+  return b
 }
 
 const steps = []
@@ -377,16 +387,6 @@ test('私人 FM says when 不喜欢 did not reach NetEase', {}, async page => {
   await page.locator('.fm-card .fm-more').evaluateAll(b => b.find(x => /不喜欢|不再/.test(x.title + x.ariaLabel + x.textContent)).click())
   await page.waitForFunction(() => /没能告诉网易云/.test(document.getElementById('toast').textContent))
 })
-test('A song picked right after opening is not swapped for the last one', { history: true }, async page => {
-  await page.evaluate(async () => {
-    let row
-    while (!(row = document.querySelectorAll('#playlist-wrap .song-item[data-hist-idx]')[2])?._song) await new Promise(ok => setTimeout(ok, 5))
-    row.click()
-  })
-  await showsSong(page, NAMES[2])
-  await page.waitForTimeout(1200)
-  expect('song', await title(page), NAMES[2])
-})
 test('返回 to the search results keeps the place in them', {}, async page => {
   await page.locator('#search-input').fill('周杰伦')
   await page.locator('#search-input').press('Enter')
@@ -400,6 +400,219 @@ test('返回 to the search results keeps the place in them', {}, async page => {
   await press(page, '#pl-back')
   await page.waitForTimeout(300)
   expect('place', Math.round(await top()), Math.round(before))
+})
+test('A song reopened with the app still leads to its album and artist', {}, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await openPlaylist(page, '深夜开车')
+  await press(page, '#pl-play')
+  await sounding(page)
+  await page.evaluate(() => document.getElementById('audio').pause())   // pausing saves the queue
+  const first = await page.evaluate(() => JSON.parse(localStorage.getItem('mp_resume')).queue[0])
+  if (!first.al?.id || !first.al.name || !first.ar?.[0]?.id) throw new Error(`saved as ${JSON.stringify(first)}`)
+})
+test('Unmuting after ↓ took the volume to nothing is not loud', { prefs: { volume: 0.1 } }, async page => {
+  await showsSong(page, NAMES[0])
+  await page.evaluate(() => document.activeElement?.blur())
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowDown')
+  const volume = () => page.evaluate(() => Number(document.getElementById('volume-slider').value))
+  expect('silent', await volume(), 0)
+  await press(page, '#btn-mute')
+  expect('unmuted', await volume(), 5)
+})
+test('Several local songs play one after another in 随机播放 too', { prefs: { shuffle: true } }, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await page.locator('#local-input').setInputFiles(['一', '二', '三', '四', '五', '六'].map(n => ({ name: `本地${n}.wav`, mimeType: 'audio/wav', buffer: silence(20) })))
+  for (const n of ['一', '二', '三', '四', '五', '六']) {
+    await showsSong(page, `本地${n}`); await loaded(page)
+    await press(page, '#btn-next')
+  }
+})
+test('A new 音质 fetches the song that really comes next', { idx: 4, prefs: { repeat: 1 } }, async page => {
+  await showsSong(page, NAMES[4]); await loaded(page)
+  await page.waitForTimeout(300)
+  const asked = []
+  page.on('request', r => { if (/\/song\/url/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('id')) })
+  await page.evaluate(() => [...document.querySelectorAll('#quality-block .quality-options button')].find(b => b.getAttribute('aria-pressed') !== 'true').click())
+  await page.waitForTimeout(400)
+  expect('asked for', [...new Set(asked)].join(), '1000')   // (once for each level it tries)
+})
+test('A long podcast shows what has come, and keeps it when the rest fails', {}, async page => {
+  const programs = from => Array.from({ length: 100 }, (_, i) => ({ id: from + i, name: `第 ${from + i} 期`, mainSong: { id: 500000 + from + i, name: '', duration: 60000 }, radio: { name: '夜谈' } }))
+  let later
+  const second = new Promise(ok => { later = ok })
+  await answers(page, { '/dj/recommend': { code: 200, djRadios: [{ id: 7, name: '夜谈', programCount: 300, picUrl: '' }] } })
+  await page.route(/\/dj\/program/, async r => {
+    const offset = Number(new URL(r.request().url()).searchParams.get('offset'))
+    if (offset) { await second; return r.abort() }
+    return r.fulfill({ json: { code: 200, more: true, programs: programs(1) }, headers: CORS })
+  })
+  await press(page, '#tab-discover')
+  await page.waitForSelector('#discover-wrap .search-dj-row .rec-tile', { state: 'attached' })
+  await press(page, '#discover-wrap .search-dj-row .rec-tile')
+  await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length === 100)
+  later()
+  await page.waitForFunction(() => /只载入了前 100 期/.test(document.getElementById('pl-status').textContent))
+  expect('episodes', await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item').length), 100)
+})
+test('上一首 with nothing queued starts from the list, as 下一首 does', { queue: [] }, async page => {
+  await page.waitForFunction(() => document.querySelector('#left-panel .song-item:not(.skeleton)')?._song)
+  await press(page, '#btn-prev')
+  await sounding(page)
+})
+test('A playlist change without a network says it is the network', {}, async page => {
+  await page.route(/\/playlist\/create/, r => r.abort())
+  await openPlaylist(page, '深夜开车')
+  await songMenu(page, '#pl-rows .song-item', '收藏到歌单')
+  await page.locator('#ctx-menu .ctx-item', { hasText: '新建歌单' }).first().evaluate(el => el.click())
+  await page.locator('#ctx-menu form input[type=text], #ctx-menu form input:not([type])').first().fill('新的')
+  await press(page, '#ctx-menu form [type=submit]')
+  await page.waitForFunction(() => /连不上网络/.test(document.getElementById('ctx-menu').textContent))
+})
+test('私人 FM goes on past a locked song at the end of what it has', { locked: [1102, 1105, 1108, 1111, 1114] }, async page => {
+  let n = 0, wait = 0
+  await page.route(/\/personal_fm/, async r => {
+    const from = 1100 + 3 * n++
+    await new Promise(ok => setTimeout(ok, wait))
+    await r.fulfill({ json: { code: 200, data: [0, 1, 2].map(i => ({ id: from + i, name: `FM${from + i}`, artists: [{ name: '某人' }], album: { picUrl: '' }, duration: 42000 })) }, headers: CORS })
+  })
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await press(page, '#tab-discover')
+  await page.waitForSelector('.fm-card .fm-play', { state: 'attached' })
+  await page.waitForFunction(() => /先听/.test(document.querySelector('.fm-card .fm-sub').textContent))
+  wait = 2500
+  await press(page, '.fm-card .fm-play')
+  await sounding(page)
+  await page.waitForFunction(() => /^FM/.test(document.getElementById('bar-title').textContent)); await loaded(page)
+  const first = Number((await title(page)).slice(2))
+  await press(page, '#btn-next')
+  await showsSong(page, `FM${first + 1}`); await loaded(page)
+  await press(page, '#btn-next')   // locked, and the last one there is so far
+  await page.waitForFunction(id => { const m = /^FM(\d+)/.exec(document.getElementById('bar-title').textContent); return m && Number(m[1]) > id }, first + 2)
+  await sounding(page)
+})
+test('A playlist opens in the order it was last sorted by', {}, async page => {
+  await openPlaylist(page, '深夜开车')
+  const first = () => page.evaluate(() => document.querySelector('#pl-rows .song-item .song-name').textContent.trim())
+  const before = await first()
+  await press(page, '#pl-sort')
+  await page.locator('#ctx-menu .ctx-item', { hasText: '倒序' }).evaluate(el => el.click())
+  const sorted = await first()
+  if (sorted === before) throw new Error('the order did not change')
+  await press(page, '#pl-back')
+  await openPlaylist(page, '深夜开车')
+  expect('first song', await first(), sorted)
+  expect('button', await page.evaluate(() => document.querySelector('#pl-sort span').textContent), '倒序')
+})
+test('A song picked right after opening is not swapped for the last one', { history: true }, async page => {
+  await page.evaluate(async () => {
+    let row
+    while (!(row = document.querySelectorAll('#playlist-wrap .song-item[data-hist-idx]')[2])?._song) await new Promise(ok => setTimeout(ok, 5))
+    row.click()
+  })
+  await showsSong(page, NAMES[2])
+  await page.waitForTimeout(1200)
+  expect('song', await title(page), NAMES[2])
+})
+test('Search shows the songs without waiting for a slow list of artists', {}, async page => {
+  let go
+  const slowly = new Promise(ok => { go = ok })
+  await page.route(/\/cloudsearch.*type=(100|1000|10|1009)(&|$)/, async r => { await slowly; await r.fulfill({ json: { code: 200, result: /type=100(&|$)/.test(r.request().url()) ? { artists: [{ id: 5, name: '周杰伦', img1v1Url: '' }] } : {} }, headers: CORS }).catch(() => {}) })
+  await page.locator('#search-input').fill('周杰伦')
+  await page.locator('#search-input').press('Enter')
+  await page.waitForFunction(() => document.querySelectorAll('#playlist-wrap .results-for ~ .song-item, #playlist-wrap .song-item:not([data-hist-idx])').length >= 10 && !document.querySelector('.artist-hit'), null, { timeout: 4000 })
+  const row = () => page.evaluate(() => Math.round(document.querySelectorAll('#playlist-wrap .song-item')[8].getBoundingClientRect().top))
+  await page.evaluate(() => { document.getElementById('playlist-wrap').scrollTop = 200 })
+  const before = await row()
+  go()
+  await page.waitForFunction(() => document.querySelector('#playlist-wrap .artist-hit'))
+  if (Math.abs(await row() - before) > 2) throw new Error(`the row being read moved from ${before} to ${await row()}`)
+})
+test('The dock offers every artist of a song', { queue: [{ ...QUEUE[0], ar: [{ name: '周杰伦' }, { name: '费玉清' }] }] }, async page => {
+  await showsSong(page, NAMES[0])
+  await press(page, '#bar-artist')
+  await page.locator('#ctx-menu:not(.hidden) .ctx-item', { hasText: '费玉清' }).evaluate(el => el.click())
+  expect('searched', await page.evaluate(() => document.getElementById('search-input').value), '费玉清')
+})
+test('为你推荐 left open overnight moves on to the new day', {}, async page => {
+  await press(page, '#tab-discover')
+  const day = () => page.evaluate(() => document.querySelector('#discover-wrap .cal-day')?.textContent)
+  await page.waitForFunction(() => document.querySelector('#discover-wrap .cal-day'))
+  await page.evaluate(() => { document.querySelector('#discover-wrap .daily-row').dataset.old = '1'; window.__skip = 24 * 3600000; for (const f of window.__minutely || []) f() })
+  await page.waitForFunction(() => { const r = document.querySelector('#discover-wrap .daily-row'); return r && !r.dataset.old })
+  if (!await day()) throw new Error('no day shown')
+})
+test('每日推荐 opened at night is asked for again after 6:00', {}, async page => {
+  let asked = 0
+  page.on('request', r => { if (/\/recommend\/songs/.test(r.url())) asked++ })
+  const at = hour => page.evaluate(h => { const d = new Date(Date.now() - window.__skip), t = new Date(d); t.setDate(d.getDate() + 1); t.setHours(h, 0, 0, 0); window.__skip = t - d }, hour)
+  const open = async () => {
+    await press(page, '#discover-wrap .daily-row .row-open')
+    await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item:not(.skeleton)').length === 30)
+    await page.waitForTimeout(200)
+    await press(page, '#pl-back')
+  }
+  await at(2)
+  await press(page, '#tab-discover')
+  await page.waitForSelector('#discover-wrap .daily-row .row-open', { state: 'attached' })
+  await open(); await open()
+  expect('asked at night', asked, 1)
+  await at(7)
+  await open()
+  expect('asked in all', asked, 2)
+})
+test('An output that cannot be used is not left as the chosen one', { paused: false }, async page => {
+  await sounding(page)
+  await page.evaluate(() => {
+    const d = (deviceId, label) => ({ deviceId, label, kind: 'audiooutput', groupId: deviceId })
+    navigator.mediaDevices.enumerateDevices = async () => [d('default', 'Default - 扬声器'), d('a', '扬声器'), d('b', '蓝牙耳机')]
+    AudioContext.prototype.setSinkId = async () => { throw new Error('gone') }
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+  })
+  await page.waitForSelector('#output-block button[data-out="b"]', { state: 'attached' })
+  await press(page, '#output-block button[data-out="b"]')
+  await page.waitForFunction(() => /没能切换到/.test(document.getElementById('toast').textContent))
+  expect('chosen', await page.evaluate(() => document.querySelector('#output-block button[aria-pressed="true"]').dataset.out), '')
+  expect('kept', await page.evaluate(() => localStorage.getItem('mp_output')), null)
+})
+test('A list NetEase refuses says why', {}, async page => {
+  await page.route(/\/playlist\/track\/all/, r => r.fulfill({ status: 400, json: { code: 400, message: '歌单已被删除' }, headers: CORS }))
+  await openPlaylist(page, '深夜开车', 0)
+  await page.waitForFunction(() => /歌单已被删除/.test(document.getElementById('pl-status')?.textContent))
+})
+test('A dropped folder plays the songs in it, folders inside too, in order', {}, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await page.evaluate(bytes => {
+    const file = name => ({ isFile: true, name, file: ok => ok(new File([new Uint8Array(bytes)], name, { type: /wav$/.test(name) ? 'audio/wav' : 'image/jpeg' })) })
+    const dir = (name, list) => ({ isDirectory: true, name, createReader: () => { let left = [list, []]; return { readEntries: ok => ok(left.shift() || []) } } })
+    const folder = dir('专辑', [file('10 尾声.wav'), file('2 夜.wav'), file('cover.jpg'), dir('CD2', [file('1 晨.wav')])])
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [new File([], '专辑')], items: [{ kind: 'file', type: '', webkitGetAsEntry: () => folder }] } })
+    window.dispatchEvent(drop)
+  }, [...silence(1)])
+  await page.waitForFunction(() => /夜/.test(document.getElementById('bar-title').textContent))
+  await press(page, '#btn-queue')
+  expect('queue', await page.evaluate(() => [...document.querySelectorAll('#queue-list .q-name')].slice(1, 4).map(e => e.textContent.trim().replace(/^\d+\s*/, '')).join()), '夜,尾声,晨')
+})
+test('最近播放 keeps fifty songs', { store: { mp_history: JSON.stringify(Array.from({ length: 45 }, (_, i) => ({ id: 7000 + i, name: `旧歌${i}`, artists: [{ name: '某人' }], at: 1700000000000 - i * 1000 }))) } }, async page => {
+  await showsSong(page, NAMES[0]); await loaded(page)
+  await press(page, '#btn-next')
+  await sounding(page)
+  await page.waitForFunction(n => JSON.parse(localStorage.getItem('mp_history'))[0].name === n, NAMES[1])
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('mp_history')).length)
+  if (kept < 46) throw new Error(`${kept} songs kept`)
+})
+test('返回 to a playlist keeps what was typed in its find box', {}, async page => {
+  await openPlaylist(page, '深夜开车')
+  await page.locator('#pl-filter').fill('晴天')
+  await page.waitForFunction(() => document.querySelectorAll('#pl-rows .song-item').length < 20)
+  const found = await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item').length)
+  await songMenu(page, '#pl-rows .song-item', '专辑：')
+  await page.waitForFunction(() => document.querySelector('#pl-head .pl-title')?.textContent.startsWith('专辑'))
+  await press(page, '#pl-back')
+  await page.waitForFunction(() => document.querySelector('#pl-head .pl-title')?.textContent === '深夜开车' && document.querySelector('#pl-rows .song-item:not(.skeleton)'))
+  await page.waitForTimeout(300)
+  expect('typed', await page.evaluate(() => document.getElementById('pl-filter').value), '晴天')
+  expect('rows', await page.evaluate(() => document.querySelectorAll('#pl-rows .song-item').length), found)
 })
 
 /** Runs the steps three at a time; `only` (a pattern) keeps those whose name matches it. */
